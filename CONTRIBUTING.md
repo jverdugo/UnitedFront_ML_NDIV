@@ -16,6 +16,19 @@ The self-test creates disposable directories under UF_STATE or the system tempor
 
 For mission changes validate generated operations with the game's Mission Kit. Record the game build, scenario, language, reproduction steps, expected outcome and actual outcome. Separate simulated tests from live flight results. Do not attach full profiles, keys, tokens, personal paths or raw game logs.
 
+## Hosting checks
+
+After the Release build, use Node.js 22 and OpenSSL on PATH. Stop local setup and reserve loopback ports 5090, 15088 and 15443 for the test.
+
+~~~sh
+node --check Engine/Setup/app.js
+node tests/hosting.mjs Engine/bin/Release/net10.0/UnifiedFront.dll
+~~~
+
+The test creates a temporary certificate and isolated state. It checks setup authorization, certificate name matching, two HTTPS players, credential rotation, revocation, independent request limits and save compatibility. The [workflow](.github/workflows/engine.yml) also packages the Windows build.
+
+For UI changes, verify a scenario edit in the browser, test an invalid invite, then reconnect with F8 and check the F9 board at headquarters. Record whether you tested in NDIV or a standalone harness. Redact invites and setup keys from screenshots.
+
 ## Translations and scenarios
 
 - Copy [English UI text](Client/UnifiedFront/lang/en.json) to a lowercase language-code filename. Set language to its native display name. Keep the existing keys and integer placeholders. Restart the client and test the selector and long labels.

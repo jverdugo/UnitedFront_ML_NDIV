@@ -6,14 +6,21 @@ United Front gives individual sorties a place in a persistent war. A separate C#
 
 In the opening Japan1998 scenario, Moji faces a critical defense while Hakata needs an escort. Holding Moji protects territory. Delivering the convoy replenishes ammunition for later operations. The director keeps fighting in sectors you leave unattended.
 
-> **Prototype status**
-> Both scenarios, mission generation and the client connection have been tested. An earlier integration test displayed the map and three opening offers. Recheck the renamed client in the game before a live campaign. A full live sortie through final settlement and a remote multiplayer campaign still need verification. Use a test campaign and keep backups. Saves and the API may change before 1.0.
+**[Windows preview builds](https://github.com/jverdugo/UnitedFront_ML_NDIV/actions/workflows/engine.yml?query=branch%3Afeature%2Fhost-setup) · [Install the client](docs/INSTALLATION.md) · [Host a campaign](docs/HOSTING.md) · [Campaign rules](docs/CONFIGURATION.md)**
 
-## Configure a director
+## Get started
 
-[Open the hosting guide](docs/HOSTING.md) for browser setup, HTTPS certificates and invites. Run `dotnet run --project Engine/UnifiedFront.csproj -- --setup` with the director stopped. Open http://127.0.0.1:5090 on the host. Save, exit setup, and start the director normally.
+For **0.9.0-alpha.2**, open the latest successful hosting workflow above and download **UnifiedFront-Windows-x64** under **Artifacts**. Extract the archive before launching anything. The package includes the director and its runtime. The [alpha.1 prerelease](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/tag/v0.9.0-alpha.1) predates F8 and browser setup.
 
-Use **F8** at the game menu or headquarters to test and select a local or hosted campaign. Use **F9** at headquarters to view the map.
+| What you want to do | Steps |
+|---|---|
+| Play solo | [Install the client](docs/INSTALLATION.md#install-the-client). Run `Start-UnifiedFront.cmd` and leave it open. The default local connection is automatic. |
+| Join a shared front | Install the client. Press **F8** at the main menu, choose **Hosted**, enter the host, HTTPS port and personal invite, then select **Test & connect**. Only the host runs the director. |
+| Host or customize a campaign | Stop the director. Run `Setup-UnifiedFront.cmd`, open [local setup](http://127.0.0.1:5090) on the host and enter the console key. [Configure rules and access](docs/HOSTING.md), save, exit setup with Ctrl+C and start the director. |
+
+At **Sorties** or a connected multiplayer headquarters, wait for your character and the first board. Press **F9** for the atlas. Launch a mission through **Custom Missions → Yours → Fly**. Return to headquarters after results and allow time for synchronization.
+
+> **Early prototype.** Use a test campaign and back up your profile. The director shares campaign progress across clients. NDIV runs the battles. Test with trusted players because results originate on their machines. Live multiplayer sorties, interrupted result delivery and large groups still need verification.
 
 ## What you can try
 
@@ -26,16 +33,11 @@ Use **F8** at the game menu or headquarters to test and select a local or hosted
 | F9 war room | Inspect sectors, pan and zoom, compare projected and recorded movements, and read the daily report in English or Spanish. |
 | Shared campaign API | Trusted participants can reserve different sectors. The service checks claims and duplicate results. Multiplayer hosting is experimental. |
 
-## Choose your installation
-
-- **Windows release archive** — If you have the separate Windows x64 package, use its bundled runtime and [release instructions](docs/INSTALLATION.md#windows-release). No SDK is required.
-- **Source checkout** — Use the instructions below. Compiled artifacts and release archives stay outside Git.
-
 ## Quick start from source
 
 Use Windows x64, a compatible copy of Never Die in Vain and the .NET 10 SDK. The target game version is NDIV 0.7.11-alpha. The game, runtime binaries and personal saves are excluded from this repository.
 
-1. Download this branch or clone it. Open a terminal at the repository root.
+1. Check out `feature/host-setup` for the hosting preview. Open a terminal at the repository root.
 2. Run the self-tests before starting a campaign.
 
 ~~~sh
@@ -43,13 +45,13 @@ dotnet run --project Engine/UnifiedFront.csproj -- --self-test
 ~~~
 
 3. With NDIV closed, follow [Client installation](docs/INSTALLATION.md) to merge the contents of `Client/` beside the game executable and register the two autoloads.
-4. Review [the director settings](docs/CONFIGURATION.md), then start the service.
+4. For custom settings run `dotnet run --project Engine/UnifiedFront.csproj -- --setup` and follow the [hosting guide](docs/HOSTING.md). For solo defaults, start the director directly.
 
 ~~~sh
 dotnet run --project Engine/UnifiedFront.csproj
 ~~~
 
-5. Keep the console open. Enable **United Front** in the game's **MODS** menu and restart NDIV. Enter **Sorties**, wait for your character at headquarters, and press **F9**. Choose a United Front operation from **Custom Missions → Yours** and select **Fly**.
+5. Keep the console open while playing. For a remote client, skip the local service and connect with **F8**.
 
 The clock starts with the service and continues while NDIV is closed. Stop the service with Ctrl+C. On restart, one overdue day can resolve immediately.
 
@@ -61,6 +63,7 @@ The clock starts with the service and continues while NDIV is closed. Stop the s
 | [Scenarios](Engine/scenarios/) and [maps](Engine/maps/) | Configurable theaters, eras, starting forces and NDIV terrain bindings |
 | [Client](Client/) | Installable Godot scripts, activation entry, translations and map data |
 | [Installation](docs/INSTALLATION.md) | Setup, upgrades, verification and troubleshooting |
+| [Hosting](docs/HOSTING.md) | Setup console, certificates, invitations and connection profiles |
 | [Configuration](docs/CONFIGURATION.md) | Time, supplies, difficulty, customization and saves |
 | [Architecture and API](docs/API.md) | Client/server protocol, hosting limits and optional Research support |
 | [Changelog](CHANGELOG.md) and [contributing](CONTRIBUTING.md) | Version policy, tests and ways to help |

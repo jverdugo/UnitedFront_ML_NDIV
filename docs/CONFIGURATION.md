@@ -56,9 +56,24 @@ Copy an existing scenario under a new identifier. Configure its calendar, campai
 
 The player keeps their aircraft. AI support requires sufficient regional TSFs and ammunition. The game chooses the AI machines and loadouts. Failed sorties use modeled NPC losses. Map descriptors in [Engine/maps](../Engine/maps/) must reference supported NDIV terrain. Validate the deploy stage and both possible escort routes with the Mission Kit.
 
+## Host settings
+
+The setup console stores the following values in private `settings.json`. Stop the director before opening setup. Save and exit setup, then start the service. Leave the file outside Git.
+
+| Setting | Default | Effect |
+|---|---|---|
+| director | Values from director.json | Campaign, clock, language and local API settings |
+| rules | Selected scenario template | Saving through the browser stores a campaign copy. Restore scenario defaults in setup to reload the template. |
+| hosted | false | Enables a second listener for HTTPS players |
+| address | Empty | Domain or IPv4 clients use. The certificate must cover this name. |
+| port | 5443 | Hosted TCP port, distinct from the local API port |
+| requestsPerMinute | 120 | Per-player limit from 30 to 3600, shared across that player's requests |
+
+The setup port is fixed at 5090 on loopback. The advertised address does not select a network adapter. Except for 127.0.0.1, hosted mode listens on all interfaces. See [hosting](HOSTING.md) for certificate and access requirements.
+
 ## Client and storage
 
-Edit the installed copy of [connection.json](../Client/UnifiedFront/connection.json). Local solo play uses an empty token_file. Polling is clamped to 2–60 seconds. Keep credentials outside the checkout.
+Use **F8** for normal connections. The last successful selection overrides the installed [connection.json](../Client/UnifiedFront/connection.json). To return to file settings, close NDIV and remove only uf_connection.json from the game user directory. Default solo play uses an empty token_file. Polling is clamped to 2–60 seconds. Keep credentials outside the checkout.
 
 The service stores data under the operating system's local application data directory in **UnifiedFront**. Set `UF_STATE` to override it. Each scenario and campaign has its own folder. If using a custom root, point the client's token_file to the corresponding private token. Stop the service before privately backing up the full state directory and matching configuration. Never commit tokens, keys, saves or logs.
 

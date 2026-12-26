@@ -5,8 +5,13 @@
 - Local web setup, editable scenario rules, HTTPS player endpoint and individual access management.
 - F8 connection switching in English and Spanish.
 - Automated two-player HTTPS and save compatibility checks.
+- Added a per-player request limit and a Windows x64 preview artifact in GitHub Actions.
 
-Planned validation includes live solo settlement, remote multiplayer and reconnect recovery.
+### Upgrading from alpha.1
+
+Update the client and director together for F8 and browser setup. The two autoload entries are unchanged. Existing file defaults apply until the first web save. Back up the state directory and use a new campaign ID for altered rules.
+
+Automated tests cover simulated settlement and two HTTPS accounts on one host. Live solo settlement, remote multiplayer and reconnect recovery remain open.
 
 ## 0.9.0-alpha.1 — Initial source preview
 

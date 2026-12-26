@@ -43,3 +43,15 @@ The last successful connection is stored in plaintext in the game's private user
 ## Recovery
 
 Web settings are saved as settings.json in the state directory and override director.json. Back up the state directory before changing rules. To return to file defaults, stop the service and move settings.json to a private backup. Restore matching rules for existing saves. Hosted mode requires the certificate and environment at every start. Never publish the state directory.
+
+## Connection checklist
+
+| Symptom | What to check |
+|---|---|
+| Setup key rejected | Use the key from the running setup process. Reopening setup generates another key. |
+| Setup succeeds but players cannot join | Exit setup, start the director and confirm the HTTPS endpoint appears in the console. Verify network reachability from another computer. |
+| Local works but hosted fails | Match the certificate to the exact name players enter. Check the private key, expiry, issuer trust and forwarded TCP port. Use a named invite. |
+| Player lost access after rotation | Enter the replacement invite in F8. A blank invite for the same address can reuse the saved credential. |
+| Settings appear unchanged | Verify the service account and UF_STATE. Web settings override director.json. A pre-existing day retains its deadline. |
+
+For support, include the preview version, scenario, connection mode and sanitized error text. Never attach a full profile, settings directory, PFX, invite, setup key or raw authorization header.

@@ -14,9 +14,19 @@ flowchart LR
     H -->|Telemetry| E
 ~~~
 
-## Routes
+## Listeners
 
-Every request requires an Authorization header using the Bearer scheme. Use application/json for request bodies. Missing credentials return 401. A conflicting or invalid reservation can return 409.
+| Mode | Default address | Access |
+|---|---|---|
+| Setup | http://127.0.0.1:5090 | Temporary setup key for management requests. No campaign simulation. |
+| Local director | http://127.0.0.1:5088 | Solo or named player token |
+| Hosted director | HTTPS on port 5443 | Named player token only. Disabled by default. |
+
+Setup runs separately. Its management routes are unavailable on the gameplay listeners. The F8 connection test requests the full board before saving a profile. The same director serves the local and hosted boards.
+
+## Gameplay routes
+
+Every request requires an Authorization header using the Bearer scheme. Use application/json for request bodies. Missing or rejected credentials return 401. HTTP 429 means the player reached the configured request limit. Back off and retry the same operation. A conflicting or invalid reservation can return 409.
 
 | Method | Endpoint | Behavior |
 |---|---|---|
