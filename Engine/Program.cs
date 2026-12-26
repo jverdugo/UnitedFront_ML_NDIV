@@ -2,7 +2,7 @@ using System.Threading.RateLimiting;
 using System.Net;
 using System.Text.RegularExpressions;
 var root=AppContext.BaseDirectory;
-var stateRoot=Environment.GetEnvironmentVariable("UF_STATE")??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"UnifiedFront");
+var stateRoot=Environment.GetEnvironmentVariable("UF_STATE")??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"UnitedFront");
 Directory.CreateDirectory(stateRoot);
 var setup=new Setup(root,stateRoot);
 var settings=setup.Read();
@@ -88,7 +88,7 @@ var worker=Task.Run(async ()=>{
         lock(gate)service.Tick(DateTimeOffset.UtcNow);
     }}catch(OperationCanceledException){} catch(Exception e){Console.Error.WriteLine(e.Message);app.Lifetime.StopApplication();}
 });
-Console.WriteLine($"United Front • {scenario.title} • {cfg.listen}");
+Console.WriteLine($"UnitedFront • {scenario.title} • {cfg.listen}");
 Console.WriteLine("Run with --setup while stopped to configure hosting.");
 if(settings.hosted)Console.WriteLine($"Player endpoint https://{settings.address}:{settings.port}");
 await app.RunAsync();

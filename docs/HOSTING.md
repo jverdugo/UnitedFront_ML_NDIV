@@ -1,27 +1,27 @@
 # Host a shared front
 
-United Front shares a campaign, resources and mission outcomes. NDIV still handles its own multiplayer sessions. GitHub stores the code and runs the checks. Run one director on a PC or server that stays available to players. Use a trusted group, since results originate on clients.
+UnitedFront shares a campaign, resources and mission outcomes. NDIV still handles its own multiplayer sessions. GitHub stores the code and runs the checks. Run one director on a PC or server that stays available to players. Use a trusted group, since results originate on clients.
 
 ## First run
 
-1. Install the .NET 10 SDK for a source checkout. Stop the director before entering setup. From the repository root run the command below. In the Windows package use **Setup-UnifiedFront.cmd**.
+1. Install the .NET 10 SDK for a source checkout. Stop the director before entering setup. From the repository root run the command below. In the Windows package use **Setup-UnitedFront.cmd**.
 
 ~~~sh
-dotnet run --project Engine/UnifiedFront.csproj -- --setup
+dotnet run --project Engine/UnitedFront.csproj -- --setup
 ~~~
 
 2. Open **http://127.0.0.1:5090** on that computer and enter the temporary key shown in the console. For a headless host, forward local port 5090 to the same loopback port through SSH. Keep this page private. The key changes each time setup starts.
 3. In **Campaign** choose Japan1998 or kyoto98, a campaign ID, mission language, minutes per day and claim lifetime. Under **Scenario rules** edit the starting forces, economy, NPC flights, front nodes, reinforcements, priorities and extensions. Changing templates replaces unsaved rule edits. Use a fresh campaign ID for different rules or language.
 4. In **API & TLS** keep the local port at 5088 for the default client. Each player gets 120 requests per minute by default. A 429 response triggers a retry. Leave hosting off for solo play.
-5. For a shared campaign, complete the HTTPS and invite steps below. Click **Save configuration**. Stop setup with Ctrl+C. Start **Start-UnifiedFront.cmd** or run the following command. The campaign advances while this service runs. Setup and gameplay cannot run together on the same state directory.
+5. For a shared campaign, complete the HTTPS and invite steps below. Click **Save configuration**. Stop setup with Ctrl+C. Start **Start-UnitedFront.cmd** or run the following command. The campaign advances while this service runs. Setup and gameplay cannot run together on the same state directory.
 
 ~~~sh
-dotnet run --project Engine/UnifiedFront.csproj
+dotnet run --project Engine/UnitedFront.csproj
 ~~~
 
 ## HTTPS and invites
 
-- The state directory defaults to the service account's local application data folder under UnifiedFront. Set UF_STATE to an absolute private directory to override it. Run setup and play under the same account with the same environment.
+- The state directory defaults to the service account's local application data folder under UnitedFront. Set UF_STATE to an absolute private directory to override it. Run setup and play under the same account with the same environment.
 - Put a TLS certificate with its private key and intermediate certificates in **hosted.pfx** inside that directory. Supply its password through **UF_PFX_PASSWORD** in the service environment for both modes. Keep the file, environment and backups private. The certificate must cover the domain or IPv4 address and be trusted by every client. An IP connection needs a matching IP subject alternative name.
 - Enable hosted connections. Enter a domain or IPv4 address without a scheme or path, then a dedicated TCP port such as 5443. Save checks the certificate name, dates and private key. Check client trust separately. Hosting listens on all interfaces except when the address is 127.0.0.1. Arrange DNS, firewall access and port forwarding as needed. Restrict access to trusted networks. Never forward the local API or setup port.
 - Under **Players**, create a unique ID for each contributor. Copy the displayed invite immediately and deliver it privately. Create, rotate and revoke update the host registry immediately, independent of the Save button. Rotate replaces the old token. Revoking does not retroactively clear active claims. The solo identity can only use the loopback API.
@@ -29,7 +29,7 @@ dotnet run --project Engine/UnifiedFront.csproj
 
 ## Connect in the game
 
-Install the [client](INSTALLATION.md) and enable United Front. Press **F8** at the main menu or eligible headquarters, even before F9 is available.
+Install the [client](INSTALLATION.md) and enable UnitedFront. Press **F7** at the main menu or eligible headquarters, even before F9 is available.
 
 | Mode | Enter |
 | --- | --- |
@@ -51,7 +51,11 @@ Web settings are saved as settings.json in the state directory and override dire
 | Setup key rejected | Use the key from the running setup process. Reopening setup generates another key. |
 | Setup succeeds but players cannot join | Exit setup, start the director and confirm the HTTPS endpoint appears in the console. Verify network reachability from another computer. |
 | Local works but hosted fails | Match the certificate to the exact name players enter. Check the private key, expiry, issuer trust and forwarded TCP port. Use a named invite. |
-| Player lost access after rotation | Enter the replacement invite in F8. A blank invite for the same address can reuse the saved credential. |
+| Player lost access after rotation | Enter the replacement invite in F7. A blank invite for the same address can reuse the saved credential. |
 | Settings appear unchanged | Verify the service account and UF_STATE. Web settings override director.json. A pre-existing day retains its deadline. |
 
 For support, include the preview version, scenario, connection mode and sanitized error text. Never attach a full profile, settings directory, PFX, invite, setup key or raw authorization header.
+
+### Interface language
+
+Choose **Interface language** in **F7**, even while disconnected. The **F9** map shares this preference. Changing languages there also updates the connection menu. Mission objectives use the host's campaign language.

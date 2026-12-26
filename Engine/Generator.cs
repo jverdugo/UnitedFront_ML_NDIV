@@ -81,7 +81,7 @@ sealed class Generator(Scenario s, Dictionary<string,Terrain> maps, Dictionary<s
         Event(defend?"held":"deadline",Time(seconds),[[defend?"win":"lose"]]);
         var changes=new{place=new{add=place},events};
         var uid=Sign(Json.Encode(new{w.campaign,w.day,id,priority,cost,seed,kind,m,changes}))[..32];
-        var title=$"United Front P{3-priority} {n.name} {kind} {uid[..12]}";
+        var title=$"UnitedFront P{3-priority} {n.name} {kind} {uid[..12]}";
         var body=Json.Encode(new{format="ndiv.variant.1",title,seed,m.@base,m.zone,m.grade,changes,
             _uf=new{campaign=w.campaign,mission=uid,issuer="united-front-service",node=id,day=w.day}});
         return new(id,kind,n.level,priority,cost,guns,npc,tanks,enemy,groups,seconds,seed,w.turn,title,uid,Json.Digest(body),body,n.map_id);

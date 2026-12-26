@@ -477,7 +477,7 @@ func render():
 	panel.draw_set_transform(origin,0,Vector2.ONE*scale_ui)
 	box(16,16,1568,960,INK)
 	box(16,16,322,64,IVORY)
-	label(26,62,"UNITED FRONT",40,INK,302,1)
+	label(26,62,"UnitedFront",40,INK,302,1)
 	label(353,59,t(g.director.spec.title),29,IVORY,815,1)
 	rule(1184,16,1184,750)
 	label(1195,57,g.catalog.date(g.world.day),26,IVORY,172,1)

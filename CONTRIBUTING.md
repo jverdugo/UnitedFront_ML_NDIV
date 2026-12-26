@@ -1,4 +1,4 @@
-# Contributing to United Front
+# Contributing to UnitedFront
 
 This is early prototype software. Start from a short-lived branch and keep changes to the service, client, scenarios and documentation easy to review.
 
@@ -7,8 +7,8 @@ This is early prototype software. Start from a short-lived branch and keep chang
 From the repository root with the .NET 10 SDK installed, run
 
 ~~~sh
-dotnet build Engine/UnifiedFront.csproj -c Release
-dotnet run --no-build -c Release --project Engine/UnifiedFront.csproj -- --self-test
+dotnet build Engine/UnitedFront.csproj -c Release
+dotnet run --no-build -c Release --project Engine/UnitedFront.csproj -- --self-test
 git diff --check
 ~~~
 
@@ -22,22 +22,22 @@ After the Release build, use Node.js 22 and OpenSSL on PATH. Stop local setup an
 
 ~~~sh
 node --check Engine/Setup/app.js
-node tests/hosting.mjs Engine/bin/Release/net10.0/UnifiedFront.dll
+node tests/hosting.mjs Engine/bin/Release/net10.0/UnitedFront.dll
 ~~~
 
 The test creates a temporary certificate and isolated state. It checks setup authorization, certificate name matching, two HTTPS players, credential rotation, revocation, independent request limits and save compatibility. The [workflow](.github/workflows/engine.yml) also packages the Windows build.
 
-For UI changes, verify a scenario edit in the browser, test an invalid invite, then reconnect with F8 and check the F9 board at headquarters. Record whether you tested in NDIV or a standalone harness. Redact invites and setup keys from screenshots.
+For UI changes, verify a scenario edit in the browser, test an invalid invite, then reconnect with F7 and check the F9 board at headquarters. Record whether you tested in NDIV or a standalone harness. Redact invites and setup keys from screenshots.
 
 ## Translations and scenarios
 
-- Copy [English UI text](Client/UnifiedFront/lang/en.json) to a lowercase language-code filename. Set language to its native display name. Keep the existing keys and integer placeholders. Restart the client and test the selector and long labels.
+- Copy [English UI text](Client/UnitedFront/lang/en.json) to a lowercase language-code filename. Set language to its native display name. Keep the existing keys and integer placeholders. Restart the client and test the selector and long labels.
 - Objective translations live in [Engine/lang](Engine/lang/). Test them in a new campaign. Validate the generated text against HUD limits.
 - For a new theater, follow the [scenario guide](docs/CONFIGURATION.md). Include a description of the opening position, victory conditions and intended difficulty. Document the source and usage rights of any new map data.
 
 ## Versioning
 
-The source version follows Semantic Versioning with prerelease identifiers. The current version is in [VERSION](VERSION) and Engine/UnifiedFront.csproj. Keep them in sync. Tag a reviewed release with v followed by that version. Record user-visible changes and compatibility notes in [CHANGELOG.md](CHANGELOG.md).
+The source version follows Semantic Versioning with prerelease identifiers. The current version is in [VERSION](VERSION) and Engine/UnitedFront.csproj. Keep them in sync. Tag a reviewed release with v followed by that version. Record user-visible changes and compatibility notes in [CHANGELOG.md](CHANGELOG.md).
 
 The NDIV manifest and marker retain the shorter 0.9 compatibility label. Change those together if the client compatibility line changes. Do not assume cross-version save or API compatibility during the prototype phase.
 

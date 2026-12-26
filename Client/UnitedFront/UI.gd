@@ -1,7 +1,7 @@
 extends CanvasLayer
-# One input owner. Stay inert until United Front has initialized successfully.
+# One input owner. Stay inert until UnitedFront has initialized successfully.
 const BASE="res://scenes/chibi_lobby.tscn"
-const MARKER="res://data/unified_front/active.json"
+const MARKER="res://data/united_front/active.json"
 var panel:Control
 var viewer
 var last_scene=0
@@ -11,7 +11,7 @@ var opened_in=0
 func enabled():
 	var args=OS.get_cmdline_user_args()+OS.get_cmdline_args()
 	var mods=get_node_or_null("/root/Mods")
-	return mods!=null and mods.get("safe_mode")!=true and not "--no-mods" in args and not "--safe-mode" in args and FileAccess.file_exists(MARKER) and not FileAccess.file_exists("res://UnifiedFront/OFF.txt")
+	return mods!=null and mods.get("safe_mode")!=true and not "--no-mods" in args and not "--safe-mode" in args and FileAccess.file_exists(MARKER) and not FileAccess.file_exists("res://UnitedFront/OFF.txt")
 
 func _ready():
 	set_process(false)

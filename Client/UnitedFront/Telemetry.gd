@@ -34,7 +34,7 @@ func authorized(p):
 func reject(why):
 	reset()
 	rejection=why
-	print("United Front rejected: ",why)
+	print("UnitedFront rejected: ",why)
 
 func feed(line,plans):
 	if line.begins_with("CUSTOM MISSION picked: "):
@@ -69,9 +69,9 @@ func feed(line,plans):
 				report["sortie_id"]=auth.crypto.generate_random_bytes(16).hex_encode()
 				if p.kind=="Attack": report["clear_target"]=p.beta
 				rejection=""
-				print("United Front verified ",p.mission_id," ",p.node," turn ",p.turn)
+				print("UnitedFront verified ",p.mission_id," ",p.node," turn ",p.turn)
 				return
-		if line.contains('"title":"United Front '): reject("Unknown or expired mission")
+		if line.contains('"title":"UnitedFront '): reject("Unknown or expired mission")
 		return
 	if report.is_empty(): return
 	if line.begins_with("ROLL ") and not line.begins_with("ROLL %s seed %d "%[report.base,report.seed]):

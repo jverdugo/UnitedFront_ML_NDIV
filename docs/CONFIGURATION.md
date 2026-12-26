@@ -6,7 +6,7 @@
 
 Use [web setup](HOSTING.md) to configure the director without editing JSON. Private settings.json takes precedence over director.json when present.
 
-Stop the service before editing [Engine/director.json](../Engine/director.json). When running from source, restart with `dotnet run --project Engine/UnifiedFront.csproj` so the updated files are copied into the build output. For a published build, edit the files beside the service executable.
+Stop the service before editing [Engine/director.json](../Engine/director.json). When running from source, restart with `dotnet run --project Engine/UnitedFront.csproj` so the updated files are copied into the build output. For a published build, edit the files beside the service executable.
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -73,8 +73,12 @@ The setup port is fixed at 5090 on loopback. The advertised address does not sel
 
 ## Client and storage
 
-Use **F8** for normal connections. The last successful selection overrides the installed [connection.json](../Client/UnifiedFront/connection.json). To return to file settings, close NDIV and remove only uf_connection.json from the game user directory. Default solo play uses an empty token_file. Polling is clamped to 2–60 seconds. Keep credentials outside the checkout.
+Use **F7** for normal connections. The last successful selection overrides the installed [connection.json](../Client/UnitedFront/connection.json). To return to file settings, close NDIV and remove only uf_connection.json from the game user directory. Default solo play uses an empty token_file. Polling is clamped to 2–60 seconds. Keep credentials outside the checkout.
 
-The service stores data under the operating system's local application data directory in **UnifiedFront**. Set `UF_STATE` to override it. Each scenario and campaign has its own folder. If using a custom root, point the client's token_file to the corresponding private token. Stop the service before privately backing up the full state directory and matching configuration. Never commit tokens, keys, saves or logs.
+The service stores data under the operating system's local application data directory in **UnitedFront**. Set `UF_STATE` to override it. Each scenario and campaign has its own folder. If using a custom root, point the client's token_file to the corresponding private token. Stop the service before privately backing up the full state directory and matching configuration. Never commit tokens, keys, saves or logs.
 
 The UI language selector is independent of objective language. Press L to cycle installed languages. See [translation instructions](../CONTRIBUTING.md).
+
+### Interface language
+
+Choose **Interface language** in **F7**, even while disconnected. The **F9** map shares this preference. Changing languages there also updates the connection menu. Mission objectives use the host's campaign language.

@@ -123,6 +123,7 @@
   "busy": "En curso",
   "missingMod": "Falta una extensión",
   "lastSector": "Último despliegue",
+  "uiLanguage": "Idioma de la interfaz",
   "connection": "Conexión",
   "connectNow": "Probar y conectar",
   "closeConnection": "Cerrar",

@@ -1,5 +1,5 @@
 extends Node
-const DIR="res://UnifiedFront/"
+const DIR="res://UnitedFront/"
 const OPS="user://operations/"
 const INDEX="user://uf_board.json"
 signal extension_board(id, snapshot)
@@ -39,7 +39,7 @@ func read_json(path):
 	return value if value is Dictionary else {}
 
 func _ready():
-	probe=get_node_or_null("/root/UnifiedFrontUI")
+	probe=get_node_or_null("/root/UnitedFrontUI")
 	if probe==null or not probe.enabled() or DisplayServer.get_name()=="headless": return
 	connect_service()
 
@@ -63,6 +63,8 @@ func connect_service():
 	http.request_completed.connect(response)
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OPS))
 	enabled=true
+	catalog=load(DIR+"Catalog.gd").new()
+	catalog.setup(self)
 	connections=load(DIR+"Connections.gd").new()
 	add_child(connections)
 	connections.setup(self)
@@ -141,7 +143,7 @@ func apply_board(data):
 	var offers={}
 	for k in data.plans:
 		var p=data.plans[k]
-		if not p.title.begins_with("United Front ") or not p.title.is_valid_filename() or p.body.sha256_text()!=p.file_hash: return
+		if not is_front_title(p.title) or not p.title.is_valid_filename() or p.body.sha256_text()!=p.file_hash: return
 		p.op=JSON.parse_string(p.body)
 		if not p.op is Dictionary or p.op.title!=p.title or p.op._uf.mission!=p.mission_id or p.op._uf.campaign!=data.world.campaign: return
 		offers[k]=p
@@ -175,8 +177,7 @@ func apply_board(data):
 			panel.draw.disconnect(atlas.render)
 			atlas.sheet.queue_free()
 		else: panel=probe.attach()
-		catalog=load(DIR+"Catalog.gd").new()
-		catalog.setup(self)
+		catalog.update_calendar(self)
 		atlas=load(DIR+"Atlas.gd").new()
 		atlas.setup(self)
 		probe.viewer=atlas
@@ -184,6 +185,10 @@ func apply_board(data):
 	atlas.opened()
 	panel.queue_redraw()
 	for id in extensions: extension_board.emit(id,world.duplicate(true))
+
+func is_front_title(title):
+	# Accept operations issued before the display name changed.
+	return title.begins_with("UnitedFront ") or title.begins_with("United Front ")
 
 func sync_files(offers):
 	var old=read_json(INDEX)
@@ -207,7 +212,7 @@ func sync_files(offers):
 		else: blocked[k]="File conflict"
 	var dir=DirAccess.open(OPS)
 	for name in old:
-		if keep.has(name) or not name.is_valid_filename() or not name.begins_with("United Front ") or not name.ends_with(".json") or dir.is_link(name): continue
+		if keep.has(name) or not name.is_valid_filename() or not is_front_title(name) or not name.ends_with(".json") or dir.is_link(name): continue
 		var path=OPS+name
 		if not FileAccess.file_exists(path) or FileAccess.get_sha256(path)!=old[name]: continue
 		var op=read_json(path)
@@ -258,7 +263,7 @@ func _process(dt):
 	if token=="":
 		token=config.get("invite","")
 		var path=config.get("token_file","")
-		if path=="" and config.url.begins_with("http://127.0.0.1:"): path=OS.get_environment("LOCALAPPDATA").path_join("UnifiedFront/solo.token")
+		if path=="" and config.url.begins_with("http://127.0.0.1:"): path=OS.get_environment("LOCALAPPDATA").path_join("UnitedFront/solo.token")
 		if FileAccess.file_exists(path): token=FileAccess.get_file_as_string(path).strip_edges()
 		if token=="":
 			timer=3

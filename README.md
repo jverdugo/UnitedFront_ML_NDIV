@@ -1,8 +1,8 @@
-# United Front
+# UnitedFront
 
-**Early prototype · 0.9.0-alpha.2 · Unofficial campaign mod for Never Die in Vain**
+**Early prototype · 0.9.0-alpha.3 · Unofficial campaign mod for Never Die in Vain**
 
-United Front gives individual sorties a place in a persistent war. A separate C# director advances the front, assigns reinforcements and generates operations for the game's existing mission board. The Godot client displays the war on an F9 map and reports completed sorties back to the director.
+UnitedFront gives individual sorties a place in a persistent war. A separate C# director advances the front, assigns reinforcements and generates operations for the game's existing mission board. The Godot client displays the war on an F9 map and reports completed sorties back to the director.
 
 In the opening Japan1998 scenario, Moji faces a critical defense while Hakata needs an escort. Holding Moji protects territory. Delivering the convoy replenishes ammunition for later operations. The director keeps fighting in sectors you leave unattended.
 
@@ -10,13 +10,13 @@ In the opening Japan1998 scenario, Moji faces a critical defense while Hakata ne
 
 ## Get started
 
-For **0.9.0-alpha.2**, open the latest successful hosting workflow above and download **UnifiedFront-Windows-x64** under **Artifacts**. Extract the archive before launching anything. The package includes the director and its runtime. The [alpha.1 prerelease](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/tag/v0.9.0-alpha.1) predates F8 and browser setup.
+For **0.9.0-alpha.3**, open the latest successful hosting workflow above and download **UnitedFront-Windows-x64** under **Artifacts**. Extract the archive before launching anything. The package includes the director and its runtime. The [alpha.1 prerelease](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/tag/v0.9.0-alpha.1) predates F7 and browser setup.
 
 | What you want to do | Steps |
 |---|---|
-| Play solo | [Install the client](docs/INSTALLATION.md#install-the-client). Run `Start-UnifiedFront.cmd` and leave it open. The default local connection is automatic. |
-| Join a shared front | Install the client. Press **F8** at the main menu, choose **Hosted**, enter the host, HTTPS port and personal invite, then select **Test & connect**. Only the host runs the director. |
-| Host or customize a campaign | Stop the director. Run `Setup-UnifiedFront.cmd`, open [local setup](http://127.0.0.1:5090) on the host and enter the console key. [Configure rules and access](docs/HOSTING.md), save, exit setup with Ctrl+C and start the director. |
+| Play solo | [Install the client](docs/INSTALLATION.md#install-the-client). Run `Start-UnitedFront.cmd` and leave it open. The default local connection is automatic. |
+| Join a shared front | Install the client. Press **F7** at the main menu, choose **Hosted**, enter the host, HTTPS port and personal invite, then select **Test & connect**. Only the host runs the director. |
+| Host or customize a campaign | Stop the director. Run `Setup-UnitedFront.cmd`, open [local setup](http://127.0.0.1:5090) on the host and enter the console key. [Configure rules and access](docs/HOSTING.md), save, exit setup with Ctrl+C and start the director. |
 
 At **Sorties** or a connected multiplayer headquarters, wait for your character and the first board. Press **F9** for the atlas. Launch a mission through **Custom Missions → Yours → Fly**. Return to headquarters after results and allow time for synchronization.
 
@@ -41,17 +41,17 @@ Use Windows x64, a compatible copy of Never Die in Vain and the .NET 10 SDK. The
 2. Run the self-tests before starting a campaign.
 
 ~~~sh
-dotnet run --project Engine/UnifiedFront.csproj -- --self-test
+dotnet run --project Engine/UnitedFront.csproj -- --self-test
 ~~~
 
 3. With NDIV closed, follow [Client installation](docs/INSTALLATION.md) to merge the contents of `Client/` beside the game executable and register the two autoloads.
-4. For custom settings run `dotnet run --project Engine/UnifiedFront.csproj -- --setup` and follow the [hosting guide](docs/HOSTING.md). For solo defaults, start the director directly.
+4. For custom settings run `dotnet run --project Engine/UnitedFront.csproj -- --setup` and follow the [hosting guide](docs/HOSTING.md). For solo defaults, start the director directly.
 
 ~~~sh
-dotnet run --project Engine/UnifiedFront.csproj
+dotnet run --project Engine/UnitedFront.csproj
 ~~~
 
-5. Keep the console open while playing. For a remote client, skip the local service and connect with **F8**.
+5. Keep the console open while playing. For a remote client, skip the local service and connect with **F7**.
 
 The clock starts with the service and continues while NDIV is closed. Stop the service with Ctrl+C. On restart, one overdue day can resolve immediately.
 
@@ -73,3 +73,7 @@ The clock starts with the service and continues while NDIV is closed. Stop the s
 This community project is unaffiliated with the game developers. The campaign uses fictionalized force strengths and abstract strategic sectors. The simplified Japan1998 coastline is derived from [Natural Earth](https://www.naturalearthdata.com/downloads/10m-cultural-vectors/10m-admin-1-states-provinces/) public-domain map data. The game and optional third-party mods must be obtained separately.
 
 See the repository's [GNU GPL version 3 license](LICENSE).
+
+### Interface language
+
+Choose **Interface language** in **F7**, even while disconnected. The **F9** map shares this preference. Changing languages there also updates the connection menu. Mission objectives use the host's campaign language.

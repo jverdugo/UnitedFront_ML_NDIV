@@ -4,7 +4,7 @@
 
 ## Windows release
 
-Extract **UnifiedFront-Windows-x64** from the [hosting preview workflow](https://github.com/jverdugo/UnitedFront_ML_NDIV/actions/workflows/engine.yml?query=branch%3Afeature%2Fhost-setup) to a writable directory. Keep the extracted structure intact. Only the contents of `Client` go into the game. A remote player can skip both director launchers. The older alpha.1 release lacks the setup launcher and F8 menu.
+Extract **UnitedFront-Windows-x64** from the [hosting preview workflow](https://github.com/jverdugo/UnitedFront_ML_NDIV/actions/workflows/engine.yml?query=branch%3Afeature%2Fhost-setup) to a writable directory. Keep the extracted structure intact. Only the contents of `Client` go into the game. A remote player can skip both director launchers. The older alpha.1 release lacks the setup launcher and F7 menu.
 
 ## Before you begin
 
@@ -20,24 +20,24 @@ Close NDIV before copying files. Back up any previous mod folders, your existing
 ~~~text
 NDIV.exe
 override.cfg
-UnifiedFront/UI.gd
-UnifiedFront/UnifiedFront.gd
-UnifiedFront/Connections.gd
-UnifiedFront/connection.json
-mods/unified_front/mod.json
-mods/unified_front/data/unified_front/active.json
+UnitedFront/UI.gd
+UnitedFront/UnitedFront.gd
+UnitedFront/Connections.gd
+UnitedFront/connection.json
+mods/united_front/mod.json
+mods/united_front/data/united_front/active.json
 ~~~
 
 3. Open or create `override.cfg` beside the executable. Ensure both keys occur exactly once in this order. Add the keys to an existing autoload section if present. Leave other settings intact.
 
 ~~~ini
 [autoload]
-UnifiedFrontUI="res://UnifiedFront/UI.gd"
-UnifiedFront="res://UnifiedFront/UnifiedFront.gd"
+UnitedFrontUI="res://UnitedFront/UI.gd"
+UnitedFront="res://UnitedFront/UnitedFront.gd"
 ~~~
 
-4. **Solo or host** — Start `Start-UnifiedFront.cmd` or run `dotnet run --project Engine/UnifiedFront.csproj` from source. For custom rules or hosting, complete [setup](HOSTING.md) first. **Joining another host** — Skip this step.
-5. Start NDIV, enable **United Front** in **MODS**, then restart the game. Press **F8** at the main menu to change connections. Choose **Local** for your own director or **Hosted** for a shared campaign. Enter the required details and select **Test & connect**.
+4. **Solo or host** — Start `Start-UnitedFront.cmd` or run `dotnet run --project Engine/UnitedFront.csproj` from source. For custom rules or hosting, complete [setup](HOSTING.md) first. **Joining another host** — Skip this step.
+5. Start NDIV, enable **UnitedFront** in **MODS**, then restart the game. Press **F7** at the main menu to change connections. Choose **Local** for your own director or **Hosted** for a shared campaign. Enter the required details and select **Test & connect**.
 
 ## First verification
 
@@ -55,7 +55,11 @@ Use the Ready Room board or **Custom Missions → Yours**. Select **Fly**. Watch
 
 ## Upgrading and disabling
 
-For a clean preview, choose a new campaign ID. Reusing a matching state directory and campaign ID can resume an existing war. Back up existing saves and move earlier generated offers out of the operations folder before switching. Keep unrelated missions intact. Replace older United Front autoload entries and disable the older mod entry to avoid duplicate clients. Restart NDIV after enabling the new entry.
+For alpha.3 close the game and director. Back up the previous client scripts, MODS entry, override.cfg and private state. Replace the previous two campaign autoloads with the exact entries above. Remove the older mod entry from the active mods directory and enable **UnitedFront** after restarting. Keep your other mods intact.
+
+For default storage, rename the previous director state directory under local application data to **UnitedFront** only if the destination is unused. If both exist, keep separate backups and select your preferred state with UF_STATE. Preserve settings.json, players.json, tokens and the complete scenario folder together. Keep director binaries separate from the game scripts. The client now lives in UnitedFront beside NDIV.exe.
+
+For a clean preview, choose a new campaign ID. Reusing a matching state directory and campaign ID can resume an existing war. Back up existing saves and move earlier generated offers out of the operations folder before switching. Keep unrelated missions intact. Replace older UnitedFront autoload entries and disable the older mod entry to avoid duplicate clients. Restart NDIV after enabling the new entry.
 
 Disable the entry in MODS and restart NDIV to stop the client. Stop the director separately with Ctrl+C. To revert a manual install, restore the backed-up folders and the matching configuration. Never overwrite another mod's changes to the same configuration file.
 
@@ -63,7 +67,7 @@ Disable the entry in MODS and restart NDIV to stop the client. Stop the director
 
 | Symptom | Checks |
 |---|---|
-| No F8 menu | Check for Connections.gd, both autoloads and the enabled mod. Try the main menu after pending reports finish. |
+| No F7 menu | Check for Connections.gd, both autoloads and the enabled mod. Try the main menu after pending reports finish. |
 | Hosted connection fails | Verify the address without a scheme, port, certificate trust and invite. Check that the host exited setup and started the director. |
 | Setup page unavailable | Run setup on the host and open http://127.0.0.1:5090 there. The normal director does not serve this page. |
 | F9 stays closed | Confirm the service received a valid configuration, the client URL matches, the mod is enabled and the first board arrived. F9 requires a visible character at the Sorties base or a connected multiplayer headquarters. Campaign, replay, combat and the title screen are excluded. |

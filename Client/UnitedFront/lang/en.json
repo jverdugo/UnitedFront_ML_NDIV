@@ -123,6 +123,7 @@
   "busy": "In progress",
   "missingMod": "Required extension missing",
   "lastSector": "Last deployment",
+  "uiLanguage": "Interface language",
   "connection": "Connection",
   "connectNow": "Test & connect",
   "closeConnection": "Close",

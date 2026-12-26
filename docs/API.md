@@ -22,7 +22,7 @@ flowchart LR
 | Local director | http://127.0.0.1:5088 | Solo or named player token |
 | Hosted director | HTTPS on port 5443 | Named player token only. Disabled by default. |
 
-Setup runs separately. Its management routes are unavailable on the gameplay listeners. The F8 connection test requests the full board before saving a profile. The same director serves the local and hosted boards.
+Setup runs separately. Its management routes are unavailable on the gameplay listeners. The F7 connection test requests the full board before saving a profile. The same director serves the local and hosted boards.
 
 ## Gameplay routes
 
@@ -45,6 +45,6 @@ Follow the [hosting guide](HOSTING.md) for setup and invites. The optional HTTPS
 
 ## Research compatibility
 
-The ndiv_research extension is disabled by default. Set enabled to true for marker detection. Set required to true as well to withhold offers from clients missing the marker. The client checks the mounted Research data marker and emits `extension_board(id, snapshot)` on the UnifiedFront autoload for allowed extensions it detects. The snapshot is a copy.
+The ndiv_research extension is disabled by default. Set enabled to true for marker detection. Set required to true as well to withhold offers from clients missing the marker. The client checks the mounted Research data marker and emits `extension_board(id, snapshot)` on the UnitedFront autoload for allowed extensions it detects. The snapshot is a copy.
 
 No Research code is bundled or modified. No balances, unlocks or pilot data are synchronized. A client declaration cannot independently verify installed software.
