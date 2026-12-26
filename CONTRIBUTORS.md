@@ -15,7 +15,7 @@ The Japan1998 coastline uses public-domain [Natural Earth map data](https://www.
 
 ## Crediting a fork
 
-Please keep this file with distributions, retain the original project link and identify your changes. Suggested credit for a README or credits screen follows.
+We welcome voluntary credit in forks and distributions. You can include this file or link to the original project. Suggested credit for a README or credits screen follows.
 
 > Based on UnitedFront by @jverdugo and the UnitedFront contributors. https://github.com/jverdugo/UnitedFront_ML_NDIV
 

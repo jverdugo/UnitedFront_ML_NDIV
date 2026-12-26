@@ -6,6 +6,8 @@
 - Moved the connection menu to F7 to avoid TechTree's F8 binding.
 - Added a shared language selector to F7 and F9. It works before the first board arrives.
 
+- Added [contributor credits](CONTRIBUTORS.md) to the Windows preview package and published a [technical record](docs/TECHNICAL_RECORD.md) of the campaign implementation. GPLv3 remains unchanged.
+
 ### Upgrading from alpha.2
 
 Back up your director state and game profile. Follow the [upgrade steps](docs/INSTALLATION.md#upgrading-and-disabling) to replace the previous autoloads and preserve your campaign.

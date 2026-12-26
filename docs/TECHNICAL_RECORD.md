@@ -22,4 +22,4 @@ For example, one pilot can reserve the Moji defense while a second flies the Hak
 
 ## Verification
 
-At the hosting snapshot, follow the [build and test instructions](../CONTRIBUTING.md). Compare the scenario definitions, Engine/Campaign.cs, Engine/Generator.cs, Engine/Director.cs and Client/UnitedFront/Telemetry.gd with the behavior above. Record new mechanisms in a separate entry with the exact revision and public release link.
+At the hosting snapshot, follow the [build and test instructions](https://github.com/jverdugo/UnitedFront_ML_NDIV/blob/38e4eadc122f0a11f174cd0acf87c3216740f43023eca742b5ad8e6081d8de2c/CONTRIBUTING.md). Compare the scenario definitions, Engine/Campaign.cs, Engine/Generator.cs, Engine/Director.cs and Client/UnitedFront/Telemetry.gd with the behavior above. Record new mechanisms in a separate entry with the exact revision and public release link.
