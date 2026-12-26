@@ -1,6 +1,21 @@
-# United Front
+# UnitedFront
 
-**Early prototype · 0.9.0-alpha.1 · Unofficial campaign mod for Never Die in Vain**
+**Unofficial campaign mod for Never Die in Vain · Early prototype**
+
+## Choose a version
+
+| Version | Where to start |
+|---|---|
+| **Latest preview · alpha.3** | [Preview README](https://github.com/jverdugo/UnitedFront_ML_NDIV/tree/feature/host-setup#readme) · [Windows builds](https://github.com/jverdugo/UnitedFront_ML_NDIV/actions/workflows/engine.yml?query=branch%3Afeature%2Fhost-setup) · [Installation and upgrade](https://github.com/jverdugo/UnitedFront_ML_NDIV/blob/feature/host-setup/docs/INSTALLATION.md) |
+| **Published prerelease · alpha.1** | [Release download](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/tag/v0.9.0-alpha.1) · [Installation](docs/INSTALLATION.md) · Source on this branch |
+
+In **alpha.3**, choose a local or hosted director with **F7**. The connection menu and **F9** map share a language setting. The [hosting guide](https://github.com/jverdugo/UnitedFront_ML_NDIV/blob/feature/host-setup/docs/HOSTING.md) covers browser setup, HTTPS and individual invites. Use the client and director from the same build.
+
+## Project and contributors
+
+[@jverdugo](https://github.com/jverdugo) leads project direction and campaign design. See [contributor credits](CONTRIBUTORS.md) and the [technical record](docs/TECHNICAL_RECORD.md) for the implementation history. Additional credit for forks is voluntary. The [GPLv3 license](LICENSE) is unchanged.
+
+## About the alpha.1 source on this branch
 
 United Front gives individual sorties a place in a persistent war. A separate C# director advances the front, assigns reinforcements and generates operations for the game's existing mission board. The Godot client displays the war on an F9 map and reports completed sorties back to the director.
 
