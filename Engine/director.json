@@ -1,0 +1,8 @@
+{
+  "scenario": "Japan1998",
+  "campaign": "solo",
+  "minutes_per_day": 10,
+  "grace_minutes": 15,
+  "language": "en",
+  "listen": "http://127.0.0.1:5088"
+}

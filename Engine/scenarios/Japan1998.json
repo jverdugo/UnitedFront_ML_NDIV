@@ -1,0 +1,158 @@
+{
+  "title": "JAPAN 1998  /  MOJI LANDFALL",
+  "chart": "Japan1998.json",
+  "era": "1998",
+  "formation": "IJMDF Western Group",
+  "airframe": "Type-77 Gekishin",
+  "calendar": {
+    "start_date": "1998-07-07",
+    "first_war_day": 1
+  },
+  "days": 7,
+  "hold": 3,
+  "base": "saga",
+  "beach": "moji",
+  "stock": {
+    "ammo": 112,
+    "tsf": 6,
+    "mbt": 9,
+    "mlrs": 3
+  },
+  "income": {
+    "ammo": 25,
+    "tsf": 2,
+    "mbt": 3,
+    "mlrs": 1
+  },
+  "storm_days": 2,
+  "enemy_waves": [
+    130,
+    110,
+    80,
+    60,
+    50,
+    40
+  ],
+  "transfer": 50,
+  "priorities": [
+    6,
+    12,
+    23
+  ],
+  "costs": [
+    6,
+    10,
+    15
+  ],
+  "flight": 4,
+  "delivery": 22,
+  "reinforce": 3,
+  "mix": {
+    "tank": 0.5,
+    "warrior": 0.2,
+    "grappler": 0.1,
+    "destroyer": 0.2
+  },
+  "nodes": {
+    "hakata": {
+      "name": "Hakata",
+      "map_id": "shiomi",
+      "control": 62,
+      "mbt": 8,
+      "mlrs": 2,
+      "beta": 48,
+      "weight": 2,
+      "links": [
+        "moji",
+        "saga",
+        "kurume"
+      ],
+      "pos": [
+        444,
+        378
+      ],
+      "tsf": 2
+    },
+    "moji": {
+      "name": "Moji",
+      "map_id": "shiomi",
+      "control": 27,
+      "mbt": 12,
+      "mlrs": 3,
+      "beta": 270,
+      "weight": 3,
+      "links": [
+        "hakata",
+        "oita"
+      ],
+      "pos": [
+        660,
+        210
+      ],
+      "tsf": 4
+    },
+    "saga": {
+      "name": "Saga",
+      "map_id": "shiomi",
+      "control": 94,
+      "mbt": 9,
+      "mlrs": 1,
+      "beta": 0,
+      "weight": 2,
+      "links": [
+        "hakata",
+        "kurume"
+      ],
+      "pos": [
+        396,
+        536
+      ],
+      "tsf": 2
+    },
+    "kurume": {
+      "name": "Kurume",
+      "map_id": "basin",
+      "control": 81,
+      "mbt": 7,
+      "mlrs": 1,
+      "beta": 0,
+      "weight": 1,
+      "links": [
+        "saga",
+        "hakata",
+        "oita"
+      ],
+      "pos": [
+        484,
+        512
+      ],
+      "tsf": 2
+    },
+    "oita": {
+      "name": "Oita",
+      "map_id": "basin",
+      "control": 51,
+      "mbt": 7,
+      "mlrs": 2,
+      "beta": 75,
+      "weight": 2,
+      "links": [
+        "moji",
+        "kurume"
+      ],
+      "pos": [
+        920,
+        546
+      ],
+      "tsf": 2
+    }
+  },
+  "npc_flights": true,
+  "extensions": {
+    "ndiv_research": {
+      "marker": "res://data/research/xb_10_tsf.json",
+      "enabled": false,
+      "required": false
+    }
+  }
+}

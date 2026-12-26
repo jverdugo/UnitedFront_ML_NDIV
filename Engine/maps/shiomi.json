@@ -1,0 +1,14 @@
+{
+  "id": "shiomi",
+  "base": "open_seawall",
+  "zone": "seawall",
+  "grade": "B",
+  "allies": [
+    620,
+    -8230
+  ],
+  "enemy": [
+    688,
+    -8580
+  ]
+}

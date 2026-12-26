@@ -1,0 +1,14 @@
+{
+  "id": "basin",
+  "base": "open_dustbowl",
+  "zone": "dustbowl",
+  "grade": "B",
+  "allies": [
+    -400,
+    9120
+  ],
+  "enemy": [
+    -400,
+    8540
+  ]
+}

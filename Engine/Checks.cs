@@ -1,0 +1,61 @@
+static class Checks {
+    static void Assert(bool ok,string context){if(!ok)throw new Exception(context);}
+    static void Reject(Action act){try{act();}catch(InvalidOperationException){return;}throw new Exception("Should reject");}
+    public static void Run(string root,Dictionary<string,Terrain> maps,Dictionary<string,string> lang){
+        foreach(string path in Directory.GetFiles(Path.Combine(root,"scenarios"),"*.json")){
+            var s=Json.Load<Scenario>(path);
+            var cfg=new Config(Path.GetFileNameWithoutExtension(path),10);
+            string dir=Path.Combine(Environment.GetEnvironmentVariable("UF_STATE")??Path.GetTempPath(),"checks-"+Json.Random());
+            var start=DateTimeOffset.UtcNow;
+            using(var c=new Campaign(dir,cfg,s,maps,lang,start)){
+                var offers=c.Offers.Values.ToArray();
+                Assert(offers.Length>=2,"opening");
+                foreach(var p in offers)File.WriteAllText(Path.Combine(dir,p.title+".json"),p.body);
+                var a=offers[0];var b=offers[1];
+                Claim Pick(Plan p)=>new(p.mission_id,p.file_hash,Json.Random());
+                var one=Pick(a);var two=Pick(b);
+                c.Reserve("A",one,start);
+                Reject(()=>c.Reserve("B",Pick(a),start));
+                c.Reserve("B",two,start);
+                Result Win(Plan p,Claim cl)=>new(p.mission_id,p.file_hash,cl.sortie_id,true,p.beta,0);
+                var r=Win(a,one);
+                Reject(()=>c.Submit("B",r,start));
+                Reject(()=>c.Submit("A",r with{beta=a.beta+1},start));
+                c.Submit("A",r,start);c.Submit("A",r,start);
+                Assert(c.World.day==1&&c.World.reports.Count==1,"idempotent");
+                c.Tick(start.AddMinutes(11));
+                Assert(c.World.day==1,"pinned");
+                c.Submit("B",Win(b,two),start.AddMinutes(11));
+                Assert(c.World.day==2&&c.World.reports.Count==2,"day change");
+                Console.WriteLine($"PASS concurrency {cfg.scenario}");
+            }
+            using(var c=new Campaign(dir,cfg,s,maps,lang,start.AddMinutes(11)))Assert(c.World.day==2&&c.World.reports.Count==2,"restart");
+            foreach(bool fly in new[]{false,true}){
+                using var c=new Campaign(dir+"-"+fly,cfg,s,maps,lang,start);
+                for(int day=1;day<=s.days&&c.World.outcome=="";day++){
+                    var now=start.AddMinutes(10*(day-1));
+                    while(fly&&c.Offers.Count>0){
+                        var p=c.Offers.Values.OrderByDescending(p=>p.priority).First();
+                        var claim=new Claim(p.mission_id,p.file_hash,Json.Random());
+                        c.Reserve("A",claim,now);
+                        c.Submit("A",new(p.mission_id,p.file_hash,claim.sortie_id,true,p.beta,0),now);
+                    }
+                    c.Tick(now.AddMinutes(10));
+                    Assert(c.World.stock.ammo>=0&&c.World.nodes.Values.All(n=>n.mbt>=0&&n.tsf>=0&&n.mlrs>=0&&n.beta>=0&&n.control is >=0 and <=100),"nonnegative");
+                    Console.Write($"{c.World.held} ");
+                }
+                Console.WriteLine($"fly={fly} {c.World.outcome} after {c.World.reports.Count} sorties");
+            }
+            var policy=Json.Clone(s);
+            policy.npc_flights=false;
+            policy.extensions["ndiv_research"]=new(true,true,"res://data/research/xb_10_tsf.json");
+            using(var c=new Campaign(dir+"-policy",cfg,policy,maps,lang,start)){
+                var p=c.Offers.Values.First();Assert(c.Offers.Values.All(o=>o.npc==0),"NPC switch");
+                var cl=new Claim(p.mission_id,p.file_hash,Json.Random());
+                Reject(()=>c.Reserve("A",cl,start));
+                c.Reserve("A",cl with{extensions=["ndiv_research"]},start);
+            }
+        }
+        Console.WriteLine("PASS all");
+    }
+}

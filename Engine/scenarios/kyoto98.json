@@ -1,0 +1,137 @@
+{
+  "title": "KYOTO  /  LAKE BIWA",
+  "chart": "",
+  "era": "1998",
+  "formation": "Imperial Army",
+  "airframe": "Type-94 Shiranui",
+  "calendar": {
+    "start_date": "1998-07-31",
+    "first_war_day": 25
+  },
+  "days": 6,
+  "hold": 3,
+  "base": "biwa",
+  "beach": "maizuru",
+  "stock": {
+    "ammo": 112,
+    "tsf": 6,
+    "mbt": 9,
+    "mlrs": 3
+  },
+  "income": {
+    "ammo": 25,
+    "tsf": 2,
+    "mbt": 3,
+    "mlrs": 1
+  },
+  "storm_days": 0,
+  "enemy_waves": [
+    90,
+    100,
+    100,
+    80,
+    80
+  ],
+  "transfer": 50,
+  "priorities": [
+    6,
+    12,
+    23
+  ],
+  "costs": [
+    6,
+    10,
+    15
+  ],
+  "flight": 4,
+  "delivery": 22,
+  "reinforce": 3,
+  "mix": {
+    "tank": 0.5,
+    "warrior": 0.2,
+    "grappler": 0.1,
+    "destroyer": 0.2
+  },
+  "nodes": {
+    "maizuru": {
+      "name": "Maizuru",
+      "map_id": "shiomi",
+      "control": 19,
+      "mbt": 5,
+      "mlrs": 1,
+      "beta": 165,
+      "weight": 3,
+      "links": [
+        "arashiyama",
+        "biwa"
+      ],
+      "pos": [
+        340,
+        215
+      ],
+      "tsf": 4
+    },
+    "arashiyama": {
+      "name": "Arashiyama",
+      "map_id": "basin",
+      "control": 49,
+      "mbt": 8,
+      "mlrs": 2,
+      "beta": 80,
+      "weight": 3,
+      "links": [
+        "maizuru",
+        "kyoto"
+      ],
+      "pos": [
+        350,
+        455
+      ],
+      "tsf": 4
+    },
+    "kyoto": {
+      "name": "Kyoto",
+      "map_id": "basin",
+      "control": 71,
+      "mbt": 12,
+      "mlrs": 1,
+      "beta": 30,
+      "weight": 2,
+      "links": [
+        "arashiyama",
+        "biwa"
+      ],
+      "pos": [
+        690,
+        570
+      ],
+      "tsf": 2
+    },
+    "biwa": {
+      "name": "Lake Biwa",
+      "map_id": "shiomi",
+      "control": 86,
+      "mbt": 8,
+      "mlrs": 2,
+      "beta": 0,
+      "weight": 2,
+      "links": [
+        "maizuru",
+        "kyoto"
+      ],
+      "pos": [
+        905,
+        270
+      ],
+      "tsf": 2
+    }
+  },
+  "npc_flights": true,
+  "extensions": {
+    "ndiv_research": {
+      "marker": "res://data/research/xb_10_tsf.json",
+      "enabled": false,
+      "required": false
+    }
+  }
+}
