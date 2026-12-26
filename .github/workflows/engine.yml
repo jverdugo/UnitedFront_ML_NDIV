@@ -7,7 +7,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      # Fetch the event commit directly. Older checkout actions assume 40-digit Git IDs.
+      - name: Extract source for this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/tarball/$GITHUB_SHA" > "$RUNNER_TEMP/source.tar.gz"
+          tar -xzf "$RUNNER_TEMP/source.tar.gz" --strip-components=1
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
