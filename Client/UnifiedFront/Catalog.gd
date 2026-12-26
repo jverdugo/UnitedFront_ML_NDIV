@@ -1,0 +1,50 @@
+extends RefCounted
+const PREF="user://united_front_language.txt"
+var languages={}
+var lang="en"
+var epoch=0
+var day=1
+
+func setup(g):
+	var folder=OS.get_executable_path().get_base_dir().path_join("UnifiedFront/lang")
+	if not DirAccess.dir_exists_absolute(folder): folder=g.DIR+"lang"
+	var config={"language":"auto"}
+	var base=g.read_json(folder.path_join("en.json"))
+	languages.en=base
+	for file in DirAccess.get_files_at(folder):
+		if not file.ends_with(".json"): continue
+		var data=g.read_json(folder.path_join(file))
+		if data.is_empty(): continue
+		var clean={}
+		for k in base:
+			var value=data.get(k)
+			if value is String and not value.strip_edges().is_empty() and value.count("%d")==base[k].count("%d") and not value.replace("%d","").contains("%"): clean[k]=value
+		languages[file.get_basename()]=clean
+	var code=config.get("language","auto")
+	if FileAccess.file_exists(PREF): code=FileAccess.get_file_as_string(PREF).strip_edges()
+	if code=="auto": code=OS.get_locale_language()
+	if languages.has(code): lang=code
+	var calendar=g.world.get("calendar",config)
+	var date=str(calendar.get("start_date","1998-07-07"))
+	epoch=Time.get_unix_time_from_datetime_string(date+"T00:00:00")
+	if Time.get_date_string_from_unix_time(epoch)!=date: epoch=Time.get_unix_time_from_datetime_string("1998-07-07T00:00:00")
+	day=maxi(1,int(calendar.get("first_war_day",1)))
+	g.world.calendar={"start_date":Time.get_date_string_from_unix_time(epoch),"first_war_day":day}
+
+func text(k):
+	return languages[lang].get(k,languages.en.get(k,k))
+
+func date(turn):
+	return Time.get_date_string_from_unix_time(epoch+86400*(int(turn)-1))
+
+func select(code):
+	if not languages.has(code): return
+	lang=code
+	var f=FileAccess.open(PREF,FileAccess.WRITE)
+	if f: f.store_string(lang)
+
+func cycle():
+	var codes=languages.keys()
+	lang=codes[(codes.find(lang)+1)%codes.size()]
+	var f=FileAccess.open(PREF,FileAccess.WRITE)
+	if f: f.store_string(lang)
