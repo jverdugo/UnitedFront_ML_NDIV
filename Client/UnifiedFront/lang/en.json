@@ -122,5 +122,16 @@
   "npc": "NPC flight",
   "busy": "In progress",
   "missingMod": "Required extension missing",
-  "lastSector": "Last deployment"
+  "lastSector": "Last deployment",
+  "connection": "Connection",
+  "connectNow": "Test & connect",
+  "closeConnection": "Close",
+  "localHost": "Local • Single player",
+  "remoteHost": "Hosted • Shared campaign",
+  "domain": "Domain or IPv4 address",
+  "apiPort": "API port",
+  "invite": "Player invite",
+  "savedLocally": "Saved in your local profile. Use trusted hosts only.",
+  "badConnection": "Check the endpoint, token and certificate.",
+  "testing": "Testing connection…"
 }

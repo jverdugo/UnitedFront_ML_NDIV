@@ -42,3 +42,8 @@ override.cfg
 *.user.json
 *.local.cmd
 *.local.ps1
+settings.json
+uf_connection.json
+host.lock
+*.p12
+*.crt

@@ -4,7 +4,7 @@
 
 ## Windows release
 
-Extract the Windows x64 release archive to a writable directory. Keep `Engine`, `runtime` and `Start-UnifiedFront.cmd` together. Copy only the contents of `Client` to the game as described below. In step 4 double-click `Start-UnifiedFront.cmd` instead of running the SDK command. Leave the service console open while playing.
+Extract the Windows x64 release archive to a writable directory. Keep the extracted directory structure intact. For the hosting preview, run **Setup-UnifiedFront.cmd** first and follow the [hosting guide](HOSTING.md). Copy only the contents of `Client` to the game as described below. In step 4 double-click `Start-UnifiedFront.cmd` instead of running the SDK command. Leave the service console open while playing.
 
 ## Before you begin
 

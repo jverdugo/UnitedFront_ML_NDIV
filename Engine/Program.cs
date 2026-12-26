@@ -1,15 +1,17 @@
+using System.Threading.RateLimiting;
 using System.Net;
 using System.Text.RegularExpressions;
 var root=AppContext.BaseDirectory;
-var cfg=Json.Load<Config>(Path.Combine(root,"director.json"));
+var stateRoot=Environment.GetEnvironmentVariable("UF_STATE")??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"UnifiedFront");
+Directory.CreateDirectory(stateRoot);
+var setup=new Setup(root,stateRoot);
+var settings=setup.Read();
+var cfg=settings.director;
 foreach(var id in new[]{cfg.scenario,cfg.campaign,cfg.language})
     if(!Regex.IsMatch(id,"^[A-Za-z0-9_-]{1,64}$"))throw new InvalidDataException("Invalid identifier");
 var maps=Directory.GetFiles(Path.Combine(root,"maps"),"*.json").Order().Select(Json.Load<Terrain>).ToDictionary(m=>m.id);
-var lang=Json.Load<Dictionary<string,string>>(Path.Combine(root,"lang","en.json"));
-foreach(var pair in Json.Load<Dictionary<string,string>>(Path.Combine(root,"lang",cfg.language+".json")))lang[pair.Key]=pair.Value;
-var scenario=Json.Load<Scenario>(Path.Combine(root,"scenarios",cfg.scenario+".json"));
-if(args.Contains("--self-test")){Checks.Run(root,maps,lang);return;}
-var stateRoot=Environment.GetEnvironmentVariable("UF_STATE")??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"UnifiedFront");
+if(args.Contains("--self-test")){Checks.Run(root,maps,setup.Language(cfg.language));return;}
+using var hostLock=File.Open(Path.Combine(stateRoot,"host.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);
 var folder=Path.Combine(stateRoot,cfg.scenario,cfg.campaign);
 Directory.CreateDirectory(stateRoot);
 var tokensPath=Path.Combine(stateRoot,"players.json");
@@ -26,24 +28,45 @@ if(playerOption>=0){
     Console.WriteLine("Private invite saved in the service state directory.");
     return;
 }
+if(args.Contains("--setup")){await setup.Run(settings,tokens,maps);return;}
+var lang=setup.Language(cfg.language);
+var scenario=settings.rules??setup.Template(cfg.scenario);
+
+setup.Validate(settings,maps);
 if(tokens.TryGetValue("solo",out var solo))Json.Store(Path.Combine(stateRoot,"solo.token"),solo);
 var url=new Uri(cfg.listen);
-if(!url.IsLoopback||url.Host!="127.0.0.1"||url.Scheme!="http")throw new InvalidDataException("Bind to http://127.0.0.1:port. Use a TLS reverse proxy for remote clients.");
 using var service=new Campaign(folder,cfg,scenario,maps,lang,DateTimeOffset.UtcNow);
 var builder=WebApplication.CreateBuilder(args);
-builder.WebHost.UseUrls(cfg.listen).ConfigureKestrel(k=>k.Limits.MaxRequestBodySize=16384);
+builder.WebHost.ConfigureKestrel(k=>{
+    k.Limits.MaxRequestBodySize=16384;
+    k.Listen(IPAddress.Loopback,url.Port);
+    if(settings.hosted){
+        void Tls(Microsoft.AspNetCore.Server.Kestrel.Core.ListenOptions l)=>l.UseHttps(setup.Certificate,Environment.GetEnvironmentVariable("UF_PFX_PASSWORD"));
+        if(settings.address=="127.0.0.1")k.Listen(IPAddress.Loopback,settings.port,Tls);
+        else k.ListenAnyIP(settings.port,Tls);
+    }
+});
 builder.Logging.SetMinimumLevel(LogLevel.Warning);
+var byToken=tokens.ToDictionary(p=>"Bearer "+p.Value,p=>p.Key);
+builder.Services.AddRateLimiter(options=>{
+    options.RejectionStatusCode=429;
+    options.GlobalLimiter=PartitionedRateLimiter.Create<HttpContext,string>(ctx=>
+        RateLimitPartition.GetFixedWindowLimiter(Pilot(ctx),_=>new FixedWindowRateLimiterOptions{
+            PermitLimit=settings.requestsPerMinute,Window=TimeSpan.FromMinutes(1),QueueLimit=0
+        }));
+});
 var app=builder.Build();
 object gate=new();
 app.Use(async (ctx,next)=>{
     var token=ctx.Request.Headers.Authorization.ToString();
-    var name=tokens.FirstOrDefault(x=>token=="Bearer "+x.Value).Key;
-    if(name==null){ctx.Response.StatusCode=401;return;}
+    var name=byToken.GetValueOrDefault(token);
+    if(name==null || (ctx.Connection.LocalPort!=url.Port && (!settings.hosted || !ctx.Request.IsHttps || name=="solo"))){ctx.Response.StatusCode=401;return;}
     ctx.Items["pilot"]=name;
     try{await next();}catch(InvalidOperationException e) when(!ctx.Response.HasStarted){
         ctx.Response.StatusCode=409;await ctx.Response.WriteAsJsonAsync(new{error=e.Message});
     }
 });
+app.UseRateLimiter();
 string Pilot(HttpContext ctx)=>(string)ctx.Items["pilot"]!;
 app.MapGet("/v1/board",(HttpContext ctx,string? known)=>{
     lock(gate)return Results.Json(service.Board(Pilot(ctx),DateTimeOffset.UtcNow,known),Json.Opt);
@@ -66,6 +89,7 @@ var worker=Task.Run(async ()=>{
     }}catch(OperationCanceledException){} catch(Exception e){Console.Error.WriteLine(e.Message);app.Lifetime.StopApplication();}
 });
 Console.WriteLine($"United Front • {scenario.title} • {cfg.listen}");
-Console.WriteLine("Access configuration loaded.");
+Console.WriteLine("Run with --setup while stopped to configure hosting.");
+if(settings.hosted)Console.WriteLine($"Player endpoint https://{settings.address}:{settings.port}");
 await app.RunAsync();
 await worker;

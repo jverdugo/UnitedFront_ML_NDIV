@@ -30,6 +30,8 @@ var pending=""
 var rejected=""
 var last_clock=-1
 var enabled=false
+var connections
+const PROFILE="user://uf_connection.json"
 
 func read_json(path):
 	if not FileAccess.file_exists(path): return {}
@@ -43,8 +45,10 @@ func _ready():
 
 func connect_service():
 	config=read_json(DIR+"connection.json")
+	var saved=read_json(PROFILE)
+	if saved.has("url"): config=saved
 	var url=config.get("url","")
-	if not (url.begins_with("http://127.0.0.1:") or url.begins_with("https://")): return
+	if not valid_url(url): config={"url":"http://127.0.0.1:5088"}
 	process_mode=Node.PROCESS_MODE_ALWAYS
 	director=load(DIR+"ViewModel.gd").new()
 	rules=director
@@ -59,6 +63,36 @@ func connect_service():
 	http.request_completed.connect(response)
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OPS))
 	enabled=true
+	connections=load(DIR+"Connections.gd").new()
+	add_child(connections)
+	connections.setup(self)
+	token=config.get("invite","")
+
+func valid_url(url):
+	var re=RegEx.create_from_string("^https?://([a-zA-Z0-9.-]+):([0-9]{1,5})$")
+	var m=re.search(url)
+	if not m and url.begins_with("https://"): m=re.search(url+":443")
+	return m!=null and (url.begins_with("https://") or m.get_string(1)=="127.0.0.1") and int(m.get_string(2))>=1 and int(m.get_string(2))<=65535
+
+func switch_host(profile,credential,data):
+	if in_battle or pending!="" or not queue.is_empty() or not trace.report.is_empty(): return false
+	var f=FileAccess.open(PROFILE,FileAccess.WRITE)
+	if not f: return false
+	f.store_string(JSON.stringify(profile))
+	f.close()
+	http.cancel_request()
+	action=""
+	config=profile
+	token=credential
+	rev=""
+	world={}
+	sectors={}
+	director.LINKS.clear()
+	sync_files({})
+	online=true
+	timer=5
+	apply_board(data)
+	return true
 
 func _exit_tree():
 	if trace!=null: OS.remove_logger(trace)
@@ -73,7 +107,7 @@ func send(kind,path,method,payload=""):
 func response(result,code,_headers,body):
 	var kind=action
 	action=""
-	if result!=HTTPRequest.RESULT_SUCCESS or code>=500:
+	if result!=HTTPRequest.RESULT_SUCCESS or code>=500 or code==429:
 		timer=4
 		online=false
 		rev=""
@@ -222,6 +256,7 @@ func _process(dt):
 		panel.queue_redraw()
 	if action!="" or timer>0: return
 	if token=="":
+		token=config.get("invite","")
 		var path=config.get("token_file","")
 		if path=="" and config.url.begins_with("http://127.0.0.1:"): path=OS.get_environment("LOCALAPPDATA").path_join("UnifiedFront/solo.token")
 		if FileAccess.file_exists(path): token=FileAccess.get_file_as_string(path).strip_edges()

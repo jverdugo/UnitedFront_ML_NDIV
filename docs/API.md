@@ -31,12 +31,7 @@ The director issues keyed mission identifiers. Clients verify exact operation by
 
 This is an early shared campaign prototype. The service does not host NDIV's network simulation. A modified client could invent plausible results. Do not use it for competitive play or expose the raw API publicly.
 
-1. Stop the director. From the checkout run `dotnet run --project Engine/UnifiedFront.csproj -- --add-player alpha`. Use a unique name per participant.
-2. Privately deliver that participant's generated invite token only. Never distribute the signing key, player registry or solo token.
-3. Restart the director. It binds to IPv4 loopback. Remote deployments need a separately secured HTTPS reverse proxy with a valid certificate, bearer headers, access restrictions and rate limiting.
-4. On each remote client configure the HTTPS base URL without a trailing slash and the private token file's absolute path. Do not commit the edited client settings. To revoke access, stop the service, remove that player's registry entry and restart.
-
-Use distinct ports and private state roots for simultaneous service instances. Remote TLS, live multi-client combat, durable result retries and scale remain unverified.
+Follow the [hosting guide](HOSTING.md) for setup and invites. The optional HTTPS listener shares the local campaign. Only named player credentials work over HTTPS. The administrative routes run separately during setup. A per-player limit returns HTTP 429 on excess traffic. Live multi-client combat, durable result retries and scale remain unverified.
 
 ## Research compatibility
 

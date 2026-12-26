@@ -25,3 +25,21 @@ jobs:
           if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") { throw 'Unexpected tag' }
           $client = Get-Content Client/UnifiedFront/connection.json -Raw | ConvertFrom-Json
           if ($client.token_file -or $client.url -ne 'http://127.0.0.1:5088') { throw 'Local connection settings found' }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check browser scripts and two-player HTTPS
+        run: |
+          node --check Engine/Setup/app.js
+          node tests/hosting.mjs Engine/bin/Release/net10.0/UnifiedFront.dll
+      - name: Package Windows preview
+        run: |
+          dotnet publish Engine/UnifiedFront.csproj -c Release -r win-x64 --self-contained true -o artifacts/Engine
+          cp -r Client docs LICENSE README.md VERSION CHANGELOG.md CONTRIBUTING.md artifacts/
+          printf '@echo off\r\ncd /d "%%~dp0"\r\nEngine\\UnifiedFront.exe --setup\r\npause\r\n' > artifacts/Setup-UnifiedFront.cmd
+          printf '@echo off\r\ncd /d "%%~dp0"\r\nEngine\\UnifiedFront.exe\r\npause\r\n' > artifacts/Start-UnifiedFront.cmd
+      - uses: actions/upload-artifact@v4
+        with:
+          name: UnifiedFront-Windows-x64
+          path: artifacts/
+          if-no-files-found: error

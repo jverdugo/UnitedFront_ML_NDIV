@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.9.0-alpha.2 — Hosting preview (unreleased)
+
+- Local web setup, editable scenario rules, HTTPS player endpoint and individual access management.
+- F8 connection switching in English and Spanish.
+- Automated two-player HTTPS and save compatibility checks.
 
 Planned validation includes live solo settlement, remote multiplayer and reconnect recovery.
 

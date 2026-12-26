@@ -4,6 +4,8 @@
 
 ## Director
 
+Use [web setup](HOSTING.md) to configure the director without editing JSON. Private settings.json takes precedence over director.json when present.
+
 Stop the service before editing [Engine/director.json](../Engine/director.json). When running from source, restart with `dotnet run --project Engine/UnifiedFront.csproj` so the updated files are copied into the build output. For a published build, edit the files beside the service executable.
 
 | Key | Default | Meaning |

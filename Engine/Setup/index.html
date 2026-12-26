@@ -1,0 +1,18 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>United Front · Host setup</title><link rel="stylesheet" href="/app.css"><script defer src="/app.js"></script></head>
+<body><header><b>▰▰ UNITED FRONT</b><span>DIRECTOR &nbsp; / &nbsp; SETUP MODE</span></header>
+<main><section id="login"><small>LOCAL ACCESS</small><h1>Configure your front</h1><p>The war clock is stopped. Use the temporary key printed in the director console.</p>
+<label>Setup key<input type="password" id="key" autocomplete="off"></label><button id="unlock">Unlock setup →</button></section>
+<div id="dashboard" hidden><small>HOST CONSOLE</small><h1 id="title"></h1>
+<nav><button data-tab="campaign">01 Campaign</button><button data-tab="forces">02 Scenario rules</button><button data-tab="network">03 API & TLS</button><button data-tab="access">04 Players</button></nav>
+<section id="campaign"><h2>Campaign settings</h2><p>Use a new campaign ID when changing rules or language. Existing worlds keep their current deadline.</p><div class="grid" id="fields"></div></section>
+<section hidden id="forces"><h2>Starting conditions</h2><p>Edit the campaign copy. Arrays use JSON syntax. The original scenario stays available.</p><button id="restore">Restore scenario defaults</button><div id="rules"></div></section>
+<section hidden id="network"><h2>Connection settings</h2><div class="grid"><label>Local API port<input id="local" type="number"></label><label>Requests per player per minute<input id="rate" type="number" min="30" max="3600"></label><label>Allow hosted connections<input type="checkbox" id="hosted"></label></div>
+<div id="remote"><div class="grid"><label>Public domain or IPv4<input id="address" placeholder="front.example.org"></label><label>HTTPS port<input id="port" type="number"></label></div>
+<p id="cert"></p><p>Place a matching certificate and private key in hosted.pfx under the director state folder. Set UF_PFX_PASSWORD on the host if needed. Allow only the HTTPS port through your firewall. Clients must trust the issuer.</p></div>
+<output id="endpoint"></output></section>
+<section hidden id="access"><h2>Player access</h2><p>Changes here are saved immediately. Each player needs an individual token. Solo stays local. Rotating a token invalidates the old one.</p>
+<div id="players"></div><label>New player ID<input id="pilot" maxlength="48" placeholder="pilot-01"></label><button id="create">Create invite</button>
+<label hidden id="inviteBox">Copy now and send privately<input readonly id="invite"></label></section>
+<footer><button id="save">Save configuration</button><span>Stop setup with Ctrl+C and start the director normally to play.</span></footer></div>
+<p role="status" id="message"></p></main></body></html>

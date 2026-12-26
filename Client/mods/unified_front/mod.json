@@ -4,5 +4,5 @@
   "version": "0.9",
   "author": "United Front contributors",
   "game_version": "0.7",
-  "description": "Early prototype. Requires the United Front service. Director and war atlas. F9 at Sorties or multiplayer headquarters. L changes language. Restart after toggling."
+  "description": "Early prototype. Requires the United Front service. Director and war atlas. F8 to connect. F9 at Sorties or multiplayer headquarters. L changes language. Restart after toggling."
 }

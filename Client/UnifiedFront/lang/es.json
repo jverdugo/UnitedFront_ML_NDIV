@@ -122,5 +122,16 @@
   "npc": "Vuelo IA",
   "busy": "En curso",
   "missingMod": "Falta una extensión",
-  "lastSector": "Último despliegue"
+  "lastSector": "Último despliegue",
+  "connection": "Conexión",
+  "connectNow": "Probar y conectar",
+  "closeConnection": "Cerrar",
+  "localHost": "Local • Un jugador",
+  "remoteHost": "Servidor • Campaña compartida",
+  "domain": "Dominio o dirección IPv4",
+  "apiPort": "Puerto API",
+  "invite": "Invitación",
+  "savedLocally": "Se guarda en tu perfil local. Usa servidores de confianza.",
+  "badConnection": "Comprueba dirección, token y certificado.",
+  "testing": "Probando conexión…"
 }

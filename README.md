@@ -1,6 +1,6 @@
 # United Front
 
-**Early prototype · 0.9.0-alpha.1 · Unofficial campaign mod for Never Die in Vain**
+**Early prototype · 0.9.0-alpha.2 · Unofficial campaign mod for Never Die in Vain**
 
 United Front gives individual sorties a place in a persistent war. A separate C# director advances the front, assigns reinforcements and generates operations for the game's existing mission board. The Godot client displays the war on an F9 map and reports completed sorties back to the director.
 
@@ -8,6 +8,12 @@ In the opening Japan1998 scenario, Moji faces a critical defense while Hakata ne
 
 > **Prototype status**
 > Both scenarios, mission generation and the client connection have been tested. An earlier integration test displayed the map and three opening offers. Recheck the renamed client in the game before a live campaign. A full live sortie through final settlement and a remote multiplayer campaign still need verification. Use a test campaign and keep backups. Saves and the API may change before 1.0.
+
+## Configure a director
+
+[Open the hosting guide](docs/HOSTING.md) for browser setup, HTTPS certificates and invites. Run `dotnet run --project Engine/UnifiedFront.csproj -- --setup` with the director stopped. Open http://127.0.0.1:5090 on the host. Save, exit setup, and start the director normally.
+
+Use **F8** at the game menu or headquarters to test and select a local or hosted campaign. Use **F9** at headquarters to view the map.
 
 ## What you can try
 
