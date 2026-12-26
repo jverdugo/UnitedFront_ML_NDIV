@@ -1,0 +1,33 @@
+# Contributing to United Front
+
+This is early prototype software. Start from a short-lived branch and keep changes to the service, client, scenarios and documentation easy to review.
+
+## Run the checks
+
+From the repository root with the .NET 10 SDK installed, run
+
+~~~sh
+dotnet build Engine/UnifiedFront.csproj -c Release
+dotnet run --no-build -c Release --project Engine/UnifiedFront.csproj -- --self-test
+git diff --check
+~~~
+
+The self-test creates disposable directories under UF_STATE or the system temporary directory. Use a dedicated test location outside the checkout. The suite exercises the supplied scenarios. If you introduce a scenario with fewer than two opening offers, adapt the concurrency fixture without dropping the existing coverage.
+
+For mission changes validate generated operations with the game's Mission Kit. Record the game build, scenario, language, reproduction steps, expected outcome and actual outcome. Separate simulated tests from live flight results. Do not attach full profiles, keys, tokens, personal paths or raw game logs.
+
+## Translations and scenarios
+
+- Copy [English UI text](Client/UnifiedFront/lang/en.json) to a lowercase language-code filename. Set language to its native display name. Keep the existing keys and integer placeholders. Restart the client and test the selector and long labels.
+- Objective translations live in [Engine/lang](Engine/lang/). Test them in a new campaign. Validate the generated text against HUD limits.
+- For a new theater, follow the [scenario guide](docs/CONFIGURATION.md). Include a description of the opening position, victory conditions and intended difficulty. Document the source and usage rights of any new map data.
+
+## Versioning
+
+The source version follows Semantic Versioning with prerelease identifiers. The current version is in [VERSION](VERSION) and Engine/UnifiedFront.csproj. Keep them in sync. Tag a reviewed release with v followed by that version. Record user-visible changes and compatibility notes in [CHANGELOG.md](CHANGELOG.md).
+
+The NDIV manifest and marker retain the shorter 0.9 compatibility label. Change those together if the client compatibility line changes. Do not assume cross-version save or API compatibility during the prototype phase.
+
+## Before opening a pull request
+
+Review the staged diff. Check tracked configuration files for personal edits. Exclude generated binaries, state, operation files, the game executable and third-party mods. Preserve the existing license and attribution.

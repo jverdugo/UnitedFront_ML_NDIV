@@ -1,0 +1,27 @@
+name: Engine checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build and test both campaigns
+        run: |
+          export UF_STATE="$RUNNER_TEMP/uf-tests"
+          dotnet build Engine/UnifiedFront.csproj -c Release
+          dotnet run --no-build -c Release --project Engine/UnifiedFront.csproj -- --self-test
+      - name: Check version and default client settings
+        shell: pwsh
+        run: |
+          $version = (Get-Content VERSION -Raw).Trim()
+          $engine = [xml](Get-Content Engine/UnifiedFront.csproj -Raw)
+          if ($engine.Project.PropertyGroup.Version -ne $version) { throw 'Version mismatch' }
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") { throw 'Unexpected tag' }
+          $client = Get-Content Client/UnifiedFront/connection.json -Raw | ConvertFrom-Json
+          if ($client.token_file -or $client.url -ne 'http://127.0.0.1:5088') { throw 'Local connection settings found' }

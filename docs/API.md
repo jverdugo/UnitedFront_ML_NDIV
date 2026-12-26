@@ -1,0 +1,45 @@
+# Architecture and API
+
+The C# director owns the clock and the authoritative campaign state. The Godot client caches current offers as operation files for the native board and reports observed results. NDIV still runs each battle.
+
+~~~mermaid
+flowchart LR
+    A[Scenario and maps] --> B[War director]
+    B <--> C[(Private state)]
+    B <--> D[HTTP API]
+    D <--> E[Godot client]
+    E --> F[Mission board]
+    E --> G[F9 atlas]
+    F --> H[Sortie]
+    H -->|Telemetry| E
+~~~
+
+## Routes
+
+Every request requires an Authorization header using the Bearer scheme. Use application/json for request bodies. Missing credentials return 401. A conflicting or invalid reservation can return 409.
+
+| Method | Endpoint | Behavior |
+|---|---|---|
+| GET | /v1/board | Current world, scenario policy, maps, forecasts, clock and mission offers. Use the optional known query parameter with the last revision to skip unchanged payloads. |
+| POST | /v1/claim | Reserve the offer and ammunition. Send mission_id, file_hash, a fresh 32-hex sortie_id and detected extensions. |
+| DELETE | /v1/claim/{id} | Release the caller's reservation using the sortie ID. |
+| POST | /v1/result | Send mission_id, file_hash, sortie_id, win, beta, mbt, mlrs and flight_kills. |
+
+The director issues keyed mission identifiers. Clients verify exact operation bytes against the supplied SHA-256 hash. The service checks active claim ownership, expiry and deployment bounds. Retrying a settled sortie returns the previous receipt without applying it again. Different sectors can have concurrent claims. Day rollover waits for active reservations to resolve or expire.
+
+## Trusted hosting
+
+This is an early shared campaign prototype. The service does not host NDIV's network simulation. A modified client could invent plausible results. Do not use it for competitive play or expose the raw API publicly.
+
+1. Stop the director. From the checkout run `dotnet run --project Engine/UnifiedFront.csproj -- --add-player alpha`. Use a unique name per participant.
+2. Privately deliver that participant's generated invite token only. Never distribute the signing key, player registry or solo token.
+3. Restart the director. It binds to IPv4 loopback. Remote deployments need a separately secured HTTPS reverse proxy with a valid certificate, bearer headers, access restrictions and rate limiting.
+4. On each remote client configure the HTTPS base URL without a trailing slash and the private token file's absolute path. Do not commit the edited client settings. To revoke access, stop the service, remove that player's registry entry and restart.
+
+Use distinct ports and private state roots for simultaneous service instances. Remote TLS, live multi-client combat, durable result retries and scale remain unverified.
+
+## Research compatibility
+
+The ndiv_research extension is disabled by default. Set enabled to true for marker detection. Set required to true as well to withhold offers from clients missing the marker. The client checks the mounted Research data marker and emits `extension_board(id, snapshot)` on the UnifiedFront autoload for allowed extensions it detects. The snapshot is a copy.
+
+No Research code is bundled or modified. No balances, unlocks or pilot data are synchronized. A client declaration cannot independently verify installed software.

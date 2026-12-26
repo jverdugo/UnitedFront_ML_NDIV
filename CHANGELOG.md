@@ -1,0 +1,21 @@
+# Changelog
+
+## Unreleased
+
+Planned validation includes live solo settlement, remote multiplayer and reconnect recovery.
+
+## 0.9.0-alpha.1 — Initial source preview
+
+**Early prototype.** This is the first versioned source snapshot.
+
+- Added a standalone .NET 10 campaign service with timed days, saved world state, operation reservations and result settlement.
+- Added configurable Moji and Kyoto scenarios with allied reinforcements, BETA advances, ammunition and regional NPC TSF support.
+- Connected Attack, Defense and Escort offers to NDIV's native mission board.
+- Added a headquarters atlas with zoom, sector inspection, scrollable reports, English and Spanish.
+- Added optional Research marker detection and a local integration signal.
+
+- Consolidated client scripts under `UnifiedFront` and named the starting scenario and chart `Japan1998`.
+
+### Compatibility
+
+The service starts a new campaign and does not import earlier local progress. Earlier generated operations must be archived separately before upgrading. Back up the previous profile before upgrading. Shared hosting is experimental and assumes trusted clients.
