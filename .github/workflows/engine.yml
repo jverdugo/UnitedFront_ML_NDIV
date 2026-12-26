@@ -41,7 +41,7 @@ jobs:
       - name: Package Windows preview
         run: |
           dotnet publish Engine/UnitedFront.csproj -c Release -r win-x64 --self-contained true -o artifacts/Engine
-          cp -r Client docs LICENSE README.md VERSION CHANGELOG.md CONTRIBUTING.md artifacts/
+          cp -r Client docs LICENSE README.md VERSION CHANGELOG.md CONTRIBUTING.md CONTRIBUTORS.md artifacts/
           printf '@echo off\r\ncd /d "%%~dp0"\r\nEngine\\UnitedFront.exe --setup\r\npause\r\n' > artifacts/Setup-UnitedFront.cmd
           printf '@echo off\r\ncd /d "%%~dp0"\r\nEngine\\UnitedFront.exe\r\npause\r\n' > artifacts/Start-UnitedFront.cmd
       - uses: actions/upload-artifact@v4

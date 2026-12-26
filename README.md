@@ -68,6 +68,10 @@ The clock starts with the service and continues while NDIV is closed. Stop the s
 | [Architecture and API](docs/API.md) | Client/server protocol, hosting limits and optional Research support |
 | [Changelog](CHANGELOG.md) and [contributing](CONTRIBUTING.md) | Version policy, tests and ways to help |
 
+## Contributors and project history
+
+Project direction by [@jverdugo](https://github.com/jverdugo), with the [UnitedFront contributors](CONTRIBUTORS.md). See the [technical record](docs/TECHNICAL_RECORD.md) for source snapshots and the shared campaign design.
+
 ## Scope and attribution
 
 This community project is unaffiliated with the game developers. The campaign uses fictionalized force strengths and abstract strategic sectors. The simplified Japan1998 coastline is derived from [Natural Earth](https://www.naturalearthdata.com/downloads/10m-cultural-vectors/10m-admin-1-states-provinces/) public-domain map data. The game and optional third-party mods must be obtained separately.

@@ -44,3 +44,7 @@ The NDIV manifest and marker retain the shorter 0.9 compatibility label. Change 
 ## Before opening a pull request
 
 Review the staged diff. Check tracked configuration files for personal edits. Exclude generated binaries, state, operation files, the game executable and third-party mods. Preserve the existing license and attribution.
+
+## Contributor credits
+
+Include your preferred public name or handle and a short description of your contribution in [the credits](CONTRIBUTORS.md) when you want individual recognition. Code, testing, translations, scenario design, maps and documentation all count. You can also request collective credit. Use a pull request to correct missing or inaccurate entries. Keep personal email addresses and private details out of the credits.
