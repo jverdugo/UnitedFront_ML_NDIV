@@ -1,16 +1,20 @@
 # UnitedFront
 
-**Early prototype · 0.9.0-alpha.5 · Unofficial campaign mod for Never Die in Vain**
+**Early prototype · 0.9.0-alpha.7.preview · Unofficial campaign mod for Never Die in Vain**
 
 UnitedFront gives individual sorties a place in a persistent war. A separate C# director advances the front, assigns reinforcements and generates operations for the game's existing mission board. The Godot client displays the war on an F9 map and reports completed sorties back to the director.
 
 In the opening Japan1998 scenario, Moji faces a critical defense while Hakata needs an escort. Holding Moji protects territory. Delivering the convoy replenishes ammunition for later operations. The director keeps fighting in sectors you leave unattended.
 
-**[Download Windows x64](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.9.0-alpha.5/UnitedFront-v0.9.0-alpha.5-Windows-x64.zip) · [Install the client](docs/INSTALLATION.md) · [Host a campaign](docs/HOSTING.md) · [Campaign rules](docs/CONFIGURATION.md)**
+**[Player mod](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.9.0-alpha.7.preview/UnitedFront-v0.9.0-alpha.7.preview-Mod.zip) · [Server for Windows x64](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.9.0-alpha.7.preview/UnitedFront-v0.9.0-alpha.7.preview-Server-Windows-x64.zip) · [Install the client](docs/INSTALLATION.md) · [Host a campaign](docs/HOSTING.md) · [Campaign rules](docs/CONFIGURATION.md)**
+
+## F9 customization
+
+[Configure cities, hives, field markers and temporary sectors](docs/ATLAS.md). Use a fresh campaign ID for the expanded scenarios.
 
 ## Get started
 
-Download **UnitedFront-v0.9.0-alpha.5-Windows-x64.zip** and extract it to a writable folder. The Windows package includes the director, runtime and game client. All players and the host should use alpha.5 together. [Release notes](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/tag/v0.9.0-alpha.5) · [Upgrade from an earlier version](docs/INSTALLATION.md#upgrading-and-disabling)
+Use matching versions. **Joining a host** requires only the player mod. **Dedicated hosting** requires only the server. **Solo and hosts who play** need both. The server includes the .NET 10 runtime. Use a fresh campaign ID for this release. [Upgrade instructions](docs/INSTALLATION.md#upgrading-and-disabling)
 
 | What you want to do | Steps |
 |---|---|
@@ -41,11 +45,15 @@ The director allows **90 real minutes** from reservation, even if a campaign day
 | F9 war room | Inspect sectors, pan and zoom, compare projected and recorded movements, and read the daily report in English or Spanish. |
 | Shared campaign API | Trusted participants can reserve different sectors. The service checks claims and duplicate results. Multiplayer hosting is experimental. |
 
+## Build downloads
+
+Each GitHub Actions run produces separate `UnitedFront-Mod` and `UnitedFront-Server-Windows-x64` artifacts. A matching version tag publishes the two ZIPs and SHA256SUMS.txt as a prerelease. GitHub's automatic source archives are for developers.
+
 ## Quick start from source
 
 Use Windows x64, a compatible copy of Never Die in Vain and the .NET 10 SDK. The target game version is NDIV 0.7.11-alpha. The game, runtime binaries and personal saves are excluded from this repository.
 
-1. Check out `v0.9.0-alpha.5` to build this prerelease. Open a terminal at the repository root.
+1. Check out `v0.9.0-alpha.7.preview` to build this prerelease. Open a terminal at the repository root.
 2. Run the self-tests before starting a campaign.
 
 ~~~sh

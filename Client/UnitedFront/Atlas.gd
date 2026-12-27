@@ -6,8 +6,107 @@ const SUB=Color("c5bfba")
 const GREEN=Color("68ff92")
 const BRIGHT=[Color("7aa6ff"),Color("55e1ed"),Color("ffdb66"),Color("ff904d"),Color("ff5362")]
 const FILL=[Color("202958"),Color("084451"),Color("62501f"),Color("762d17"),Color("630424")]
-const JP=["博多","門司","佐賀","久留米","大分"]
-const OFF=[Vector2(-184,-60),Vector2(-165,-53),Vector2(-183,-48),Vector2(45,-80),Vector2(-164,52)]
+var style={}
+var textures={}
+var outline=IVORY
+var route=IVORY
+
+func refresh_nodes():
+	city.clear()
+	for k in g.rules.KEYS:
+		city[k]=points(g.world.nodes[k].pos)[0]
+	if not city.has(selected): selected=""
+	sheet.queue_redraw()
+
+func load_style():
+	style=g.read_json(g.DIR+"atlas-icons.json")
+	for key in ["icons","assets","labels","overrides"]:
+		if not style.get(key) is Dictionary: style[key]={}
+	outline=Color.from_string(str(style.assets.get("outline","")),IVORY)
+	route=Color.from_string(str(style.assets.get("route","")),IVORY)
+	for spec in style.icons.values():
+		if spec is Dictionary: load_asset(str(spec.get("image","")))
+	load_asset(str(style.assets.get("player","")))
+
+func load_asset(file):
+	if file.is_empty() or not file.is_valid_filename() or file.get_extension().to_lower()!="png": return
+	var path=g.DIR+"icons/"+file
+	if not FileAccess.file_exists(path): return
+	var img=Image.new()
+	if img.load_png_from_buffer(FileAccess.get_file_as_bytes(path))==OK and img.get_width()<=512 and img.get_height()<=512:
+		textures[file]=ImageTexture.create_from_image(img)
+
+func symbol(k,p,c):
+	var kind=str(style.overrides.get(k,g.world.nodes[k].get("icon","field")))
+	var spec=style.icons.get(kind,{})
+	if not spec is Dictionary: spec={}
+	var shape=spec.get("shape",kind)
+	var r=clampf(float(str(spec.get("radius",7))),4,21)/sqrt(zoom)
+	var image=textures.get(spec.get("image",""))
+	var tone=Color.from_string(str(spec.get("color","")),c)
+	panel.draw_circle(p,r+2,SEA)
+	if image:
+		panel.draw_texture_rect(image,Rect2(p-Vector2.ONE*r,Vector2.ONE*r*2),false)
+	elif shape=="hive":
+		var hex=PackedVector2Array()
+		for j in 7: hex.append(p+Vector2.UP.rotated(j*PI/3)*r)
+		panel.draw_polyline(hex,tone,2,true)
+		panel.draw_circle(p,r*0.59,tone,false,1.7,true)
+		panel.draw_circle(p,r*0.3,tone)
+	elif shape=="city":
+		panel.draw_circle(p,r,outline,false,2,true)
+		panel.draw_circle(p,r*0.74,tone,false,1.6,true)
+		panel.draw_rect(Rect2(p-Vector2.ONE*r*.36,Vector2.ONE*r*.72),tone)
+	else:
+		panel.draw_circle(p,r,outline,false,1.5,true)
+		panel.draw_circle(p,r*(.55 if shape=="ring" else .84),tone)
+	if g.plans.has(k): panel.draw_arc(p,r+4,-PI*.85,-PI*.15,16,c,3,true)
+	if selected==k: panel.draw_circle(p,r+7,IVORY,false,2,true)
+	if g.world.player_node==k: flight(p+Vector2(0,-r-20))
+
+# Fit nameplates around the symbols. Active and selected sites get first choice.
+func nameplate(k,used):
+	var p=city[k]
+	var n=g.world.nodes[k]
+	var c=BRIGHT[g.rules.threat(n)]
+	var focus=k==selected
+	var detail=focus or zoom>=1.65
+	var size=Vector2(156 if detail else 137,61 if detail else 22)/zoom
+	var gap=24/sqrt(zoom)
+	var best=Rect2()
+	var score=INF
+	for direction in [Vector2(1,-1),Vector2(-1,-1),Vector2(1,1),Vector2(-1,1),Vector2(0,1),Vector2(0,-1),Vector2(1,0),Vector2(-1,0)]:
+		var rect=Rect2(p+direction*(size*.5+Vector2.ONE*gap)-size*.5,size)
+		var viewport=Rect2(MAP.position-pan/zoom,MAP.size/zoom)
+		if not viewport.encloses(rect): continue
+		var penalty=0.0
+		if not MAP.encloses(rect): penalty+=100000
+		for other in used:
+			penalty+=rect.intersection(other).get_area()
+		if penalty<score:
+			best=rect
+			score=penalty
+		if score==0: break
+	if score==INF or (score>0 and not focus): return
+	used.append(best.grow(2/zoom))
+	var a=p.clamp(best.position,best.end)
+	panel.draw_line(p,a,Color(outline,.65),1.0/zoom,true)
+	var q=(best.position-MAP.position)*zoom+pan
+	panel.draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
+	var w=size.x*zoom
+	box(q.x,q.y,w,size.y*zoom,Color(SEA,.88))
+	box(q.x,q.y,3,size.y*zoom,c)
+	label(q.x+7,q.y+16,g.sectors[k].letter+"  "+n.name.to_upper(),16,IVORY,w-11 if detail else w-48)
+	if not detail: label(q.x+w-39,q.y+16,"P%d"%(3-g.plans[k].priority) if g.plans.has(k) else "%d%%"%n.control,15,c,34,2)
+	if detail:
+		label(q.x+7,q.y+35,"%s  %d%%  %d BETA"%[style.labels.get(k,""),n.control,n.beta],15,c,w-11)
+		var caption="%d MBT   %d TSF"%[n.mbt,n.tsf]
+		if g.plans.has(k):
+			var plan=g.plans[k]
+			caption="P%d  "%(3-plan.priority)+t(plan.kind).to_upper()
+		label(q.x+7,q.y+54,caption,15,IVORY,w-11)
+	panel.draw_set_transform(pan-MAP.position*zoom,0,Vector2.ONE*zoom)
+
 var choice=false
 var offset=0
 var g
@@ -31,7 +130,8 @@ func setup(host):
 	panel.add_child(sheet)
 	sheet.draw.connect(draw_sheet)
 	font.font_names=PackedStringArray(["Bahnschrift","Yu Gothic","MS Gothic"])
-	for k in g.rules.KEYS: city[k]=points(g.world.nodes[k].pos)[0]
+	load_style()
+	refresh_nodes()
 	if g.director.spec.chart=="": return
 	var data=g.read_json(g.DIR+g.director.spec.chart)
 
@@ -58,6 +158,10 @@ func rule(x,y,u,v,c=IVORY,weight=2):
 	panel.draw_line(Vector2(x,y),Vector2(u,v),c,weight,true)
 
 func flight(p):
+	var icon=textures.get(style.assets.get("player",""))
+	if icon:
+		panel.draw_texture_rect(icon,Rect2(p-Vector2(15,15),Vector2(30,30)),false)
+		return
 	panel.draw_colored_polygon(PackedVector2Array([p+Vector2(-15,11),p+Vector2(0,-15),p+Vector2(15,11),p+Vector2(0,5)]),GREEN)
 
 func geography():
@@ -85,6 +189,7 @@ func geography():
 		label(x+7,105,"%d° E"%(130+i),15,SUB)
 		label(1122,y-7,["34° N","33°30′","33° N"][i],15,SUB)
 	for a in [[190,561,"SASEBO"],[264,392,"KARATSU"],[654,525,"HITA"],[879,520,"BEPPU"],[779,418,"NAKATSU"],[831,118,"YAMAGUCHI"],[779,197,"UBE"],[527,718,"KUMAMOTO"]]:
+		if city.has(a[2].to_lower()): continue
 		if a[2]=="HITA": rule(a[0],a[1],a[0]+8,a[1]+23,SUB,1)
 		panel.draw_circle(Vector2(a[0],a[1]),4,IVORY,false,1.5,true)
 		label(a[0]-85 if a[2]=="KARATSU" else a[0]+9,a[1]+32 if a[2]=="HITA" else a[1]+5,a[2],16,SUB,-1,0,true)
@@ -213,12 +318,13 @@ func bearing(k):
 	var p=g.plans[k]
 	var units=p.op.changes.place.add
 	var a=g.maps[p.map_id].allies
-	var end=units.convoy.at if p.kind=="Escort" else units.pack0.at
+	var end=units.convoy.from if p.kind=="Escort" else units.flank_gate.at
 	var v=Vector2(end[0]-a[0],end[1]-a[1])
 	return ("E" if v.x>0 else "W") if abs(v.x)>abs(v.y) else ("S" if v.y>0 else "N")
 
 func name_of(k):
-	return g.world.nodes[k].name
+	if g.world.nodes.has(k): return g.world.nodes[k].name
+	return g.director.spec.get("detachments",{}).get(k,{}).get("name",k)
 
 func build_rows():
 	rows.clear()
@@ -244,16 +350,30 @@ func build_rows():
 		var n=g.world.nodes[selected]
 		var level=g.rules.threat(n)
 		row(n.name,t(LEVEL[level]),BRIGHT[level])
+		if n.get("objective",true): row("keySector")
+		elif n.get("opened_day",0)>0: row("fieldSector")
 		row("regional",n.tsf)
 		row("control",str(int(n.control))+"%")
 		row("forces","%d MBT / %d BETA"%[n.mbt,n.beta])
 		if g.plans.has(selected):
 			var p=g.plans[selected]
 			row("P%d"%(3-p.priority),t(g.director.PRIORITY[p.priority]),BRIGHT[2+p.priority])
-			row(p.kind,"L%d   /   %d s"%[p.level,p.seconds])
-			row("deploy","%d MBT / %d BETA"%[p.mbt,p.beta])
+			row(p.kind,"%s  /  %s"%[p.op.grade,str(int(p.seconds/60))+" min" if p.seconds else t("stages")])
+			row("operationBase",p.op.base.replace("_"," ").to_upper())
+			row("deploy","%d MLRS"%p.guns)
+			row("activeCap",p.op.changes.active_cap)
+			var assets=p.op.changes.place.add
+			var aim=assets.cluster if p.kind=="Attack" else assets.lookout
+			if assets.has("front"): row("postHold","%d, %d"%assets.front.at)
+			row("secondary",t("hunt" if p.kind=="Attack" else "scout"),Color("62e7ad"))
+			row("targetPos","%d, %d"%aim.at)
+			row("reward","%d MBT"%p.mbt)
+			if p.guns>0: row("fireMission","30 s")
+			row("danger",t("guard" if p.kind=="Defense" else "screen"),Color("ff9472"))
+			row("targetPos","%d, %d"%(assets.convoy.at if p.kind=="Defense" else assets.relay.at))
+			row("warning")
+			row("rear","%d, %d"%assets.rear.at+" / 180 s")
 			row("incoming" if p.kind=="Defense" else "Bearing",t(bearing(selected)))
-			row("incomingUnits",p.guns)
 			row("npc",p.npc)
 			row("cost",p.cost)
 			row("impact","±%d"%spec.priorities[p.priority])
@@ -299,6 +419,8 @@ func build_rows():
 	if f.is_empty(): row("none")
 	else:
 		row("wave","+%d BETA"%f.wave,BRIGHT[4])
+		for id in f.get("opened",[]): row("sectorOpened",name_of(id),BRIGHT[2])
+		for id in f.get("closed",[]): row("sectorClosed",name_of(id),SUB)
 		if f.supply!=null:
 			row("supply","+%d MBT / %d MLRS"%[f.supply.mbt,f.supply.mlrs])
 			row("ammo","+%d"%f.supply.ammo)
@@ -329,7 +451,9 @@ func build_rows():
 		row(g.catalog.date(daily.day),"−%d MBT / −%d BETA"%[daily.losses.mbt,daily.losses.beta])
 	for i in range(g.world.reports.size()-1,-1,-1):
 		var r=g.world.reports[i]
-		row(g.catalog.date(r.day),name_of(r.node)+"  "+t("win" if r.win else "loss"))
+		row(g.catalog.date(r.day),name_of(r.node)+"  "+t("pyrrhic" if r.get("pyrrhic",false) else "win" if r.win else "loss"))
+		if r.get("bonus",false): row("secondary",t("reward"))
+		if r.get("setback",false): row("danger",t("counter"))
 	if g.world.reports.is_empty(): row("none")
 	section("key")
 	for k in ["routes","forecast","actual","axes"]: row(k)
@@ -373,33 +497,30 @@ func vector(a,b,c,forecast):
 func markers(report):
 	for k in city:
 		for dest in g.rules.LINKS[k]:
-			if k<dest: panel.draw_dashed_line(city[k],city[dest],Color(IVORY,0.43),2,4)
+			if k<dest: panel.draw_dashed_line(city[k],city[dest],Color(route,0.43),2,4)
 	for line in forecasts: vector(city[line.from],city[line.to],BRIGHT[4] if line.beta else BRIGHT[1],true)
 	for m in report.get("front",{}).get("moves",[]):
+		if not city.has(m.from) or not city.has(m.to): continue
 		var shift=city[m.from].direction_to(city[m.to]).orthogonal()*10
 		vector(city[m.from]+shift,city[m.to]+shift,BRIGHT[4] if m.beta>0 else BRIGHT[1],false)
 
-	for i in g.rules.KEYS.size():
-		var k=g.rules.KEYS[i]
-		var n=g.world.nodes[k]
+	var used=[]
+	var order=[]
+	for k in city:
 		var p=city[k]
-		var delta=OFF[i] if g.director.spec.chart=="Japan1998.json" else Vector2(34 if p.x<900 else -180,-30)
-		var q=p+delta
-		var c=BRIGHT[g.rules.threat(n)]
-		panel.draw_line(p,q+Vector2(120 if delta.x<0 else 0,0),IVORY,1.6,true)
-		panel.draw_circle(p,12,SEA)
-		panel.draw_circle(p,11,IVORY,false,2,true)
-		panel.draw_circle(p,6,c,true,-1,true)
-		if selected==k: panel.draw_circle(p,20,IVORY,false,2,true)
-		if g.world.player_node==k: flight(p+Vector2(0,-34))
-		label(q.x,q.y-19,(JP[i] if g.director.spec.chart=="Japan1998.json" else "")+"   %d%%"%n.control,21,c,-1,0,true)
-		label(q.x,q.y+8,g.sectors[k].letter+"   "+n.name.to_upper(),26,IVORY,-1,0,true)
-		label(q.x,q.y+32,"%d MBT   %d BETA"%[n.mbt,n.beta],19,IVORY,-1,0,true)
-		if g.plans.has(k):
-			var plan=g.plans[k]
-			var axis={"E":"→","W":"←","N":"↑","S":"↓"}[bearing(k)]
-			if plan.kind=="Defense": axis={"↑":"↓","↓":"↑","→":"←","←":"→"}[axis]
-			label(q.x,q.y+56,axis+" P%d "%(3-plan.priority)+t(plan.kind).to_upper(),19,c.lightened(0.2),182,0,true)
+		var c=BRIGHT[g.rules.threat(g.world.nodes[k])]
+		if not coast.has(k):
+			panel.draw_circle(p,34,Color(c,.19))
+			panel.draw_circle(p,34,Color(c,.56),false,1,true)
+		var inset=18/sqrt(zoom)
+		used.append(Rect2(p-Vector2.ONE*inset,Vector2.ONE*inset*2))
+		if g.world.player_node==k: used.append(Rect2(p-Vector2(18,52),Vector2(36,36)))
+		if k==selected: continue
+		if g.plans.has(k): order.push_front(k)
+		else: order.append(k)
+	if city.has(selected): order.push_front(selected)
+	for k in order: nameplate(k,used)
+	for k in city: symbol(k,city[k],BRIGHT[g.rules.threat(g.world.nodes[k])])
 
 
 func insets(r):
@@ -429,10 +550,10 @@ func insets(r):
 		beta+=int(n.beta)
 		var span=470.0/city.size()
 		var x=552+i*span
-		box(x,855,span-15,45,Color("252439"))
+		box(x,855,span-minf(10,span*.15),45,Color("252439"))
 		var h=n.control*0.45
-		box(x,900-h,span-15,h,BRIGHT[g.rules.threat(n)])
-		label(x,924,"%s  %d%%"%[g.sectors[k].letter,n.control],17,IVORY,span-15,1)
+		box(x,900-h,span-minf(10,span*.15),h,BRIGHT[g.rules.threat(n)])
+		label(x,924,g.sectors[k].letter if city.size()>8 else "%s  %d%%"%[g.sectors[k].letter,n.control],17,IVORY,span-minf(10,span*.15),1)
 	label(551,834,"%d MBT    /    %d BETA"%[mbt,beta],23)
 	label(834,834,t("control").to_upper(),18,SUB,177,2)
 	var w=g.world
@@ -446,7 +567,7 @@ func insets(r):
 		label(1064,878,t("wave")+"   /   "+name_of(g.director.spec.beach),22,BRIGHT[4],482)
 		label(1064,916,t("storm") if w.day<=g.director.spec.storm_days else t("open"),20,SUB,482)
 	else:
-		label(1064,830,name_of(r.node)+"   /   "+t("win" if r.win else "loss")+"   /   "+t(g.director.PRIORITY[r.priority]),21,IVORY,488)
+		label(1064,830,name_of(r.node)+"   /   "+t("pyrrhic" if r.get("pyrrhic",false) else "win" if r.win else "loss")+"   /   "+t(g.director.PRIORITY[r.priority]),21,IVORY,488)
 		label(1064,868,"−%d MBT   −%d MLRS   −%d TSF   −%d BETA"%[r.mbt,r.mlrs,r.tsf,r.beta],20,IVORY,488)
 		label(1064,909,t("ammo")+"  %+d     /     "%r.ammo+t("control")+"  %+d%%"%(r.after.control-r.before.control),19,SUB,488)
 

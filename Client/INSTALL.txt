@@ -1,0 +1,18 @@
+UnitedFront player mod for Never Die in Vain
+
+Close the game. Back up the old mod and override.cfg.
+Copy both UnitedFront and mods into the directory beside NDIV.exe.
+Merge the mods directory and preserve unrelated mods.
+
+In override.cfg, add these entries once, in order, under [autoload].
+Create the section if absent. Keep existing entries from other mods.
+
+UnitedFrontUI="res://UnitedFront/UI.gd"
+UnitedFront="res://UnitedFront/UnitedFront.gd"
+
+Enable UnitedFront in MODS and restart NDIV. Use F7 for connection settings.
+Choose Hosted to join an existing director. For solo, download the matching
+Server-Windows-x64 archive separately and run Start-UnitedFront.cmd first.
+Use F9 in Sorties or multiplayer headquarters.
+
+https://github.com/jverdugo/UnitedFront_ML_NDIV/blob/main/docs/INSTALLATION.md

@@ -1,0 +1,16 @@
+{
+  "id": "coast",
+  "base": "hunt_laser_horde",
+  "zone": "coast",
+  "beat": "push_in",
+  "allies": [
+    -2000,
+    0
+  ],
+  "enemy": [
+    -2000,
+    -450
+  ],
+  "attacks": [],
+  "defenses": []
+}

@@ -67,7 +67,8 @@ func feed(line,plans):
 				report["issuer"]=op._uf.issuer
 				report["map_id"]=p.map_id
 				report["sortie_id"]=auth.crypto.generate_random_bytes(16).hex_encode()
-				if p.kind=="Attack": report["clear_target"]=p.beta
+				report["sector_limit"]=p.beta
+				report["escort"]=p.kind=="Escort"
 				rejection=""
 				print("UnitedFront verified ",p.mission_id," ",p.node," turn ",p.turn)
 				return
@@ -83,21 +84,12 @@ func feed(line,plans):
 		if fields.size()<4: return
 		var event=fields[2]
 		if event=="_watch": report.watch=true
-		if event=="ufgun": report["mlrs"]=1
+		if event.begins_with("ufgun"): report["mlrs"]=maxi(report.get("mlrs",0),event.substr(5).to_int())
 		if event=="contact": started=true
-		if event.begins_with("kyb"):
-			var parts=event.substr(3).split("x")
-			if parts.size()==2:
-				var group=parts[0]
-				report.groups[group]=maxi(report.groups.get(group,0),parts[1].to_int())
-				var total=0
-				for count in report.groups.values(): total+=count
-				report.beta=maxi(report.beta,total)
 		if event.begins_with("kya"): report.mbt=maxi(report.mbt,event.substr(3).to_int())
-		if event in ["cleared","repelled"]:
-			report.beta=plans[report.node].beta
+		if event in ["bonus","setback","arrived","fallback","regroup","salvaged","overrun"]:
+			report[event]=true
 			report.ending=event
-		if event in ["deadline","convoylost","breach","arrived","held"]: report.ending=event
 	if line.begins_with("MISSION STATUS "+report.base+": "): report["status"]=line.get_slice(": ",1)
 
 func read_rows(rows,grade,slot):
@@ -112,12 +104,11 @@ func read_rows(rows,grade,slot):
 		if row[0]==slot: report.personal_kills=int(row[3])
 	if not seen.has(slot): return
 	report.wing_rows=seen.size()
-	report.flight_kills=maxi(report.flight_kills,kills)
-	# Overlapping evidence is never added together.
-	report.beta=maxi(report.beta,report.flight_kills)
-	report["win"]=grade.completed
-	if grade.completed and report.has("clear_target") and report.ending=="unknown":
-		report.beta=maxi(report.beta,report.clear_target)
-		report.ending="clear_verified_by_objective"
+	report.flight_kills=mini(report.sector_limit,maxi(report.flight_kills,kills))
+	# Native formations have no sector-wide kill counter. Credit observed flight kills only.
+	report.beta=report.flight_kills
+	var recovered=report.get("fallback",false) and report.get("regroup",false) and report.get("salvaged",false) and not report.get("overrun",false)
+	report["pyrrhic"]=grade.completed and recovered
+	report["win"]=report.pyrrhic or (grade.completed and not report.get("fallback",false) and (not report.escort or report.get("arrived",false)))
 	report["receipt"]=auth.receipt(report)
 	confirmed=true

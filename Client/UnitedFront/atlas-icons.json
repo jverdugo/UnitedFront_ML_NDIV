@@ -1,0 +1,43 @@
+{
+  "icons": {
+    "city": {
+      "shape": "city",
+      "radius": 14,
+      "image": ""
+    },
+    "town": {
+      "shape": "ring",
+      "radius": 9,
+      "image": ""
+    },
+    "hive": {
+      "shape": "hive",
+      "radius": 17,
+      "image": "",
+      "color": "#ff445b"
+    },
+    "field": {
+      "shape": "dot",
+      "radius": 5,
+      "image": ""
+    }
+  },
+  "labels": {
+    "hakata": "博多",
+    "moji": "門司",
+    "saga": "佐賀",
+    "kurume": "久留米",
+    "oita": "大分",
+    "kumamoto": "熊本",
+    "sasebo": "佐世保",
+    "hita": "日田",
+    "nakatsu": "中津",
+    "karatsu": "唐津"
+  },
+  "overrides": {},
+  "assets": {
+    "player": "",
+    "route": "#fff8ec",
+    "outline": "#fff8ec"
+  }
+}

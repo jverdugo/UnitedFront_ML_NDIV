@@ -1,14 +1,19 @@
 {
   "id": "shiomi",
-  "base": "open_seawall",
+  "base": "seawall",
   "zone": "seawall",
-  "grade": "B",
+  "beat": "town_arrive",
   "allies": [
-    620,
-    -8230
+    0,
+    -8300
   ],
   "enemy": [
-    688,
-    -8580
-  ]
+    0,
+    -8800
+  ],
+  "attacks": [
+    "coast",
+    "landing"
+  ],
+  "defenses": []
 }

@@ -1,0 +1,14 @@
+UnitedFront campaign server for Windows x64
+
+Extract to a fresh writable folder. Keep Engine and both launchers together.
+The .NET 10 runtime is included. A dedicated host does not need NDIV.
+A host who also plays needs the matching Mod archive installed in NDIV.
+
+For an upgrade, back up the UnitedFront folder in local application data
+(or UF_STATE). Stop the old director. Run Setup-UnitedFront.cmd, select
+a fresh campaign ID and restore the scenario defaults for the expanded map.
+An older campaign needs its original rules and version.
+
+Run Start-UnitedFront.cmd after exiting setup. Solo defaults use local port
+5088. Read docs/HOSTING.md before enabling HTTPS hosting. Never publish state,
+invites, settings, keys or certificates with a build.

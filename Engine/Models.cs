@@ -20,18 +20,23 @@ static class Json {
     }
 }
 record Config(string scenario,double minutes_per_day,string campaign="solo",string listen="http://127.0.0.1:5088",string language="en",int grace_minutes=90,string timeout_outcome="discard");
-record Terrain(string id,string @base,string zone,string grade,int[] allies,int[] enemy);
+record Terrain(string id,string @base,string zone,string beat,int[] allies,int[] enemy,string[] attacks,string[] defenses);
 record Calendar(string start_date,int first_war_day);
 class Units {
     public int mbt,mlrs,tsf,ammo,beta;
 }
+record Detachment(string name,string source,string link,double[] pos,int open_beta,int close_beta,
+    int share_percent=25,int days=2,string icon="field",string map_id="");
 class Node:Units {
+    public string icon="city";
+    public bool objective=true;
+    public int opened_day;
     public required string name,map_id;
     public int control,weight;
     public required string[] links;
     public required double[] pos;
-    public int level=>beta<10 && control>=75?0:beta>=10 && (beta>=16*Math.Max(1,mbt)||control<=20)?4:
-        beta>=10 && (beta>=9*Math.Max(1,mbt)||control<40)?3:control<60||beta>=6*Math.Max(1,mbt)?2:1;
+    public int level=>beta<10 && control>=75?0:beta>=10 && (beta>=160*Math.Max(1,mbt)||control<=20)?4:
+        beta>=10 && (beta>=90*Math.Max(1,mbt)||control<40)?3:control<60||beta>=60*Math.Max(1,mbt)?2:1;
 }
 record Extension(bool enabled,bool required,string marker,string? adapter=null);
 class Scenario {
@@ -43,20 +48,45 @@ class Scenario {
     public required Dictionary<string,double> mix;
     public required Dictionary<string,Node> nodes;
     public Dictionary<string,Extension> extensions=new();
+    public Dictionary<string,Detachment> detachments=new();
     public bool npc_flights=true;
     public void Validate(Dictionary<string,Terrain> maps){
         if(!DateOnly.TryParseExact(calendar.start_date,"yyyy-MM-dd",out _)||calendar.first_war_day<1||
-            nodes.Count is <2 or >8||!nodes.ContainsKey(@base)||!nodes.ContainsKey(beach)||days<1||hold<1||hold>nodes.Count||
+            nodes.Count<2||nodes.Count+detachments.Count>24||!nodes.ContainsKey(@base)||!nodes.ContainsKey(beach)||days<1||hold<1||hold>nodes.Values.Count(n=>n.objective)||
             transfer<10||flight is <2 or >4||costs.Length!=3||priorities.Length!=3||
             costs.Concat(priorities).Concat(enemy_waves).Any(x=>x<0)||storm_days<0||delivery<0||reinforce<0||
             new[]{stock,income}.Any(x=>x.mbt<0||x.mlrs<0||x.ammo<0||x.tsf<0))
             throw new InvalidDataException("Invalid scenario settings");
         if(!mix.Keys.ToHashSet().SetEquals(["tank","warrior","destroyer","grappler"])||Math.Abs(mix.Values.Sum()-1)>0.00001||
             mix.Any(p=>p.Value<0||p.Value>(p.Key=="tank"?1:.6))) throw new InvalidDataException("Invalid BETA composition");
+        foreach(var m in maps.Values)
+            if(m.@base.StartsWith("open_",StringComparison.OrdinalIgnoreCase)||string.IsNullOrWhiteSpace(m.beat)||
+               m.attacks==null||m.defenses==null||m.attacks.Concat(m.defenses).Any(k=>!maps.ContainsKey(k)))
+                throw new InvalidDataException("Invalid operation map "+m.id);
+        static bool Key(string k)=>System.Text.RegularExpressions.Regex.IsMatch(k,@"^[a-zA-Z0-9_-]{1,32}$");
+        var occupied=new List<double[]>();
+        bool Position(double[] p){
+            if(p.Length!=2||!double.IsFinite(p[0])||!double.IsFinite(p[1])||
+               p[0] is <40 or >1160||p[1] is <110 or >720||
+               occupied.Any(q=>Math.Pow(p[0]-q[0],2)+Math.Pow(p[1]-q[1],2)<1600))return false;
+            occupied.Add(p);
+            return true;
+        }
+        foreach(var (id,d) in detachments){
+            if(!Key(id)||nodes.ContainsKey(id)||!Key(d.icon)||!Position(d.pos)||
+               !System.Text.RegularExpressions.Regex.IsMatch(d.name,@"^[\p{L}0-9 -]{1,16}$")||
+               !nodes.ContainsKey(d.source)||!nodes.ContainsKey(d.link)||d.source==d.link||
+               d.open_beta<=0||d.close_beta<0||d.share_percent is <1 or >75||d.days<1||
+               (long)d.open_beta*d.share_percent/100<=d.close_beta||
+               d.map_id!=""&&(!maps.ContainsKey(d.map_id)||maps[d.map_id].attacks.Length==0))
+                throw new InvalidDataException("Invalid detachment "+id);
+        }
         foreach(var (id,n) in nodes){
+            if(!Key(id)||!Key(n.icon)||n.opened_day!=0||!Position(n.pos))
+                throw new InvalidDataException("Invalid node id, icon or position "+id);
             if(!System.Text.RegularExpressions.Regex.IsMatch(n.name,@"^[\p{L}0-9 -]{1,16}$")||
                 n.control is <0 or >100||n.weight is <1 or >3||n.beta<0||n.mbt<0||n.mlrs<0||n.tsf<0||
-                !maps.ContainsKey(n.map_id)||n.pos.Length!=2||n.links.Length==0||n.links.Distinct().Count()!=n.links.Length||
+                !maps.ContainsKey(n.map_id)||maps[n.map_id].attacks.Length==0||n.pos.Length!=2||n.links.Length==0||n.links.Distinct().Count()!=n.links.Length||
                 n.links.Any(k=>k==id||!nodes.ContainsKey(k)||!nodes[k].links.Contains(id)))throw new InvalidDataException("Invalid node "+id);
         }
         foreach(var (id,e) in extensions)
@@ -69,14 +99,15 @@ record Battle(string node,int mbt,int mlrs,int tsf,int beta,int change,bool air,
 record Reserve(string node,int mbt,int mlrs,int tsf);
 class Front {
     public int day,wave;
+    public List<string> opened=[],closed=[];
     public List<Move> moves=[];
     public List<Battle> battles=[];
     public Units losses=new();
     public Units? supply;
     public Reserve? reserve;
 }
-record Result(string mission_id,string file_hash,string sortie_id,bool win,int beta,int mbt,int mlrs=0,int flight_kills=0);
-record Report(int day,string node,string kind,int priority,bool win,int beta,int mbt,int mlrs,int tsf,int ammo,Node before,Node after,string mission_id,string sortie_id,string? reason=null);
+record Result(string mission_id,string file_hash,string sortie_id,bool win,int beta,int mbt,int mlrs=0,int flight_kills=0,bool pyrrhic=false,bool bonus=false,bool setback=false);
+record Report(int day,string node,string kind,int priority,bool win,int beta,int mbt,int mlrs,int tsf,int ammo,Node before,Node after,string mission_id,string sortie_id,string? reason=null,bool pyrrhic=false,bool bonus=false,bool setback=false);
 class World {
     public string campaign=Json.Random(),player_node="",outcome="";
     public int day=1,turn=1;
@@ -89,7 +120,7 @@ class World {
     public List<Report> reports=[];
     public List<Front> history=[];
     public Front? front;
-    public int held=>nodes.Values.Count(x=>x.control>=50);
+    public int held=>nodes.Values.Count(x=>x.objective&&x.control>=50);
 }
 record Plan(string node,string kind,int level,int priority,int cost,int guns,int npc,int mbt,int beta,int groups,int seconds,int seed,int turn,string title,string mission_id,string file_hash,string body,string map_id);
 record Lease(string owner,Plan plan,DateTimeOffset expires,string sortie);

@@ -14,25 +14,25 @@
   "beach": "maizuru",
   "stock": {
     "ammo": 112,
-    "tsf": 6,
-    "mbt": 9,
-    "mlrs": 3
+    "tsf": 36,
+    "mbt": 90,
+    "mlrs": 18
   },
   "income": {
     "ammo": 25,
-    "tsf": 2,
-    "mbt": 3,
-    "mlrs": 1
+    "tsf": 12,
+    "mbt": 30,
+    "mlrs": 6
   },
   "storm_days": 0,
   "enemy_waves": [
-    90,
-    100,
-    100,
-    80,
-    80
+    12000,
+    13500,
+    13500,
+    16000,
+    16000
   ],
-  "transfer": 50,
+  "transfer": 5000,
   "priorities": [
     6,
     12,
@@ -45,7 +45,7 @@
   ],
   "flight": 4,
   "delivery": 22,
-  "reinforce": 3,
+  "reinforce": 30,
   "mix": {
     "tank": 0.5,
     "warrior": 0.2,
@@ -57,73 +57,143 @@
       "name": "Maizuru",
       "map_id": "shiomi",
       "control": 19,
-      "mbt": 5,
-      "mlrs": 1,
-      "beta": 165,
+      "mbt": 50,
+      "mlrs": 6,
+      "beta": 22000,
       "weight": 3,
       "links": [
         "arashiyama",
-        "biwa"
+        "biwa",
+        "fukuchiyama"
       ],
       "pos": [
         340,
         215
       ],
-      "tsf": 4
+      "tsf": 24,
+      "icon": "city"
     },
     "arashiyama": {
       "name": "Arashiyama",
       "map_id": "basin",
       "control": 49,
-      "mbt": 8,
-      "mlrs": 2,
-      "beta": 80,
+      "mbt": 80,
+      "mlrs": 12,
+      "beta": 17500,
       "weight": 3,
       "links": [
         "maizuru",
-        "kyoto"
+        "kyoto",
+        "fukuchiyama",
+        "kameoka"
       ],
       "pos": [
         350,
         455
       ],
-      "tsf": 4
+      "tsf": 24,
+      "icon": "town"
     },
     "kyoto": {
       "name": "Kyoto",
       "map_id": "basin",
       "control": 71,
-      "mbt": 12,
-      "mlrs": 1,
-      "beta": 30,
+      "mbt": 120,
+      "mlrs": 6,
+      "beta": 3000,
       "weight": 2,
       "links": [
         "arashiyama",
-        "biwa"
+        "biwa",
+        "kameoka",
+        "otsu"
       ],
       "pos": [
         690,
         570
       ],
-      "tsf": 2
+      "tsf": 12,
+      "icon": "city"
     },
     "biwa": {
       "name": "Lake Biwa",
       "map_id": "shiomi",
       "control": 86,
-      "mbt": 8,
-      "mlrs": 2,
+      "mbt": 80,
+      "mlrs": 12,
       "beta": 0,
       "weight": 2,
       "links": [
         "maizuru",
-        "kyoto"
+        "kyoto",
+        "otsu"
       ],
       "pos": [
         905,
         270
       ],
-      "tsf": 2
+      "tsf": 12,
+      "icon": "town"
+    },
+    "fukuchiyama": {
+      "name": "Fukuchiyama",
+      "icon": "town",
+      "objective": false,
+      "pos": [
+        160,
+        320
+      ],
+      "links": [
+        "maizuru",
+        "arashiyama"
+      ],
+      "map_id": "basin",
+      "control": 75,
+      "mbt": 8,
+      "mlrs": 1,
+      "tsf": 0,
+      "beta": 0,
+      "weight": 1
+    },
+    "kameoka": {
+      "name": "Kameoka",
+      "icon": "town",
+      "objective": false,
+      "pos": [
+        475,
+        555
+      ],
+      "links": [
+        "arashiyama",
+        "kyoto"
+      ],
+      "map_id": "basin",
+      "control": 75,
+      "mbt": 8,
+      "mlrs": 1,
+      "tsf": 0,
+      "beta": 0,
+      "weight": 1
+    },
+    "otsu": {
+      "name": "Otsu",
+      "icon": "city",
+      "objective": false,
+      "pos": [
+        850,
+        485
+      ],
+      "links": [
+        "biwa",
+        "kyoto"
+      ],
+      "map_id": "basin",
+      "control": 75,
+      "mbt": 8,
+      "mlrs": 1,
+      "tsf": 0,
+      "beta": 0,
+      "weight": 1
     }
   },
   "npc_flights": true,
@@ -132,6 +202,38 @@
       "marker": "res://data/research/xb_10_tsf.json",
       "enabled": false,
       "required": false
+    }
+  },
+  "detachments": {
+    "tanba": {
+      "name": "Tanba Pass",
+      "source": "maizuru",
+      "link": "arashiyama",
+      "pos": [
+        355,
+        335
+      ],
+      "open_beta": 6000,
+      "close_beta": 600,
+      "share_percent": 25,
+      "days": 2,
+      "icon": "field",
+      "map_id": "basin"
+    },
+    "sagano": {
+      "name": "Sagano Road",
+      "source": "arashiyama",
+      "link": "kyoto",
+      "pos": [
+        525,
+        430
+      ],
+      "open_beta": 5000,
+      "close_beta": 600,
+      "share_percent": 25,
+      "days": 2,
+      "icon": "field",
+      "map_id": "basin"
     }
   }
 }

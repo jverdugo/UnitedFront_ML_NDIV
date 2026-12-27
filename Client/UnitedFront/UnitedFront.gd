@@ -178,6 +178,8 @@ func apply_board(data):
 	director.spec=data.spec
 	director.forecasts=data.forecasts
 	director.KEYS=world.nodes.keys()
+	director.LINKS.clear()
+	sectors.clear()
 	extensions=[]
 	var missing=false
 	for id in data.spec.extensions:
@@ -190,7 +192,7 @@ func apply_board(data):
 	for i in director.KEYS.size():
 		var k=director.KEYS[i]
 		director.LINKS[k]=world.nodes[k].links
-		sectors[k]={"letter":"ABCDEFGH"[i]}
+		sectors[k]={"letter":"ABCDEFGHIJKLMNOPQRSTUVWXYZ"[i]}
 	sync_files(offers)
 	for k in data.busy:
 		if not plans.has(k): blocked[k]="busy"
@@ -206,8 +208,9 @@ func apply_board(data):
 		atlas.setup(self)
 		probe.viewer=atlas
 		panel.draw.connect(atlas.render)
+	atlas.refresh_nodes()
 	atlas.opened()
-	if not team.is_empty():
+	if not team.is_empty() and world.nodes.has(team.node):
 		atlas.selected=team.node
 		atlas.build_rows()
 	if connections.squad.visible: connections.refresh_team()
@@ -295,7 +298,7 @@ func _process(dt):
 		var p=plans.get(r.get("node",""))
 		if pending!="" and pending!=rejected:
 			if p!=null and not r.watch and pending==r.sortie_id and trace.authorized(p) and director.verify(p):
-				enqueue("result","/v1/result",HTTPClient.METHOD_POST,{"mission_id":p.mission_id,"file_hash":p.file_hash,"sortie_id":pending,"win":r.win,"beta":r.beta,"mbt":r.mbt,"mlrs":r.get("mlrs",0),"flight_kills":r.flight_kills})
+				enqueue("result","/v1/result",HTTPClient.METHOD_POST,{"mission_id":p.mission_id,"file_hash":p.file_hash,"sortie_id":pending,"win":r.win,"beta":r.beta,"mbt":r.mbt,"mlrs":r.get("mlrs",0),"flight_kills":r.flight_kills,"pyrrhic":r.pyrrhic,"bonus":r.get("bonus",false),"setback":r.get("setback",false)})
 			else: enqueue("cancel","/v1/claim/"+pending,HTTPClient.METHOD_DELETE,null)
 		pending=""
 		trace.reset()

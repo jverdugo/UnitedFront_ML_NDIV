@@ -42,9 +42,36 @@ Use letters, digits, underscores and hyphens for IDs. Scenario, terrain and obje
 - The director sends BETA waves, moves neighboring units, deploys reserves and simulates fighting. Income requires the supply base to retain at least 40% control after the storm. Holding the beach at 65% or higher reduces incoming waves to a quarter.
 - The priority and cost arrays are ordered **Routine, Urgent, Critical**. The default control stakes are ±6, ±12 and ±23 respectively. Enemy attrition and allied armor losses modify this result. An escort delivery adds 22 ammo before expenses.
 
+## Scripted operations
+
+Use matching client and director builds. Start with a new campaign ID or a separate `UF_STATE` directory. The saved rules fingerprint includes the maps, language and scenario. Keep the previous build and save together to resume an older war.
+
+The two supplied scenarios use regional inventories. Their numbers are balance estimates based on squadron and battalion sizes and massed BETA assaults. For example, Moji starts with 27,000 BETA against 120 tanks, 18 rocket launchers and 24 TSFs. The director resolves daily combat across the whole region. Sectors below 1,000 BETA leave the board for the daily simulation.
+
+- Defense and escort use Seawall or Culling Operation. Hold for 10, 15 or 20 minutes by priority, then follow the game's return orders. Escort requires a truck to reach the beacon and a successful mission. Losing the convoy opens the fallback route.
+- Attacks use Laserjagd on the coast or inland, or Hive Beach on the coast. Follow the native objectives. An early wave clear never completes the operation by itself.
+- Threat sets grade C through S and a requested active cap of 440 to 800 BETA. Reinforcements, a flank wave set and resupply follow mission stages. The game supplies its own formations in addition to UnitedFront support.
+- The director credits the flight's observed kills up to the sector total. A win changes control without erasing unobserved enemies. MBT and MLRS losses cover UnitedFront detachments. The game does not expose a complete allied casualty ledger.
+
+### Combined objectives
+
+F9 lists the opportunity and threat separately with world coordinates. Watch HQ radio for the same positions. The additional flank arrives 4 to 5½ minutes after the battle stage starts. Native waves continue on their own clock. The active limit is a director setting, not a hard count of every awake BETA.
+
+| Mission | Optional reward | Failure consequence | Fallback trigger |
+|---|---|---|---|
+| Defense | Scout within 260 m of the lookout. Relief trucks also deliver supplies on arrival. | Losing all trucks releases a counterattack. | Forward post destroyed |
+| Escort | Scout the lookout while covering the trucks. | Relay destroyed releases a counterattack. | All trucks destroyed, including after arrival |
+| Attack | Destroy the entire designated flank group of 30–60 BETA. | Relay destroyed releases a counterattack. | Forward post destroyed |
+
+A successful scout or hunt calls a supply drop, available reserve tanks and a 30-second barrage if the deployed MLRS can fire. The opportunity and threat can both resolve in one sortie. Neither alone ends it.
+
+**Pyrrhic victory.** Regroup within 350 m of the rear command post. A pursuit group advances. Keep the post alive and return to the radius for three checks spaced one minute apart. Leaving delays the next check. Losing the rear post ends the defense. Completing the checks grants a quarter of normal base control credit rounded down (minimum one), before kills and losses, with one modeled support TSF loss if deployed and no escort delivery. Native mission endings still take precedence if they happen first. The mod cannot reopen a finished mission.
+
+Each starting map in `Engine/maps` names a scripted defense, attack alternatives, optional defense alternatives, coordinates and a stage identifier from the installed Mission Kit. Use a nonempty `attacks` list on a node's starting map. Check generated samples with the installed kit before enabling a new base. Free-roam bases with the `open_` prefix are rejected.
+
 ## Create another front
 
-Copy an existing scenario under a new identifier. Configure its calendar, campaign horizon, victory threshold, supply base, beachhead and forces. Use two to eight nodes with reciprocal links and positions inside the atlas. An empty chart string selects the schematic grid. Japan1998.json is specific to the original five Japan1998 nodes.
+Copy an existing scenario under a new identifier. Configure its calendar, campaign horizon, victory threshold, supply base, beachhead and forces. Use at least two permanent nodes with reciprocal links. The limit is 24 including potential temporary sites. An empty chart string selects the schematic grid. See [F9 icons and dynamic sectors](ATLAS.md) for placement, asset paths and daily creation and removal rules.
 
 | Field | Use |
 |---|---|
@@ -52,7 +79,7 @@ Copy an existing scenario under a new identifier. Configure its calendar, campai
 | stock, income | Central reserves and deliveries |
 | storm_days, enemy_waves | Supply delay and daily arrival schedule |
 | reinforce, transfer | Allied reserve dispatch and BETA movement limits |
-| mix | Herd shares for tank, warrior, grappler and destroyer. Shares must sum to one. |
+| mix | Native wave shares for tank, warrior, grappler and destroyer. Shares must sum to one. |
 | npc_flights, flight | Allow AI support and choose a flight size of two to four |
 | extensions | Per-campaign optional or required dependencies |
 

@@ -4,7 +4,7 @@ UnitedFront shares a campaign, resources and mission outcomes. NDIV still handle
 
 ## First run
 
-1. Install the .NET 10 SDK for a source checkout. Stop the director before entering setup. From the repository root run the command below. In the Windows package use **Setup-UnitedFront.cmd**.
+1. Install the .NET 10 SDK for a source checkout. Stop the director before entering setup. From the repository root run the command below. In the Windows server package use **Setup-UnitedFront.cmd**.
 
 ~~~sh
 dotnet run --project Engine/UnitedFront.csproj -- --setup
@@ -35,7 +35,7 @@ Anyone with network access to this endpoint can affect the war while guests are 
 
 ## Team flights
 
-1. Install alpha.5 on all clients and the director. Connect to the same director and join the same NDIV multiplayer headquarters.
+1. Use matching releases for the director and all clients. Connect to the same director and join the same NDIV multiplayer headquarters.
 2. The lobby host selects a sector on F9 and uses **F7 → Team → Share F9 selection**. This explicit choice prevents inspecting a sector from launching a team operation.
 3. **Automatically follow lobby host** is enabled by default. Allow several seconds for the guest to request the current offer. The preference persists locally. To join manually, turn it off and enter the current code in **F7 → Team → Follow leader**.
 4. Confirm the mission title and team count, reopen the mission list and let the host launch. Only the host claims and submits results. To stop following the current mission use Leave. The next shared operation can sync automatically.

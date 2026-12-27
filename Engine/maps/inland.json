@@ -1,0 +1,16 @@
+{
+  "id": "inland",
+  "base": "hunt_laser_horde",
+  "zone": "sakaigawa",
+  "beat": "push_in",
+  "allies": [
+    800,
+    0
+  ],
+  "enemy": [
+    350,
+    0
+  ],
+  "attacks": [],
+  "defenses": []
+}

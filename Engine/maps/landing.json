@@ -1,0 +1,16 @@
+{
+  "id": "landing",
+  "base": "hive_landing_horde",
+  "zone": "hive_naval",
+  "beat": "hh_beach",
+  "allies": [
+    0,
+    6100
+  ],
+  "enemy": [
+    0,
+    5650
+  ],
+  "attacks": [],
+  "defenses": []
+}

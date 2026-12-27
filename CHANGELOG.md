@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.0-alpha.7.preview — Expanded fronts
+
+- Separate Mod and Server-Windows-x64 downloads. Remote players install only the mod. Solo and playing hosts need both packages.
+- Japan has ten permanent sites and three possible temporary fronts. Kyoto has seven permanent sites and two possible temporary fronts. Additional sites divert and return forces. Japan now requires five key sites and Kyoto requires three.
+- F9 supports local PNGs, city and hive symbols, dot markers and zoom-aware labels. See [atlas customization](docs/ATLAS.md).
+
+- Scripted Mission Kit operations with timed relief, flank waves, supply and native objectives. F9 separates sector strength from active limits.
+- Revised regional forces for Japan and Kyoto. Start a new campaign with matching client and director builds. See [configuration](docs/CONFIGURATION.md#scripted-operations).
+
 ## 0.9.0-alpha.5 — Lobby synchronization prerelease
 
 - Automatic following and optional manual codes both use a live lobby handshake.

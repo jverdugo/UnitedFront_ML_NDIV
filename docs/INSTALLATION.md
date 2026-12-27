@@ -4,7 +4,15 @@
 
 ## Windows release
 
-Extract the [alpha.5 Windows x64 package](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.9.0-alpha.5/UnitedFront-v0.9.0-alpha.5-Windows-x64.zip) to a writable directory. Keep the extracted structure intact. Only the contents of `Client` go into the game. A remote player can skip both director launchers. The older alpha.1 release lacks the setup launcher and F7 menu.
+[Player mod](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.9.0-alpha.7.preview/UnitedFront-v0.9.0-alpha.7.preview-Mod.zip) · [Server for Windows x64](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.9.0-alpha.7.preview/UnitedFront-v0.9.0-alpha.7.preview-Server-Windows-x64.zip)
+
+| Role | Mod | Server |
+|---|---|---|
+| Joining a hosted campaign | Yes | No |
+| Dedicated campaign server | No | Yes |
+| Solo or playing host | Yes | Yes |
+
+The Mod ZIP contains `UnitedFront/`, `mods/` and INSTALL.txt. Copy only the two folders next to NDIV.exe. The Server ZIP contains `Engine/`, both launchers, SERVER.txt and documentation. Extract it into its own writable directory outside the client folder. No separate .NET installation is needed for the packaged server. Use the same version on both sides.
 
 ## Before you begin
 
@@ -14,7 +22,7 @@ Close NDIV before copying files. Back up any previous mod folders, your existing
 
 ## Install the client
 
-1. Find the folder containing `NDIV.exe`. Merge the **contents** of [Client](../Client/) into it. Copying the outer Client folder will put the scripts one level too deep.
+1. Find the folder containing `NDIV.exe`. Merge the **UnitedFront and mods directories** from the Mod ZIP or [Client](../Client/) into it. Copying the outer Client folder will put the scripts one level too deep.
 2. Check these relative paths.
 
 ~~~text
@@ -48,7 +56,7 @@ Enter **Sorties** and wait for your character to appear. Press **F9**. On an unt
 |---|---|---|
 | Moji | P1 Critical | Defense |
 | Hakata | P2 Urgent | Escort |
-| Oita | P2 Urgent | Defense |
+| Oita | P2 Urgent | Attack |
 
 Click a city circle to inspect its orders and resource cost. Scroll over the report to read updates. Wheel over the map to zoom, drag to pan and press 0 to reset. The language menu is above the report. Press Esc or F9 to close.
 
@@ -59,7 +67,7 @@ Use the Ready Room board or **Custom Missions → Yours**. Select **Fly**. Watch
 1. Close NDIV and the director. Back up your game profile, override.cfg, client and private director state. Keep the old release folder until you have verified the upgrade.
 2. Extract the new director into a fresh folder. Install the matching client on every participating computer. For alpha.3 and alpha.4, the two autoload names above are unchanged. For older versions, replace the previous campaign autoloads and move the previous mod entry outside the active mods folder. Leave unrelated mods intact.
 3. For default storage, use the **UnitedFront** folder in the service account’s local application data. If migrating from a differently named folder, copy the complete saved state only to an unused destination. Keep the world, signing key, settings and player registry together. Preserve UF_STATE if configured.
-4. Open **Setup → Campaign**. Saved settings override new defaults, including the previous 15-minute limit. Select 90 minutes and **discard** for the alpha.5 defaults. Existing reservations retain their original deadlines.
+4. Run **Setup-UnitedFront.cmd**. Select a new campaign ID and restore the scenario defaults to load the expanded map. Saved settings take precedence over package defaults. Keep the old build and rules together to resume earlier campaigns.
 5. Start the director and check the board on F9. A matching scenario and campaign ID resume that world. Choose a new ID for a clean test. Confirm F7 and the lobby handshake before a shared sortie.
 
 Disable the entry in MODS and restart NDIV to stop the client. Stop the director separately with Ctrl+C. To revert a manual install, restore the backed-up folders and the matching configuration. Never overwrite another mod's changes to the same configuration file.

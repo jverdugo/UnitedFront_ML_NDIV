@@ -1,4 +1,4 @@
-name: Engine checks
+name: UnitedFront builds
 on: [push, pull_request]
 permissions:
   contents: read
@@ -38,14 +38,53 @@ jobs:
         run: |
           node --check Engine/Setup/app.js
           node tests/hosting.mjs Engine/bin/Release/net10.0/UnitedFront.dll
-      - name: Package Windows preview
+      - name: Package player mod
         run: |
-          dotnet publish Engine/UnitedFront.csproj -c Release -r win-x64 --self-contained true -o artifacts/Engine
-          cp -r Client docs LICENSE README.md VERSION CHANGELOG.md CONTRIBUTING.md CONTRIBUTORS.md artifacts/
-          printf '@echo off\r\ncd /d "%%~dp0"\r\nEngine\\UnitedFront.exe --setup\r\npause\r\n' > artifacts/Setup-UnitedFront.cmd
-          printf '@echo off\r\ncd /d "%%~dp0"\r\nEngine\\UnitedFront.exe\r\npause\r\n' > artifacts/Start-UnitedFront.cmd
+          mkdir -p artifacts/mod/UnitedFront/icons
+          cp -r Client/UnitedFront Client/mods Client/INSTALL.txt artifacts/mod/
+          cp LICENSE VERSION CONTRIBUTORS.md artifacts/mod/UnitedFront/
+          cp docs/ATLAS.md artifacts/mod/UnitedFront/
+      - name: Package standalone Windows director
+        run: |
+          dotnet publish Engine/UnitedFront.csproj -c Release -r win-x64 --self-contained true -o artifacts/server/Engine
+          cp Engine/SERVER.txt LICENSE VERSION CONTRIBUTORS.md CHANGELOG.md README.md artifacts/server/
+          cp -r docs artifacts/server/
+          printf '@echo off\r\ncd /d "%%~dp0"\r\nEngine\\UnitedFront.exe --setup\r\npause\r\n' > artifacts/server/Setup-UnitedFront.cmd
+          printf '@echo off\r\ncd /d "%%~dp0"\r\nEngine\\UnitedFront.exe\r\npause\r\n' > artifacts/server/Start-UnitedFront.cmd
+      - name: Check package boundaries
+        run: |
+          test -f artifacts/mod/UnitedFront/Atlas.gd
+          test -f artifacts/mod/mods/united_front/mod.json
+          test -f artifacts/server/Engine/UnitedFront.exe
+          test ! -d artifacts/server/Client
+          test -z "$(find artifacts/mod -iname '*.dll' -o -iname '*.exe')"
+          test -z "$(find artifacts -iname '*.token' -o -iname '*.key' -o -iname '*.pfx' -o -iname 'settings.json' -o -iname 'players.json' -o -iname 'world.json')"
       - uses: actions/upload-artifact@v4
         with:
-          name: UnitedFront-Windows-x64
-          path: artifacts/
+          name: UnitedFront-Mod
+          path: artifacts/mod/
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: UnitedFront-Server-Windows-x64
+          path: artifacts/server/
+          if-no-files-found: error
+  release:
+    needs: test
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/download-artifact@v4
+      - name: Publish matching preview downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          for component in Mod Server-Windows-x64; do
+            (cd "UnitedFront-$component" && zip -qr "../UnitedFront-$GITHUB_REF_NAME-$component.zip" .)
+          done
+          sha256sum *.zip > SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease --title "UnitedFront $GITHUB_REF_NAME" --notes "Joining a host? Download Mod. Dedicated hosts need Server-Windows-x64. Solo and playing hosts need both. Start a new campaign ID for expanded fronts. See [installation](https://github.com/$GH_REPO/blob/$GITHUB_REF_NAME/docs/INSTALLATION.md)." *.zip SHA256SUMS.txt

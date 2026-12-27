@@ -1,16 +1,78 @@
 static class Checks {
     static void Assert(bool ok,string context){if(!ok)throw new Exception(context);}
     static void Reject(Action act){try{act();}catch(InvalidOperationException){return;}throw new Exception("Should reject");}
+    static void TestGraph(string dir,Config cfg,Scenario original,Dictionary<string,Terrain> maps,Dictionary<string,string> lang,DateTimeOffset start){
+        if(original.detachments.Count==0)return;
+        var s=Json.Clone(original);
+        var (id,rule)=s.detachments.First();
+        s.detachments=new(){[id]=rule with{days=1,open_beta=8000,close_beta=500,icon="hive"}};
+        s.nodes[rule.source].beta=80000;
+        var director=new Director(s);
+        var w=new World{nodes=Json.Clone(s.nodes),stock=Json.Clone(s.stock)};
+        static int[] Totals(World w)=>[w.nodes.Values.Sum(n=>n.beta),w.nodes.Values.Sum(n=>n.mbt),
+            w.nodes.Values.Sum(n=>n.mlrs),w.nodes.Values.Sum(n=>n.tsf),w.nodes.Values.Sum(n=>n.ammo)];
+        var totals=Totals(w);
+        int held=w.held;
+        director.Reconcile(w,new Front());
+        Assert(w.nodes[id].icon=="hive"&&w.held==held&&Totals(w).SequenceEqual(totals),"split conservation");
+        w.nodes[id].beta=0;
+        w.player_node=id;
+        totals=Totals(w);
+        director.Reconcile(w,new Front());
+        Assert(Totals(w).SequenceEqual(totals)&&!w.nodes.ContainsKey(id)&&w.player_node==rule.source,"depleted merge");
+        var day2=start.AddMinutes(10);
+        using(var c=new Campaign(dir,cfg,s,maps,lang,start)){
+            c.Tick(day2);
+            Assert(c.World.front!.opened.Contains(id)&&c.Offers.ContainsKey(id),"field mission");
+        }
+        using(var c=new Campaign(dir,cfg,s,maps,lang,day2)){
+            var p=c.Offers[id];
+            var claim=new Claim(p.mission_id,p.file_hash,Json.Random());
+            c.Reserve("pilot",claim,day2);
+            var day3=day2.AddMinutes(11);
+            c.Tick(day3);
+            Assert(c.World.day==2&&c.World.nodes.ContainsKey(id),"pinned graph");
+            c.Submit("pilot",new(p.mission_id,p.file_hash,claim.sortie_id,true,30,0,0,30),day3);
+            Assert(c.World.front!.closed.Contains(id)&&!c.Offers.ContainsKey(id)&&!c.World.nodes.ContainsKey(id)&&
+                c.World.nodes.Values.All(n=>!n.links.Contains(id))&&c.World.player_node==rule.source,"retire after return");
+            Reject(()=>c.Reserve("pilot",claim,day3));
+        }
+        Console.WriteLine("PASS graph split, reload, pinned sortie and merge "+cfg.scenario);
+    }
     public static void Run(string root,Dictionary<string,Terrain> maps,Dictionary<string,string> lang){
         foreach(string path in Directory.GetFiles(Path.Combine(root,"scenarios"),"*.json")){
             var s=Json.Load<Scenario>(path);
             var cfg=new Config(Path.GetFileNameWithoutExtension(path),10);
             string dir=Path.Combine(Environment.GetEnvironmentVariable("UF_STATE")??Path.GetTempPath(),"checks-"+Json.Random());
             var start=DateTimeOffset.UtcNow;
+            TestGraph(dir+"-graph",cfg,s,maps,lang,start);
             using(var c=new Campaign(dir,cfg,s,maps,lang,start)){
                 var offers=c.Offers.Values.ToArray();
                 Assert(offers.Length>=2,"opening");
                 foreach(var p in offers)File.WriteAllText(Path.Combine(dir,p.title+".json"),p.body);
+                var gen=new Generator(s,maps,lang,new byte[32]);
+                var remnant=Json.Clone(c.World);
+                foreach(var sector in remnant.nodes.Values)sector.beta=999;
+                Assert(gen.Orders(remnant).Count==0,"small remnants");
+                foreach(var m in maps.Values.Where(x=>x.attacks.Length>0)){
+                    var id=c.World.nodes.Keys.First();
+                    if(c.World.nodes[id].level==0)continue;
+                    for(int i=0;i<m.attacks.Length+2;i++){
+                        var w=Json.Clone(c.World);
+                        w.day=i+1;
+                        var kind=i<m.attacks.Length?"Attack":i==m.attacks.Length?"Escort":"Defense";
+                        var test=gen.Build(w,id,w.nodes[id],m,kind,1,s.costs[1]);
+                        Assert(!test.body.Contains("open_")&&test.body.Contains("\"salvaged\""),"native objectives");
+                        var director=new Director(s);
+                        var recovery=new Result(test.mission_id,test.file_hash,"check",true,0,0,pyrrhic:true,bonus:true,setback:true);
+                        Reject(()=>director.Settle(w,test,recovery with{win=false}));
+                        var full=director.Settle(Json.Clone(w),test,recovery with{pyrrhic=false});
+                        var partial=director.Settle(w,test,recovery);
+                        Assert(partial.pyrrhic&&partial.bonus&&partial.setback&&partial.ammo==-test.cost&&
+                               partial.after.control<=full.after.control,"fallback and delivery");
+                        File.WriteAllText(Path.Combine(dir,$"sample-{m.id}-{i}.json"),test.body);
+                    }
+                }
                 var a=offers[0];var b=offers[1];
                 Claim Pick(Plan p)=>new(p.mission_id,p.file_hash,Json.Random());
                 var one=Pick(a);var two=Pick(b);
@@ -98,11 +160,13 @@ static class Checks {
                         var p=c.Offers.Values.OrderByDescending(p=>p.priority).First();
                         var claim=new Claim(p.mission_id,p.file_hash,Json.Random());
                         c.Reserve("A",claim,now);
-                        c.Submit("A",new(p.mission_id,p.file_hash,claim.sortie_id,true,p.beta,0),now);
+                        int before=c.World.nodes[p.node].beta;
+                        c.Submit("A",new(p.mission_id,p.file_hash,claim.sortie_id,true,400,0,0,400),now);
+                        Assert(c.World.nodes[p.node].beta==before-400,"credit only observed kills");
                     }
                     c.Tick(now.AddMinutes(10));
                     Assert(c.World.stock.ammo>=0&&c.World.nodes.Values.All(n=>n.mbt>=0&&n.tsf>=0&&n.mlrs>=0&&n.beta>=0&&n.control is >=0 and <=100),"nonnegative");
-                    Console.Write($"{c.World.held} ");
+                    Console.Write($"{c.World.held}({c.World.nodes.Count}) ");
                 }
                 Console.WriteLine($"fly={fly} {c.World.outcome} after {c.World.reports.Count} sorties");
             }

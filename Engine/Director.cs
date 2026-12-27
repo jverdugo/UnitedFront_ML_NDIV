@@ -3,16 +3,47 @@ sealed class Director(Scenario s){
         List<Move> moves=[];
         if(w.outcome!="")return moves;
         foreach(var (id,n) in w.nodes){
-            if(n.level==4&&n.beta>=40){
-                var destinations=n.links.OrderByDescending(k=>w.nodes[k].control).Take(id==s.beach&&n.beta>=100?2:1).ToArray();
+            if(n.level==4&&n.beta>=4000){
+                var destinations=n.links.OrderByDescending(k=>w.nodes[k].control).Take(id==s.beach&&n.beta>=10000?2:1).ToArray();
                 int push=Math.Min(s.transfer,n.beta/(destinations.Length+1));
                 foreach(var b in destinations)if(push>=10)moves.Add(new(id,b,0,push));
-            }else if(n.control>=60&&n.mbt>=5){
+            }else if(n.control>=60&&n.mbt>=50){
                 var dest=n.links.Where(k=>w.nodes[k].beta>=10&&w.nodes[k].control>0).MinBy(k=>w.nodes[k].control);
-                if(dest!=null)moves.Add(new(id,dest,1,0));
+                if(dest!=null)moves.Add(new(id,dest,10,0));
             }
         }
         return moves;
+    }
+    // Change the graph only at the unreserved day boundary, after combat.
+    internal void Reconcile(World w,Front f){
+        foreach(var (id,d) in s.detachments){
+            var home=w.nodes[d.source];
+            var other=w.nodes[d.link];
+            if(w.nodes.TryGetValue(id,out var field)){
+                if(field.beta>d.close_beta&&w.day+1-field.opened_day<d.days)continue;
+                home.mbt+=field.mbt;home.mlrs+=field.mlrs;home.tsf+=field.tsf;
+                home.beta+=field.beta;home.ammo+=field.ammo;
+                home.control=(home.control*(100-d.share_percent)+field.control*d.share_percent+50)/100;
+                home.links=home.links.Where(k=>k!=id).ToArray();
+                other.links=other.links.Where(k=>k!=id).ToArray();
+                if(w.player_node==id)w.player_node=d.source;
+                w.nodes.Remove(id);
+                f.closed.Add(id);
+            }else if(home.beta>=d.open_beta){
+                int Split(ref int value){
+                    int part=(int)((long)value*d.share_percent/100);
+                    value-=part;
+                    return part;
+                }
+                w.nodes[id]=new Node{name=d.name,icon=d.icon,objective=false,opened_day=w.day+1,
+                    map_id=d.map_id==""?home.map_id:d.map_id,pos=d.pos,weight=1,control=home.control,
+                    links=[d.source,d.link],beta=Split(ref home.beta),mbt=Split(ref home.mbt),
+                    mlrs=Split(ref home.mlrs),tsf=Split(ref home.tsf),ammo=Split(ref home.ammo)};
+                home.links=[..home.links,id];
+                other.links=[..other.links,id];
+                f.opened.Add(id);
+            }
+        }
     }
     public void Advance(World w){
         if(w.outcome!="")return;
@@ -31,12 +62,12 @@ sealed class Director(Scenario s){
             f.supply=Json.Clone(s.income);
             stock.mbt+=s.income.mbt;stock.mlrs+=s.income.mlrs;stock.ammo+=s.income.ammo;stock.tsf+=s.income.tsf;
         }
-        var ordered=w.nodes.Keys.OrderByDescending(k=>w.nodes[k].weight*30+w.nodes[k].beta-4*w.nodes[k].mbt).ToArray();
+        var ordered=w.nodes.Keys.OrderByDescending(k=>w.nodes[k].weight*30+w.nodes[k].beta/100-4*w.nodes[k].mbt/10).ToArray();
         var focus=ordered.FirstOrDefault(k=>w.nodes[k].control>0&&w.nodes[k].beta>=10);
         if(focus!=null){
             var n=w.nodes[focus];
-            int tanks=Math.Min(stock.mbt,s.reinforce),guns=Math.Min(stock.mlrs,1);
-            int tsf=s.npc_flights?Math.Min(stock.tsf,Math.Max(0,s.flight-n.tsf)):0;
+            int tanks=Math.Min(stock.mbt,s.reinforce),guns=Math.Min(stock.mlrs,6);
+            int tsf=s.npc_flights?Math.Min(stock.tsf,Math.Max(0,6*s.flight-n.tsf)):0;
             n.mbt+=tanks;n.mlrs+=guns;n.tsf+=tsf;
             stock.mbt-=tanks;stock.mlrs-=guns;stock.tsf-=tsf;
             f.reserve=new(focus,tanks,guns,tsf);
@@ -44,17 +75,17 @@ sealed class Director(Scenario s){
         foreach(var k in ordered){
             var n=w.nodes[k];
             if(n.beta<10){if(n.mbt>0)n.control=Math.Min(100,n.control+4);continue;}
-            int cost=2+n.mlrs;
+            int cost=2+n.mlrs/6;
             bool supplied=stock.ammo>=cost&&n.mbt>0;
             if(supplied)stock.ammo-=cost;
             bool air=s.npc_flights&&n.tsf>=2&&stock.ammo>=4;
             if(air)stock.ammo-=4;
-            int power=(int)((n.mbt*2+n.mlrs*5)*(supplied?1:.35))+(air?Math.Min(n.tsf,4)*3:0);
-            int pressure=(n.beta+9)/10;
-            int dead=Math.Min(n.beta,power);
-            int lost=Math.Clamp((int)Math.Ceiling((pressure-power/4.0)/4),0,n.mbt);
-            int guns=lost>=2&&n.mlrs>0?1:0;
-            int tsf=air&&pressure>=9?1:0;
+            int power=(int)((n.mbt*.2+n.mlrs*5.0/6)*(supplied?1:.35))+(air?Math.Min(n.tsf,s.flight)*3:0);
+            int pressure=(n.beta+999)/1000;
+            int dead=Math.Min(n.beta,power*100);
+            int lost=Math.Clamp((int)Math.Ceiling((pressure-power/4.0)*2.5),0,n.mbt);
+            int guns=lost>=15?Math.Min(6,n.mlrs):0;
+            int tsf=air&&pressure>=9?Math.Min(n.tsf,s.flight):0;
             int delta=Math.Clamp((int)Math.Round(power*.45-pressure*1.8),-32,6);
             if(w.played.Contains(k))delta/=2;
             int before=n.control;
@@ -65,6 +96,7 @@ sealed class Director(Scenario s){
                 u.mbt+=lost;u.mlrs+=guns;u.tsf+=tsf;u.beta+=dead;
             }
         }
+        if(w.day<s.days&&w.held>0)Reconcile(w,f);
         w.front=f;w.history.Add(f);if(w.history.Count>7)w.history.RemoveAt(0);
         w.discarded.Clear();w.played.Clear();w.turn++;
         if(w.held==0)w.outcome="loss";
@@ -76,18 +108,19 @@ sealed class Director(Scenario s){
         if(w.outcome!=""||w.played.Contains(p.node)||r.mission_id!=p.mission_id||r.file_hash!=p.file_hash||
            r.mbt<0||r.mbt>p.mbt||r.mlrs<0||r.mlrs>p.guns||r.beta<0||r.beta>p.beta||
            r.flight_kills<0||r.flight_kills>p.beta||r.beta<r.flight_kills||w.stock.ammo<p.cost||
-           p.npc>n.tsf||r.win&&p.kind=="Attack"&&r.beta!=p.beta)throw new InvalidOperationException("Invalid or stale result");
+           p.npc>n.tsf||r.pyrrhic&&!r.win)throw new InvalidOperationException("Invalid or stale result");
         var before=Json.Clone(n);
         int effect=s.priorities[p.priority];
-        int delta=(r.win?effect:-effect)+(int)Math.Round(8.0*r.beta/p.beta)-3*r.mbt;
-        int ammo=(p.kind=="Escort"&&r.win?s.delivery:0)-p.cost;
+        if(r.pyrrhic)effect=Math.Max(1,effect/4);
+        int delta=(r.win?effect:-effect)+(int)Math.Round(8.0*Math.Min(r.beta,1000)/Math.Min(p.beta,1000))-3*r.mbt;
+        int ammo=(p.kind=="Escort"&&r.win&&!r.pyrrhic?s.delivery:0)-p.cost;
         // The kit reports no reliable per-NPC pilot losses. Model attrition of this AI flight only.
-        int aiLoss=r.win?0:Math.Min(p.npc,1+p.priority);
+        int aiLoss=r.pyrrhic?Math.Min(p.npc,1):r.win?0:Math.Min(p.npc,1+p.priority);
         n.mbt-=r.mbt;n.mlrs-=r.mlrs;n.beta-=r.beta;n.tsf-=aiLoss;
         n.control=Math.Clamp(before.control+delta,0,100);
         w.stock.ammo+=ammo;
         w.totals.mbt+=r.mbt;w.totals.mlrs+=r.mlrs;w.totals.beta+=r.beta;w.totals.tsf+=aiLoss;
-        var report=new Report(w.day,p.node,p.kind,p.priority,r.win,r.beta,r.mbt,r.mlrs,aiLoss,ammo,before,Json.Clone(n),p.mission_id,r.sortie_id);
+        var report=new Report(w.day,p.node,p.kind,p.priority,r.win,r.beta,r.mbt,r.mlrs,aiLoss,ammo,before,Json.Clone(n),p.mission_id,r.sortie_id,null,r.pyrrhic,r.bonus,r.setback);
         w.reports.Add(report);w.played.Add(p.node);w.player_node=p.node;w.turn++;
         return report;
     }

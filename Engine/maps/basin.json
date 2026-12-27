@@ -1,14 +1,18 @@
 {
   "id": "basin",
-  "base": "open_dustbowl",
-  "zone": "dustbowl",
-  "grade": "B",
+  "base": "line_cull",
+  "zone": "sakaigawa",
+  "beat": "push_in",
   "allies": [
-    -400,
-    9120
+    800,
+    0
   ],
   "enemy": [
-    -400,
-    8540
-  ]
+    350,
+    0
+  ],
+  "attacks": [
+    "inland"
+  ],
+  "defenses": []
 }

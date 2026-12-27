@@ -9,31 +9,31 @@
     "first_war_day": 1
   },
   "days": 7,
-  "hold": 3,
+  "hold": 5,
   "base": "saga",
   "beach": "moji",
   "stock": {
     "ammo": 112,
-    "tsf": 6,
-    "mbt": 9,
-    "mlrs": 3
+    "tsf": 36,
+    "mbt": 90,
+    "mlrs": 18
   },
   "income": {
     "ammo": 25,
-    "tsf": 2,
-    "mbt": 3,
-    "mlrs": 1
+    "tsf": 12,
+    "mbt": 30,
+    "mlrs": 6
   },
   "storm_days": 2,
   "enemy_waves": [
-    130,
-    110,
-    80,
-    60,
-    50,
-    40
+    17500,
+    15000,
+    11000,
+    8000,
+    7000,
+    5500
   ],
-  "transfer": 50,
+  "transfer": 9000,
   "priorities": [
     6,
     12,
@@ -46,7 +46,7 @@
   ],
   "flight": 4,
   "delivery": 22,
-  "reinforce": 3,
+  "reinforce": 30,
   "mix": {
     "tank": 0.5,
     "warrior": 0.2,
@@ -58,93 +58,210 @@
       "name": "Hakata",
       "map_id": "shiomi",
       "control": 62,
-      "mbt": 8,
-      "mlrs": 2,
-      "beta": 48,
+      "mbt": 80,
+      "mlrs": 12,
+      "beta": 4800,
       "weight": 2,
       "links": [
         "moji",
         "saga",
-        "kurume"
+        "kurume",
+        "karatsu"
       ],
       "pos": [
         444,
         378
       ],
-      "tsf": 2
+      "tsf": 12,
+      "icon": "city"
     },
     "moji": {
       "name": "Moji",
       "map_id": "shiomi",
       "control": 27,
-      "mbt": 12,
-      "mlrs": 3,
-      "beta": 270,
+      "mbt": 120,
+      "mlrs": 18,
+      "beta": 27000,
       "weight": 3,
       "links": [
         "hakata",
-        "oita"
+        "oita",
+        "nakatsu"
       ],
       "pos": [
         660,
         210
       ],
-      "tsf": 4
+      "tsf": 24,
+      "icon": "city"
     },
     "saga": {
       "name": "Saga",
       "map_id": "shiomi",
       "control": 94,
-      "mbt": 9,
-      "mlrs": 1,
+      "mbt": 90,
+      "mlrs": 6,
       "beta": 0,
       "weight": 2,
       "links": [
         "hakata",
-        "kurume"
+        "kurume",
+        "karatsu",
+        "sasebo"
       ],
       "pos": [
         396,
         536
       ],
-      "tsf": 2
+      "tsf": 12,
+      "icon": "city"
     },
     "kurume": {
       "name": "Kurume",
       "map_id": "basin",
       "control": 81,
-      "mbt": 7,
-      "mlrs": 1,
+      "mbt": 70,
+      "mlrs": 6,
       "beta": 0,
       "weight": 1,
       "links": [
         "saga",
         "hakata",
-        "oita"
+        "oita",
+        "hita",
+        "kumamoto"
       ],
       "pos": [
         484,
         512
       ],
-      "tsf": 2
+      "tsf": 12,
+      "icon": "town"
     },
     "oita": {
       "name": "Oita",
       "map_id": "basin",
       "control": 51,
-      "mbt": 7,
-      "mlrs": 2,
-      "beta": 75,
+      "mbt": 70,
+      "mlrs": 12,
+      "beta": 7500,
       "weight": 2,
       "links": [
         "moji",
-        "kurume"
+        "kurume",
+        "hita",
+        "nakatsu"
       ],
       "pos": [
         920,
         546
       ],
-      "tsf": 2
+      "tsf": 12,
+      "icon": "city"
+    },
+    "karatsu": {
+      "name": "Karatsu",
+      "icon": "town",
+      "objective": false,
+      "pos": [
+        265,
+        458
+      ],
+      "links": [
+        "hakata",
+        "saga",
+        "sasebo"
+      ],
+      "map_id": "shiomi",
+      "control": 75,
+      "mbt": 8,
+      "mlrs": 1,
+      "tsf": 0,
+      "beta": 0,
+      "weight": 1
+    },
+    "sasebo": {
+      "name": "Sasebo",
+      "icon": "city",
+      "objective": false,
+      "pos": [
+        190,
+        561
+      ],
+      "links": [
+        "karatsu",
+        "saga"
+      ],
+      "map_id": "shiomi",
+      "control": 75,
+      "mbt": 8,
+      "mlrs": 1,
+      "tsf": 0,
+      "beta": 0,
+      "weight": 1
+    },
+    "hita": {
+      "name": "Hita",
+      "icon": "town",
+      "objective": false,
+      "pos": [
+        654,
+        525
+      ],
+      "links": [
+        "oita",
+        "kurume",
+        "nakatsu",
+        "kumamoto"
+      ],
+      "map_id": "basin",
+      "control": 75,
+      "mbt": 8,
+      "mlrs": 1,
+      "tsf": 0,
+      "beta": 0,
+      "weight": 1
+    },
+    "nakatsu": {
+      "name": "Nakatsu",
+      "icon": "town",
+      "objective": false,
+      "pos": [
+        779,
+        418
+      ],
+      "links": [
+        "moji",
+        "hita",
+        "oita"
+      ],
+      "map_id": "shiomi",
+      "control": 75,
+      "mbt": 8,
+      "mlrs": 1,
+      "tsf": 0,
+      "beta": 0,
+      "weight": 1
+    },
+    "kumamoto": {
+      "name": "Kumamoto",
+      "icon": "city",
+      "objective": false,
+      "pos": [
+        527,
+        696
+      ],
+      "links": [
+        "kurume",
+        "hita"
+      ],
+      "map_id": "basin",
+      "control": 75,
+      "mbt": 8,
+      "mlrs": 1,
+      "tsf": 0,
+      "beta": 0,
+      "weight": 1
     }
   },
   "npc_flights": true,
@@ -153,6 +270,53 @@
       "marker": "res://data/research/xb_10_tsf.json",
       "enabled": false,
       "required": false
+    }
+  },
+  "detachments": {
+    "chikuho": {
+      "name": "Chikuho Gap",
+      "source": "moji",
+      "link": "hakata",
+      "pos": [
+        564,
+        355
+      ],
+      "open_beta": 8500,
+      "close_beta": 600,
+      "share_percent": 25,
+      "days": 2,
+      "icon": "field",
+      "map_id": "basin"
+    },
+    "buzen": {
+      "name": "Buzen Road",
+      "source": "nakatsu",
+      "link": "moji",
+      "pos": [
+        665,
+        330
+      ],
+      "open_beta": 4000,
+      "close_beta": 600,
+      "share_percent": 25,
+      "days": 2,
+      "icon": "field",
+      "map_id": "basin"
+    },
+    "asakura": {
+      "name": "Asakura Plain",
+      "source": "hakata",
+      "link": "hita",
+      "pos": [
+        555,
+        465
+      ],
+      "open_beta": 5000,
+      "close_beta": 600,
+      "share_percent": 25,
+      "days": 2,
+      "icon": "field",
+      "map_id": "basin"
     }
   }
 }
