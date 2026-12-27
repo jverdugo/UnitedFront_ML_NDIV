@@ -66,7 +66,7 @@ sealed class Director(Scenario s){
             }
         }
         w.front=f;w.history.Add(f);if(w.history.Count>7)w.history.RemoveAt(0);
-        w.played.Clear();w.turn++;
+        w.discarded.Clear();w.played.Clear();w.turn++;
         if(w.held==0)w.outcome="loss";
         else if(w.day>=s.days)w.outcome=w.held>=s.hold&&w.nodes[s.@base].control>=50?"win":"loss";
         else w.day++;

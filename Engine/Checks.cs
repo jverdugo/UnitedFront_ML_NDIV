@@ -14,7 +14,23 @@ static class Checks {
                 var a=offers[0];var b=offers[1];
                 Claim Pick(Plan p)=>new(p.mission_id,p.file_hash,Json.Random());
                 var one=Pick(a);var two=Pick(b);
+                System.Text.Json.JsonElement Board(object value)=>System.Text.Json.JsonSerializer.SerializeToElement(value,Json.Opt);
+                var proof=Json.Random(32);
+                var lead=Board(c.Team("A",new("share",a.mission_id,proof:proof),start));
+                var code=lead.GetProperty("team").GetProperty("code").GetString();
+                Reject(()=>c.Team("B",new("join",code:"wrong"),start));
+                Reject(()=>c.Team("B",new("join",code:code),start));
+                Reject(()=>c.Team("B",new("join",code:code,proof:Json.Random(32)),start));
+                var follower=Board(c.Team("B",new("join",code:code,proof:proof),start));
+                Assert(!follower.GetProperty("team").GetProperty("leader").GetBoolean() &&
+                    follower.GetProperty("plans").EnumerateObject().Single().Value.GetProperty("body").GetString()==a.body,"shared mission");
+                Reject(()=>c.Reserve("B",Pick(a),start));
+                Reject(()=>c.Reserve("A",two,start));
                 c.Reserve("A",one,start);
+                Assert(Board(c.Board("B",start,null)).GetProperty("plans").GetProperty(a.node).GetProperty("file_hash").GetString()==a.file_hash,"in-flight sync");
+                Assert(!Board(c.Board("C",start,null)).GetProperty("plans").TryGetProperty(a.node,out _),"other team isolation");
+                c.Team("B",new("leave"),start);
+                c.Team("D",new("join",code:code,proof:proof),start);
                 Reject(()=>c.Reserve("B",Pick(a),start));
                 c.Reserve("B",two,start);
                 Result Win(Plan p,Claim cl)=>new(p.mission_id,p.file_hash,cl.sortie_id,true,p.beta,0);
@@ -23,6 +39,8 @@ static class Checks {
                 Reject(()=>c.Submit("A",r with{beta=a.beta+1},start));
                 c.Submit("A",r,start);c.Submit("A",r,start);
                 Assert(c.World.day==1&&c.World.reports.Count==1,"idempotent");
+                Assert(Board(c.Board("D",start,null)).GetProperty("team").ValueKind==System.Text.Json.JsonValueKind.Null,"team closed");
+                Reject(()=>c.Team("C",new("join",code:code,proof:proof),start));
                 c.Tick(start.AddMinutes(11));
                 Assert(c.World.day==1,"pinned");
                 c.Submit("B",Win(b,two),start.AddMinutes(11));
@@ -30,6 +48,48 @@ static class Checks {
                 Console.WriteLine($"PASS concurrency {cfg.scenario}");
             }
             using(var c=new Campaign(dir,cfg,s,maps,lang,start.AddMinutes(11)))Assert(c.World.day==2&&c.World.reports.Count==2,"restart");
+            using(var timed=new Campaign(dir+"-default",cfg,s,maps,lang,start)){
+                var plan=timed.Offers.Values.First();
+                var request=new Claim(plan.mission_id,plan.file_hash,Json.Random());
+                var expires=start.AddMinutes(90);
+                Assert(timed.Reserve("pilot",request,start).expires==expires,"default 90 minutes");
+                timed.Tick(expires.AddSeconds(-1));
+                Assert(timed.World.day==1,"long mission crosses midnight");
+                timed.Tick(expires);
+                Assert(timed.World.day==2&&timed.World.reports.Count==0,"discard on exact cutoff");
+                Reject(()=>timed.Submit("pilot",new(plan.mission_id,plan.file_hash,request.sortie_id,true,plan.beta,0),expires));
+            }
+            foreach(var outcomeMode in new[]{"discard","failed"}){
+                var options=cfg with{grace_minutes=1,timeout_outcome=outcomeMode};
+                var folder=dir+"-lease-"+outcomeMode;
+                using(var c=new Campaign(folder,options,s,maps,lang,start)){
+                    var plan=c.Offers.Values.First();
+                    var proof=Json.Random(32);
+                    c.Team("leader",new("share",plan.mission_id,proof:proof),start);
+                    var id=Json.Random();
+                    var old=Json.Encode(c.World.nodes);
+                    var ammo=c.World.stock.ammo;
+                    var claim=new Claim(plan.mission_id,plan.file_hash,id);
+                    c.Reserve("leader",claim,start);
+                    var end=start.AddMinutes(1);
+                    c.Tick(end);c.Tick(end);
+                    Assert(!c.Offers.ContainsKey(plan.node),"expired plan returned");
+                    Reject(()=>c.Reserve("leader",claim,end));
+                    Reject(()=>c.Submit("leader",new(plan.mission_id,plan.file_hash,id,true,plan.beta,0),end));
+                    if(outcomeMode=="discard")Assert(c.World.reports.Count==0&&c.World.stock.ammo==ammo&&old==Json.Encode(c.World.nodes)&&c.World.played.Count==0,"no discard effects");
+                    else Assert(c.World.reports.Single().reason=="timeout"&&c.World.stock.ammo==ammo-plan.cost,"one loss");
+                    var second=c.Offers.Values.First();
+                    var ticket=Json.Random();
+                    c.Reserve("solo",new(second.mission_id,second.file_hash,ticket),end);
+                    c.Cancel("solo",ticket,end);c.Cancel("solo",ticket,end);
+                    Assert(!c.Offers.ContainsKey(second.node),"abort retirement");
+                }
+                using var restored=new Campaign(folder,options,s,maps,lang,start.AddMinutes(2));
+                Assert(outcomeMode=="discard"?restored.World.discarded.Count==2:restored.World.reports.Count==2,"retirement persists");
+                restored.Tick(start.AddMinutes(11));
+                Assert(restored.World.day==2&&restored.World.discarded.Count==0,"rollover after expiry");
+                Console.WriteLine($"PASS lobby proof and {outcomeMode} retirement {cfg.scenario}");
+            }
             foreach(bool fly in new[]{false,true}){
                 using var c=new Campaign(dir+"-"+fly,cfg,s,maps,lang,start);
                 for(int day=1;day<=s.days&&c.World.outcome=="";day++){

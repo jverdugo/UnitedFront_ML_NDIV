@@ -14,32 +14,38 @@ flowchart LR
     H -->|Telemetry| E
 ~~~
 
-## Routes
+## Listeners
 
-Every request requires an Authorization header using the Bearer scheme. Use application/json for request bodies. Missing credentials return 401. A conflicting or invalid reservation can return 409.
+| Mode | Default address | Access |
+|---|---|---|
+| Setup | http://127.0.0.1:5090 | Temporary setup key for management requests. No campaign simulation. |
+| Local director | http://127.0.0.1:5088 | Solo or named player token |
+| Hosted director | HTTPS on port 5443 | Named player token or opt-in guest credential. Disabled by default. |
+
+Setup runs separately. Its management routes are unavailable on the gameplay listeners. The F7 connection test requests the full board before saving a profile. The same director serves the local and hosted boards.
+
+## Gameplay routes
+
+Every request requires an Authorization header using the Bearer scheme. Use application/json for request bodies. Missing or rejected credentials return 401. HTTP 429 means the player reached the configured request limit. Back off and retry the same operation. A conflicting or invalid reservation can return 409.
 
 | Method | Endpoint | Behavior |
 |---|---|---|
 | GET | /v1/board | Current world, scenario policy, maps, forecasts, clock and mission offers. Use the optional known query parameter with the last revision to skip unchanged payloads. |
+| POST | /v1/team | Send action share with mission_id, join with code and mission_id, or leave. Both share and join require the same 64-hex proof delivered privately over the lobby connection. Returns a full board. Invalid or expired codes return 409. |
 | POST | /v1/claim | Reserve the offer and ammunition. Send mission_id, file_hash, a fresh 32-hex sortie_id and detected extensions. |
-| DELETE | /v1/claim/{id} | Release the caller's reservation using the sortie ID. |
+| DELETE | /v1/claim/{id} | Retire the caller's reservation using the sortie ID. |
 | POST | /v1/result | Send mission_id, file_hash, sortie_id, win, beta, mbt, mlrs and flight_kills. |
 
-The director issues keyed mission identifiers. Clients verify exact operation bytes against the supplied SHA-256 hash. The service checks active claim ownership, expiry and deployment bounds. Retrying a settled sortie returns the previous receipt without applying it again. Different sectors can have concurrent claims. Day rollover waits for active reservations to resolve or expire.
+A full board includes team (null when independent) with code, node, mission_id, leader and members. Teammates receive the same operation bytes during the leader’s lease. See [team flights](HOSTING.md#team-flights). The director issues keyed mission identifiers. Clients verify exact operation bytes against the supplied SHA-256 hash. The service checks active claim ownership, expiry and deployment bounds. Retrying a settled sortie returns the previous receipt without applying it again. Different sectors can have concurrent claims. Day rollover waits for active reservations to resolve or expire.
 
 ## Trusted hosting
 
 This is an early shared campaign prototype. The service does not host NDIV's network simulation. A modified client could invent plausible results. Do not use it for competitive play or expose the raw API publicly.
 
-1. Stop the director. From the checkout run `dotnet run --project Engine/UnifiedFront.csproj -- --add-player alpha`. Use a unique name per participant.
-2. Privately deliver that participant's generated invite token only. Never distribute the signing key, player registry or solo token.
-3. Restart the director. It binds to IPv4 loopback. Remote deployments need a separately secured HTTPS reverse proxy with a valid certificate, bearer headers, access restrictions and rate limiting.
-4. On each remote client configure the HTTPS base URL without a trailing slash and the private token file's absolute path. Do not commit the edited client settings. To revoke access, stop the service, remove that player's registry entry and restart.
-
-Use distinct ports and private state roots for simultaneous service instances. Remote TLS, live multi-client combat, durable result retries and scale remain unverified.
+Follow the [hosting guide](HOSTING.md) for setup and invites. The optional HTTPS listener shares the local campaign. Guest credentials work on the HTTPS listener only when allowGuests is enabled. Guest traffic shares a rate limit per source IP. The administrative routes run separately during setup. A per-player limit returns HTTP 429 on excess traffic. Live multi-client combat, durable result retries and scale remain unverified.
 
 ## Research compatibility
 
-The ndiv_research extension is disabled by default. Set enabled to true for marker detection. Set required to true as well to withhold offers from clients missing the marker. The client checks the mounted Research data marker and emits `extension_board(id, snapshot)` on the UnifiedFront autoload for allowed extensions it detects. The snapshot is a copy.
+The ndiv_research extension is disabled by default. Set enabled to true for marker detection. Set required to true as well to withhold offers from clients missing the marker. The client checks the mounted Research data marker and emits `extension_board(id, snapshot)` on the UnitedFront autoload for allowed extensions it detects. The snapshot is a copy.
 
 No Research code is bundled or modified. No balances, unlocks or pilot data are synchronized. A client declaration cannot independently verify installed software.

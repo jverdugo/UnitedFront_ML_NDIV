@@ -19,7 +19,7 @@ static class Json {
         File.Move(file+".tmp",file,true);
     }
 }
-record Config(string scenario,double minutes_per_day,string campaign="solo",string listen="http://127.0.0.1:5088",string language="en",int grace_minutes=15);
+record Config(string scenario,double minutes_per_day,string campaign="solo",string listen="http://127.0.0.1:5088",string language="en",int grace_minutes=90,string timeout_outcome="discard");
 record Terrain(string id,string @base,string zone,string grade,int[] allies,int[] enemy);
 record Calendar(string start_date,int first_war_day);
 class Units {
@@ -76,7 +76,7 @@ class Front {
     public Reserve? reserve;
 }
 record Result(string mission_id,string file_hash,string sortie_id,bool win,int beta,int mbt,int mlrs=0,int flight_kills=0);
-record Report(int day,string node,string kind,int priority,bool win,int beta,int mbt,int mlrs,int tsf,int ammo,Node before,Node after,string mission_id,string sortie_id);
+record Report(int day,string node,string kind,int priority,bool win,int beta,int mbt,int mlrs,int tsf,int ammo,Node before,Node after,string mission_id,string sortie_id,string? reason=null);
 class World {
     public string campaign=Json.Random(),player_node="",outcome="";
     public int day=1,turn=1;
@@ -85,6 +85,7 @@ class World {
     public required Units stock;
     public Units totals=new();
     public List<string> played=[];
+    public List<string> discarded=[];
     public List<Report> reports=[];
     public List<Front> history=[];
     public Front? front;

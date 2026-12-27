@@ -263,6 +263,9 @@ func build_rows():
 			for u in spec.mix: row(u,"%d%%"%roundi(spec.mix[u]*100))
 		else: row(g.blocked[selected] if g.blocked.has(selected) else "played" if selected in w.played else "short" if n.beta>=10 else "idle")
 		section("state")
+	if not g.team.is_empty():
+		row("leader" if g.team.leader else "wing",name_of(g.team.node),GREEN)
+		row("team","%d / 8"%int(g.team.members),GREEN)
 	row("line","%d / %d"%[w.day,spec.days],BRIGHT[2])
 	if not g.online: row("offline","",BRIGHT[4])
 	row("objective","%d / %d"%[g.director.held(w),spec.hold],BRIGHT[1])
@@ -477,7 +480,7 @@ func render():
 	panel.draw_set_transform(origin,0,Vector2.ONE*scale_ui)
 	box(16,16,1568,960,INK)
 	box(16,16,322,64,IVORY)
-	label(26,62,"UNITED FRONT",40,INK,302,1)
+	label(26,62,"UnitedFront",40,INK,302,1)
 	label(353,59,t(g.director.spec.title),29,IVORY,815,1)
 	rule(1184,16,1184,750)
 	label(1195,57,g.catalog.date(g.world.day),26,IVORY,172,1)

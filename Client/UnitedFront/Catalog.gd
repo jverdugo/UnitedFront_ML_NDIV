@@ -1,12 +1,13 @@
 extends RefCounted
 const PREF="user://united_front_language.txt"
+signal language_changed
 var languages={}
 var lang="en"
 var epoch=0
 var day=1
 
 func setup(g):
-	var folder=OS.get_executable_path().get_base_dir().path_join("UnifiedFront/lang")
+	var folder=OS.get_executable_path().get_base_dir().path_join("UnitedFront/lang")
 	if not DirAccess.dir_exists_absolute(folder): folder=g.DIR+"lang"
 	var config={"language":"auto"}
 	var base=g.read_json(folder.path_join("en.json"))
@@ -24,7 +25,9 @@ func setup(g):
 	if FileAccess.file_exists(PREF): code=FileAccess.get_file_as_string(PREF).strip_edges()
 	if code=="auto": code=OS.get_locale_language()
 	if languages.has(code): lang=code
-	var calendar=g.world.get("calendar",config)
+
+func update_calendar(g):
+	var calendar=g.world.get("calendar",{})
 	var date=str(calendar.get("start_date","1998-07-07"))
 	epoch=Time.get_unix_time_from_datetime_string(date+"T00:00:00")
 	if Time.get_date_string_from_unix_time(epoch)!=date: epoch=Time.get_unix_time_from_datetime_string("1998-07-07T00:00:00")
@@ -42,9 +45,8 @@ func select(code):
 	lang=code
 	var f=FileAccess.open(PREF,FileAccess.WRITE)
 	if f: f.store_string(lang)
+	language_changed.emit()
 
 func cycle():
 	var codes=languages.keys()
-	lang=codes[(codes.find(lang)+1)%codes.size()]
-	var f=FileAccess.open(PREF,FileAccess.WRITE)
-	if f: f.store_string(lang)
+	select(codes[(codes.find(lang)+1)%codes.size()])

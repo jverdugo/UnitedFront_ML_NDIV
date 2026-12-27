@@ -1,0 +1,137 @@
+'use strict'
+const $ = id => document.getElementById(id)
+let key, data, settings
+function add(parent, tag, text='') {
+  const node = document.createElement(tag)
+  node.textContent = text
+  parent.append(node)
+  return node
+}
+async function api(path='', body) {
+  const options = {headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'}}
+  if(body) Object.assign(options,{method:'POST',body:JSON.stringify(body)})
+  const res = await fetch('/manage'+path,options)
+  const text = await res.text()
+  if(!res.ok) throw Error(res.status===403?'Check the temporary setup key.':text||'Request failed')
+  return text && JSON.parse(text)
+}
+function run(fn) {
+  return async () => {
+    $('message').textContent=''
+    try { await fn() } catch(e) { $('message').textContent=e.message }
+  }
+}
+function tab(id) {
+  for(const button of document.querySelectorAll('nav button')) {
+    const active=button.dataset.tab===id
+    button.classList.toggle('active',active)
+    $(button.dataset.tab).hidden=!active
+  }
+}
+for(const b of document.querySelectorAll('nav button')) b.onclick=()=>tab(b.dataset.tab)
+function field(parent,obj,name,options,changed) {
+  const val=obj[name]
+  const title=name==='grace_minutes'?'Mission timeout (minutes)':name.replaceAll('_',' ')
+  const label=add(parent,'label',title[0].toUpperCase()+title.slice(1))
+  const input=add(label,options?'select':'input')
+  if(options) for(const id of options) add(input,'option',id)
+  if(typeof val==='boolean') { input.type='checkbox'; input.checked=val }
+  else {
+    if(typeof val==='number') { input.type='number'; input.step='any' }
+    input.value=Array.isArray(val)?JSON.stringify(val):val
+  }
+  input.oninput=()=>{
+    try {
+      let v=input.type==='checkbox'?input.checked:input.value
+      if(typeof val==='number') {
+        v=input.valueAsNumber
+        if(!Number.isFinite(v)) throw Error()
+      }
+      if(Array.isArray(val)) { v=JSON.parse(v); if(!Array.isArray(v)) throw Error() }
+      obj[name]=v
+      input.setCustomValidity('')
+      if(changed) changed()
+    } catch { input.setCustomValidity('Check this value') }
+  }
+}
+function group(parent,obj) {
+  const grid=add(parent,'div')
+  grid.className='grid'
+  for(const [k,v] of Object.entries(obj)) {
+    if(k==='level'||v===null) continue
+    if(typeof v==='object'&&!Array.isArray(v)) {
+      const details=add(parent,'details')
+      add(details,'summary',k.replaceAll('_',' ').toUpperCase())
+      group(details,v)
+    } else field(grid,obj,k)
+  }
+}
+function rules(reset) {
+  if(reset||!settings.rules) settings.rules=structuredClone(data.templates[settings.director.scenario])
+  $('title').textContent=settings.rules.title
+  $('rules').replaceChildren()
+  group($('rules'),settings.rules)
+}
+function network() {
+  $('remote').hidden=!$('hosted').checked
+  $('endpoint').textContent=$('hosted').checked?'https://'+$('address').value+':'+$('port').value:'http://127.0.0.1:'+$('local').value
+}
+async function player(id,op) {
+  if(op!=='create'&&!confirm(op+' access for '+id+'?')) return
+  const result=await api('/player/'+encodeURIComponent(id)+'/'+op,{})
+  $('inviteBox').hidden=!result.invite
+  $('invite').value=result.invite||''
+  $('pilot').value=''
+  data.players=(await api()).players
+  players()
+  $('message').textContent='Access updated for '+id
+}
+function players() {
+  $('players').replaceChildren()
+  for(const id of data.players) {
+    const row=add($('players'),'div')
+    row.className='row'
+    add(row,'b',id)
+    add(row,'button','Rotate').onclick=run(()=>player(id,'rotate'))
+    if(id!=='solo') add(row,'button','Revoke').onclick=run(()=>player(id,'revoke'))
+  }
+}
+$('create').onclick=run(()=>player($('pilot').value.trim(),'create'))
+$('restore').onclick=()=>rules(true)
+$('unlock').onclick=run(async()=>{
+  key=$('key').value.trim()
+  data=await api()
+  $('key').value=''
+  settings=data.current
+  const c=settings.director
+  field($('fields'),c,'scenario',Object.keys(data.templates),()=>rules(true))
+  for(const id of ['campaign','minutes_per_day','grace_minutes']) field($('fields'),c,id)
+  field($('fields'),c,'timeout_outcome',['discard','failed'])
+  field($('fields'),c,'language',data.languages)
+  $('rate').value=settings.requestsPerMinute
+  $('local').value=new URL(c.listen).port||80
+  $('address').value=settings.address
+  $('port').value=settings.port
+  $('hosted').checked=settings.hosted
+  $('guests').checked=settings.allowGuests
+  $('network').oninput=network
+  $('cert').textContent=data.certificate?'PFX detected. Save to validate.':'Certificate missing.'
+  network()
+  players()
+  rules(false)
+  tab('campaign')
+  $('login').hidden=true
+  $('dashboard').hidden=false
+})
+$('save').onclick=run(async()=>{
+  const invalid=document.querySelector('#dashboard input:invalid')
+  if(invalid) throw Error('Check '+invalid.parentElement.textContent+' before saving.')
+  settings.director.listen='http://127.0.0.1:'+$('local').value
+  settings.requestsPerMinute=Number($('rate').value)
+  settings.hosted=$('hosted').checked
+  settings.allowGuests=settings.hosted && $('guests').checked
+  settings.address=$('address').value.trim()
+  settings.port=Number($('port').value)
+  await api('/save',settings)
+  $('message').textContent='Saved. Stop setup and start the director normally.'
+})

@@ -1,5 +1,5 @@
 extends Node
-const DIR="res://UnifiedFront/"
+const DIR="res://UnitedFront/"
 const OPS="user://operations/"
 const INDEX="user://uf_board.json"
 signal extension_board(id, snapshot)
@@ -13,6 +13,7 @@ var trace
 var world={}
 var sectors={}
 var plans={}
+var team={}
 var maps={}
 var blocked={}
 var notice="pending"
@@ -30,6 +31,12 @@ var pending=""
 var rejected=""
 var last_clock=-1
 var enabled=false
+var lobby
+var timeout_seconds=5400
+var claim_limit=0
+var board_limit=0
+var connections
+const PROFILE="user://uf_connection.json"
 
 func read_json(path):
 	if not FileAccess.file_exists(path): return {}
@@ -37,14 +44,16 @@ func read_json(path):
 	return value if value is Dictionary else {}
 
 func _ready():
-	probe=get_node_or_null("/root/UnifiedFrontUI")
+	probe=get_node_or_null("/root/UnitedFrontUI")
 	if probe==null or not probe.enabled() or DisplayServer.get_name()=="headless": return
 	connect_service()
 
 func connect_service():
 	config=read_json(DIR+"connection.json")
+	var saved=read_json(PROFILE)
+	if saved.has("url"): config=saved
 	var url=config.get("url","")
-	if not (url.begins_with("http://127.0.0.1:") or url.begins_with("https://")): return
+	if not valid_url(url): config={"url":"http://127.0.0.1:5088"}
 	process_mode=Node.PROCESS_MODE_ALWAYS
 	director=load(DIR+"ViewModel.gd").new()
 	rules=director
@@ -59,6 +68,44 @@ func connect_service():
 	http.request_completed.connect(response)
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OPS))
 	enabled=true
+	catalog=load(DIR+"Catalog.gd").new()
+	catalog.setup(self)
+	lobby=load(DIR+"LobbySync.gd").new()
+	lobby.name="LobbySync"
+	add_child(lobby)
+	lobby.setup(self)
+	connections=load(DIR+"Connections.gd").new()
+	add_child(connections)
+	connections.setup(self)
+	token=config.get("invite","")
+
+func valid_url(url):
+	var re=RegEx.create_from_string("^https?://([a-zA-Z0-9.-]+):([0-9]{1,5})$")
+	var m=re.search(url)
+	if not m and url.begins_with("https://"): m=re.search(url+":443")
+	return m!=null and (url.begins_with("https://") or m.get_string(1)=="127.0.0.1") and int(m.get_string(2))>=1 and int(m.get_string(2))<=65535
+
+func switch_host(profile,credential,data):
+	if in_battle or pending!="" or not queue.is_empty() or not trace.report.is_empty(): return false
+	var f=FileAccess.open(PROFILE,FileAccess.WRITE)
+	if not f: return false
+	f.store_string(JSON.stringify(profile))
+	f.close()
+	http.cancel_request()
+	lobby.reset_session()
+	claim_limit=0
+	action=""
+	config=profile
+	token=credential
+	rev=""
+	world={}
+	sectors={}
+	director.LINKS.clear()
+	sync_files({})
+	online=true
+	timer=5
+	apply_board(data)
+	return true
 
 func _exit_tree():
 	if trace!=null: OS.remove_logger(trace)
@@ -73,7 +120,7 @@ func send(kind,path,method,payload=""):
 func response(result,code,_headers,body):
 	var kind=action
 	action=""
-	if result!=HTTPRequest.RESULT_SUCCESS or code>=500:
+	if result!=HTTPRequest.RESULT_SUCCESS or code>=500 or code==429:
 		timer=4
 		online=false
 		rev=""
@@ -83,23 +130,31 @@ func response(result,code,_headers,body):
 	if kind!="board": queue.pop_front()
 	if code<200 or code>=300:
 		notice="blocked"
-		if kind=="claim": rejected=pending
+		if kind=="claim":
+			rejected=pending
+			if not queue.is_empty() and queue[0][0] in ["cancel","result"]: queue.pop_front()
+			claim_limit=0
+		if kind in ["result","cancel"]: claim_limit=0
+		if kind=="team": connections.team_result(false)
 		if code==401: token=""
 		online=code!=401
 		rev=""
 		timer=3
 		return
 	online=true
-	if kind=="board":
+	if kind in ["board","team"]:
 		if in_battle or not trace.report.is_empty(): return
 		var data=JSON.parse_string(body.get_string_from_utf8())
 		if data is Dictionary and data.has("remaining"):
 			director.end_ms=Time.get_ticks_msec()+int(data.remaining*1000)
+			board_limit=director.end_ms
 			if data.has("world"): apply_board(data)
 			elif notice=="offline": notice="pending"
+		if kind=="team": connections.team_result(data is Dictionary and data.has("world"))
 	else:
 		rev=""
 		timer=0
+		if kind in ["result","cancel"]: claim_limit=0
 		notice="update" if kind=="result" else "pending"
 
 func apply_board(data):
@@ -107,10 +162,14 @@ func apply_board(data):
 	var offers={}
 	for k in data.plans:
 		var p=data.plans[k]
-		if not p.title.begins_with("United Front ") or not p.title.is_valid_filename() or p.body.sha256_text()!=p.file_hash: return
+		if not is_front_title(p.title) or not p.title.is_valid_filename() or p.body.sha256_text()!=p.file_hash: return
 		p.op=JSON.parse_string(p.body)
 		if not p.op is Dictionary or p.op.title!=p.title or p.op._uf.mission!=p.mission_id or p.op._uf.campaign!=data.world.campaign: return
 		offers[k]=p
+	timeout_seconds=clampi(int(data.get("timeout_seconds",5400)),60,86400)
+	board_limit=Time.get_ticks_msec()+int(data.remaining*1000)
+	team=data.team if data.get("team") is Dictionary else {}
+	lobby.observe_board()
 	var fresh=world.get("campaign")!=data.world.campaign
 	world=data.world
 	if world.front==null: world.front={}
@@ -133,7 +192,8 @@ func apply_board(data):
 		director.LINKS[k]=world.nodes[k].links
 		sectors[k]={"letter":"ABCDEFGH"[i]}
 	sync_files(offers)
-	for k in data.busy: blocked[k]="busy"
+	for k in data.busy:
+		if not plans.has(k): blocked[k]="busy"
 	notice="missingMod" if missing else "pending" if plans.size()>0 else "nooffers"
 	rev=data.rev
 	if fresh:
@@ -141,15 +201,22 @@ func apply_board(data):
 			panel.draw.disconnect(atlas.render)
 			atlas.sheet.queue_free()
 		else: panel=probe.attach()
-		catalog=load(DIR+"Catalog.gd").new()
-		catalog.setup(self)
+		catalog.update_calendar(self)
 		atlas=load(DIR+"Atlas.gd").new()
 		atlas.setup(self)
 		probe.viewer=atlas
 		panel.draw.connect(atlas.render)
 	atlas.opened()
+	if not team.is_empty():
+		atlas.selected=team.node
+		atlas.build_rows()
+	if connections.squad.visible: connections.refresh_team()
 	panel.queue_redraw()
 	for id in extensions: extension_board.emit(id,world.duplicate(true))
+
+func is_front_title(title):
+	# Accept operations issued before the display name changed.
+	return title.begins_with("UnitedFront ") or title.begins_with("United Front ")
 
 func sync_files(offers):
 	var old=read_json(INDEX)
@@ -173,7 +240,7 @@ func sync_files(offers):
 		else: blocked[k]="File conflict"
 	var dir=DirAccess.open(OPS)
 	for name in old:
-		if keep.has(name) or not name.is_valid_filename() or not name.begins_with("United Front ") or not name.ends_with(".json") or dir.is_link(name): continue
+		if keep.has(name) or not name.is_valid_filename() or not is_front_title(name) or not name.ends_with(".json") or dir.is_link(name): continue
 		var path=OPS+name
 		if not FileAccess.file_exists(path) or FileAccess.get_sha256(path)!=old[name]: continue
 		var op=read_json(path)
@@ -200,12 +267,27 @@ func _process(dt):
 	var sc=get_tree().current_scene
 	var combat=is_instance_valid(sc) and sc.has_method("my_tsf")
 	var r=trace.report
+	var now=Time.get_ticks_msec()
+	if claim_limit>0 and now>=claim_limit:
+		if action in ["claim","cancel","result"]:
+			http.cancel_request()
+			action=""
+		queue=queue.filter(func(job): return not job[0] in ["claim","cancel","result"])
+		rejected=pending
+		claim_limit=0
+		rev=""
+		timer=0
+		notice="expired"
+	if not combat: lobby.update()
 	if combat:
 		in_battle=true
-		if not r.is_empty() and not r.watch and pending=="":
+		var net=get_node_or_null("/root/Net")
+		var remote=net!=null and net.has_method("online") and net.online()
+		var can_claim=team.get("leader",true) and (not remote or (net.has_method("is_host") and net.is_host()))
+		if not r.is_empty() and not r.watch and pending=="" and can_claim:
+			claim_limit=now+timeout_seconds*1000
 			pending=r.sortie_id
 			enqueue("claim","/v1/claim",HTTPClient.METHOD_POST,{"mission_id":r.mission_id,"file_hash":r.operation_hash,"sortie_id":pending,"extensions":extensions})
-		var net=get_node_or_null("/root/Net")
 		var hud=sc.get("hud")
 		if is_instance_valid(hud) and net!=null: trace.read_rows(hud.get("results"),hud.get("grade"),net.get("my_slot"))
 	elif in_battle and is_instance_valid(sc) and sc.scene_file_path in ["res://menu.tscn","res://scenes/chibi_lobby.tscn"]:
@@ -217,13 +299,17 @@ func _process(dt):
 			else: enqueue("cancel","/v1/claim/"+pending,HTTPClient.METHOD_DELETE,null)
 		pending=""
 		trace.reset()
+	if not in_battle and not online and board_limit>0 and now>=board_limit and claim_limit==0 and not plans.is_empty():
+		sync_files({})
+		rev=""
 	if panel!=null and panel.visible and last_clock!=int(Time.get_ticks_msec()/1000):
 		last_clock=int(Time.get_ticks_msec()/1000)
 		panel.queue_redraw()
 	if action!="" or timer>0: return
 	if token=="":
+		token=config.get("invite","")
 		var path=config.get("token_file","")
-		if path=="" and config.url.begins_with("http://127.0.0.1:"): path=OS.get_environment("LOCALAPPDATA").path_join("UnifiedFront/solo.token")
+		if path=="" and config.url.begins_with("http://127.0.0.1:"): path=OS.get_environment("LOCALAPPDATA").path_join("UnitedFront/solo.token")
 		if FileAccess.file_exists(path): token=FileAccess.get_file_as_string(path).strip_edges()
 		if token=="":
 			timer=3
