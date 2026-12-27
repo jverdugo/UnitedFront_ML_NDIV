@@ -1,6 +1,6 @@
 # UnitedFront
 
-**Early prototype · 0.9.0-alpha.12.preview · Unofficial campaign mod for Never Die in Vain**
+**Early prototype · 0.9.0-alpha.13.preview · Unofficial campaign mod for Never Die in Vain**
 
 UnitedFront gives individual sorties a place in a persistent war. A separate C# director advances the front, assigns reinforcements and generates operations for the game's existing mission board. The Godot client displays the war on an F9 map and reports completed sorties back to the director.
 
@@ -14,7 +14,7 @@ In **Setup → Campaign → Mode**, choose **singleplayer** for one-to-one impac
 
 ## War lifecycle
 
-Use **alpha.12 on both ends**. The client reconciles mission files with the active director and war. In the server console type `save` for a checkpoint or `stop` to save and exit. After victory or defeat the server starts a new war after 15 minutes by default. [Recovery, rotation and cleanup](docs/CONFIGURATION.md#saving-and-restarting)
+Use **alpha.13 on both ends**. The client reconciles mission files with the active director and war. In the server console type `save` for a checkpoint or `stop` to save and exit. After victory or defeat the server starts a new war after 15 minutes by default. [Recovery, rotation and cleanup](docs/CONFIGURATION.md#saving-and-restarting)
 
 ## F9 customization
 
@@ -23,6 +23,10 @@ Use **alpha.12 on both ends**. The client reconciles mission files with the acti
 ## Community playtests
 
 [Run an invite-only Linux server](docs/LINUX.md) or [host on Windows](docs/HOSTING.md). Alpha.12 compresses hosted board downloads and staggers checks. See [network timing](docs/HOSTING.md#hosted-traffic) and [release notes](CHANGELOG.md).
+
+## Server launch and monitoring
+
+On Windows run **Start-singleplayer.bat** or **Start-multiplayer.bat** in the server package. **Start-UnitedFront.cmd** follows the saved mode. Network access is configured separately. [Optional telemetry](docs/TELEMETRY.md) records server load and campaign activity every 30 minutes by default when enabled.
 
 ## Get started
 

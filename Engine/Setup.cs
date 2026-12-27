@@ -2,7 +2,7 @@ using System.Net;
 using System.Text.RegularExpressions;
 using System.Security.Cryptography.X509Certificates;
 
-record Settings(Config director, Scenario? rules=null, bool hosted=false, string address="", int port=5443, int requestsPerMinute=120, bool allowGuests=false);
+record Settings(Config director, Scenario? rules=null, bool hosted=false, string address="", int port=5443, int requestsPerMinute=120, bool allowGuests=false, bool telemetryEnabled=false, int telemetryMinutes=30);
 sealed class Setup(string root,string state){
     string FileName=>Path.Combine(state,"settings.json");
     public string Certificate=>Path.Combine(state,"hosted.pfx");
@@ -16,6 +16,7 @@ sealed class Setup(string root,string state){
         return lang;
     }
     public void Validate(Settings value,Dictionary<string,Terrain> maps,bool checkSave=true){
+        if(value.telemetryMinutes is <1 or >1440)throw new InvalidDataException("Telemetry interval must be 1–1440 minutes.");
         var c=value.director;
         if(c.mode is not ("singleplayer" or "multiplayer")||!Ids("scenarios").Contains(c.scenario)||!Ids("lang").Contains(c.language)||
            !Regex.IsMatch(c.campaign,@"\A[A-Za-z0-9_-]{1,64}\z")||

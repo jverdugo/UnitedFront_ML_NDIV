@@ -1,6 +1,6 @@
 UnitedFront campaign server for Windows x64
 
-Extract to a fresh writable folder. Keep Engine and both launchers together.
+Extract to a fresh writable folder. Keep Engine and the launchers together.
 The .NET 10 runtime is included. A dedicated host does not need NDIV.
 A host who also plays needs the matching Mod archive installed in NDIV.
 
@@ -26,3 +26,9 @@ Engine\UnitedFront.exe --mode multiplayer
 Singleplayer keeps full mission impact. Multiplayer gives independent flights
 fresh offers and advances the day during sorties. Each mode has its own save.
 See docs/CONFIGURATION.md for War Delta calculations.
+
+Start-singleplayer.bat and Start-multiplayer.bat override the campaign mode
+for one run. Start-UnitedFront.cmd follows the saved mode. All use the
+saved network settings. Stop the director before changing modes.
+Setup-UnitedFront.cmd > API & TLS > Server telemetry enables optional
+daily JSONL files. Default off, 30 minutes. See docs/TELEMETRY.md.

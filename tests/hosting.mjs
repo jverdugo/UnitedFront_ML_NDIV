@@ -1,5 +1,6 @@
+import { randomBytes } from 'node:crypto'
 import { spawn, execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, readdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { resolve, join } from 'node:path'
 import { once } from 'node:events'
@@ -7,9 +8,11 @@ import { gunzipSync } from 'node:zlib'
 import https from 'node:https'
 import assert from 'node:assert/strict'
 
+const randomSecret=()=>randomBytes(32).toString('hex')
+const pfxPassword=randomSecret()
 const state=mkdtempSync(join(tmpdir(),'uf-test-'))
 const file=name=>join(state,name)
-const openssl=(...args)=>execFileSync('openssl',args,{cwd:state,stdio:'pipe'})
+const openssl=(...args)=>execFileSync('openssl',args,{cwd:state,stdio:'pipe',env:{...process.env,UF_PFX_PASSWORD:pfxPassword}})
 const origin='http://127.0.0.1:5090'
 let server, key
 async function stop(){
@@ -21,7 +24,7 @@ async function stop(){
 }
 async function start(setup){
   server=spawn('dotnet',[resolve(process.argv[2]),...(setup?['--setup']:[])],
-    {env:{...process.env,UF_STATE:state,UF_PFX_PASSWORD:'temporary-test'},stdio:['ignore','pipe','inherit']})
+    {env:{...process.env,UF_STATE:state,UF_PFX_PASSWORD:pfxPassword},stdio:['pipe','pipe','inherit']})
   let log=''
   server.stdout.on('data',chunk=>log+=chunk)
   for(let i=0;i<100;i++){
@@ -68,11 +71,15 @@ function request(token,path,body,compress=false){
 }
 try {
   openssl('req','-x509','-newkey','rsa:2048','-nodes','-days','1','-subj','/CN=localhost','-addext','subjectAltName=IP:127.0.0.1','-keyout','test.key','-out','cert.pem')
-  openssl('pkcs12','-export','-inkey','test.key','-in','cert.pem','-out','hosted.pfx','-passout','pass:temporary-test')
+  openssl('pkcs12','-export','-inkey','test.key','-in','cert.pem','-out','hosted.pfx','-passout','env:UF_PFX_PASSWORD')
   await start(true)
   assert.equal((await fetch(origin+'/manage')).status,403)
   assert.equal((await admin('/save',{},'https://example.org')).status,403)
   const {current,templates}=await (await admin()).json()
+  assert.equal(current.telemetryEnabled,false)
+  assert.equal(current.telemetryMinutes,30)
+  for(const telemetryMinutes of [0,1441])
+    assert.equal((await admin('/save',{...current,telemetryMinutes})).status,400)
   assert.equal(current.director.grace_minutes,90)
   assert.equal(current.director.timeout_outcome,'discard')
   for(const option of [{grace_minutes:0},{grace_minutes:1441},{timeout_outcome:'unknown'}]){
@@ -99,7 +106,7 @@ try {
   await stop()
   await start(true)
   assert.equal((await admin('/save',current)).status,200)
-  const guest='guest.'+'a'.repeat(64)
+  const guest='guest.'+randomSecret()
   assert.equal(current.allowGuests,false)
   current.allowGuests=true
   assert.equal((await admin('/save',current)).status,200)
@@ -109,12 +116,12 @@ try {
   assert.equal((await fetch('http://127.0.0.1:15088/v1/board',{headers:{Authorization:'Bearer '+guest}})).status,401)
   const plans=(await request(one,'board')).data.plans
   const mission=Object.values(plans)[0]
-  const proof="b".repeat(64)
+  const proof=randomSecret()
   const host=await request(one,'team',{action:'share',proof,mission_id:mission.mission_id})
   assert.equal(host.status,200)
   const code=host.data.team.code
   assert.equal((await request(guest,'team',{action:'join',code})).status,409)
-  assert.equal((await request(guest,'team',{action:'join',code,proof:'c'.repeat(64)})).status,409)
+  assert.equal((await request(guest,'team',{action:'join',code,proof:randomSecret()})).status,409)
   const wing=await request(guest,'team',{action:'join',code,proof})
   assert.equal(wing.status,200)
   assert.equal(wing.data.team.members,2)
@@ -147,6 +154,9 @@ try {
   current.rules.days--
   current.director.mode='invalid'
   assert.equal((await admin('/save',current)).status,400)
+  assert.equal(existsSync(file('telemetry')),false)
+  current.telemetryEnabled=true
+  current.telemetryMinutes=1
   current.director.mode='multiplayer'
   assert.equal((await admin('/save',current)).status,200)
   await stop()
@@ -178,6 +188,23 @@ try {
   const next=(await request(two,'board')).data
   assert.notEqual(next.plans[mission.node].mission_id,b.mission_id)
   assert.equal(next.world.report_count,1)
+  if(process.env.UF_WAIT_SAMPLE)await new Promise(resolve=>setTimeout(resolve,62000))
+  const exited=once(server,'exit')
+  server.stdin.end('stop\n')
+  await exited
+  const lines=readdirSync(file('telemetry')).sort().flatMap(name=>readFileSync(file('telemetry/'+name),'utf8').trim().split('\n'))
+  assert.ok(!lines.join('').includes(one)&&!lines.join('').includes(two))
+  const sample=JSON.parse(lines[0])
+  assert.equal(sample.shutdown,!process.env.UF_WAIT_SAMPLE)
+  assert.equal(sample.clients,2)
+  assert.equal(sample.slots,1)
+  assert.equal(sample.counts.peak_slots,2)
+  assert.equal(sample.counts.claims,2)
+  assert.equal(sample.counts.normalized,1)
+  assert.equal(sample.mean_weight,0.5)
+  assert.ok(sample.generated_per_min>0&&sample.counts.response_body_bytes>0&&sample.counts.request_body_bytes>0)
+  assert.ok(JSON.parse(lines.at(-1)).shutdown)
+  console.log('PASS opt-in aggregate telemetry',lines.length,'samples')
   console.log('PASS mode selection, isolated save, independent claims and replacement mission')
 } finally {
   await stop()

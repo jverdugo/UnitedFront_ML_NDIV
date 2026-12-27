@@ -14,6 +14,8 @@ jobs:
         run: |
           gh api "repos/$GITHUB_REPOSITORY/tarball/$GITHUB_SHA" > "$RUNNER_TEMP/source.tar.gz"
           tar -xzf "$RUNNER_TEMP/source.tar.gz" --strip-components=1
+      - name: Check source for local profiles and credentials
+        run: node tests/public-files.mjs
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
@@ -48,7 +50,7 @@ jobs:
       - name: Package standalone Windows director
         run: |
           dotnet publish Engine/UnitedFront.csproj -c Release -r win-x64 --self-contained true -o artifacts/server/Engine
-          cp Engine/SERVER.txt LICENSE VERSION CONTRIBUTORS.md CHANGELOG.md README.md artifacts/server/
+          cp Engine/Start-*.bat Engine/SERVER.txt LICENSE VERSION CONTRIBUTORS.md CHANGELOG.md README.md artifacts/server/
           cp -r docs artifacts/server/
           printf '@echo off\r\ncd /d "%%~dp0"\r\nEngine\\UnitedFront.exe --setup\r\npause\r\n' > artifacts/server/Setup-UnitedFront.cmd
           printf '@echo off\r\ncd /d "%%~dp0"\r\nEngine\\UnitedFront.exe\r\npause\r\n' > artifacts/server/Start-UnitedFront.cmd
@@ -58,19 +60,22 @@ jobs:
           cp LICENSE VERSION CONTRIBUTORS.md CHANGELOG.md README.md artifacts/linux/
           cp -r docs artifacts/linux/
           UF_STATE="$RUNNER_TEMP/linux-test" artifacts/linux/Engine/UnitedFront --self-test
+      - name: Check package boundaries
+        run: |
+          node tests/public-files.mjs artifacts
+          test -f artifacts/mod/UnitedFront/Atlas.gd
+          test -f artifacts/mod/mods/united_front/mod.json
+          test -f artifacts/server/Engine/UnitedFront.exe
+          test -f artifacts/server/Start-singleplayer.bat
+          test -f artifacts/server/Start-multiplayer.bat
+          test ! -d artifacts/server/Client
+          test -z "$(find artifacts/mod -iname '*.dll' -o -iname '*.exe')"
+          test -z "$(find artifacts -iname '*.token' -o -iname '*.key' -o -iname '*.pfx' -o -iname 'settings.json' -o -iname 'players.json' -o -iname 'world.json')"
       - uses: actions/upload-artifact@v4
         with:
           name: UnitedFront-Server-Linux-x64
           path: artifacts/linux/
           if-no-files-found: error
-      - name: Check package boundaries
-        run: |
-          test -f artifacts/mod/UnitedFront/Atlas.gd
-          test -f artifacts/mod/mods/united_front/mod.json
-          test -f artifacts/server/Engine/UnitedFront.exe
-          test ! -d artifacts/server/Client
-          test -z "$(find artifacts/mod -iname '*.dll' -o -iname '*.exe')"
-          test -z "$(find artifacts -iname '*.token' -o -iname '*.key' -o -iname '*.pfx' -o -iname 'settings.json' -o -iname 'players.json' -o -iname 'world.json')"
       - uses: actions/upload-artifact@v4
         with:
           name: UnitedFront-Mod

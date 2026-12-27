@@ -4,6 +4,10 @@ UnitedFront shares a campaign, resources and mission outcomes. NDIV still handle
 
 For a dedicated Ubuntu VPS, follow the [Linux playtest guide](LINUX.md).
 
+## Monitoring
+
+[Enable local telemetry and interpret the logs](TELEMETRY.md). Logging is off by default.
+
 ## War mode
 
 In Setup choose **Campaign → Mode → multiplayer** for asynchronous contributions. Each independent flight can launch its own operation in the same sector. A shared team still follows the host. **Singleplayer** retains full solo impact and a daily lock per sector. Both modes have independent save folders. [War Delta and launch options](CONFIGURATION.md#campaign-modes)

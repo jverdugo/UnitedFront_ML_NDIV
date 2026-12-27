@@ -20,6 +20,7 @@ sealed class Campaign:IDisposable {
     readonly Scenario spec;
     readonly Dictionary<string,Terrain> maps;
     Snapshot state;
+    readonly ServerTelemetry? metrics;
     Dictionary<string,Plan> plans=[];
     bool Multiplayer=>config.mode=="multiplayer";
     readonly Dictionary<string,Dictionary<string,Plan>> issued=new();
@@ -30,12 +31,14 @@ sealed class Campaign:IDisposable {
         if(!issued.TryGetValue(owner,out var board)){
             if(issued.Count>=256)issued.Clear();
             issued[owner]=board=generator.Orders(World,Stream(owner));
+            metrics?.Generated(board.Count);
         }
         return board;
     }
     public World World=>state.world;
     public IReadOnlyDictionary<string,Plan> Offers=>plans;
-    public Campaign(string folder,Config cfg,Scenario scenario,Dictionary<string,Terrain> terrain,Dictionary<string,string> language,DateTimeOffset now){
+    public Campaign(string folder,Config cfg,Scenario scenario,Dictionary<string,Terrain> terrain,Dictionary<string,string> language,DateTimeOffset now,ServerTelemetry? metrics=null){
+        this.metrics=metrics;
         config=cfg;spec=scenario;maps=terrain;
         spec.Validate(maps);
         if(cfg.mode is not ("singleplayer" or "multiplayer")||cfg.restart_minutes is <0 or >10080||cfg.minutes_per_day is <0.05 or >1440||cfg.grace_minutes is <1 or >1440||cfg.timeout_outcome is not ("discard" or "failed"))throw new InvalidDataException("Clock settings");
@@ -65,6 +68,7 @@ sealed class Campaign:IDisposable {
                 state=Fresh(now);
                 Save(state);
             }
+            metrics?.Observe(state);
             Refresh();
             Tick(now);
         }catch{ownerLock.Dispose();throw;}
@@ -84,6 +88,7 @@ sealed class Campaign:IDisposable {
         var raw=Json.Encode(next);
         var signed=Json.Encode(new Envelope(raw,Json.Hex(Mac(raw))));
         Json.Store(file,signed);
+        metrics?.Observe(next,state);
         state=next;
         // A power loss between the two atomic replacements leaves a valid primary.
         Json.Store(file+".bak",signed);
@@ -92,6 +97,7 @@ sealed class Campaign:IDisposable {
         issued.Clear();
         if(Multiplayer)return;
         plans=generator.Orders(World);
+        metrics?.Generated(plans.Count);
         int budget=World.stock.ammo-state.leases.Sum(x=>x.plan.cost);
         foreach(var (node,p) in plans.ToArray())
             if(p.cost>budget||state.leases.Any(x=>x.plan.node==node))plans.Remove(node);

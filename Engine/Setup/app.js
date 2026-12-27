@@ -109,6 +109,8 @@ $('unlock').onclick=run(async()=>{
   for(const id of ['campaign','minutes_per_day','grace_minutes','restart_minutes']) field($('fields'),c,id)
   field($('fields'),c,'timeout_outcome',['discard','failed'])
   field($('fields'),c,'language',data.languages)
+  $('telemetry').checked=settings.telemetryEnabled
+  $('interval').value=settings.telemetryMinutes
   $('rate').value=settings.requestsPerMinute
   $('local').value=new URL(c.listen).port||80
   $('address').value=settings.address
@@ -128,6 +130,8 @@ $('save').onclick=run(async()=>{
   const invalid=document.querySelector('#dashboard input:invalid')
   if(invalid) throw Error('Check '+invalid.parentElement.textContent+' before saving.')
   settings.director.listen='http://127.0.0.1:'+$('local').value
+  settings.telemetryEnabled=$('telemetry').checked
+  settings.telemetryMinutes=Number($('interval').value)
   settings.requestsPerMinute=Number($('rate').value)
   settings.hosted=$('hosted').checked
   settings.allowGuests=settings.hosted && $('guests').checked

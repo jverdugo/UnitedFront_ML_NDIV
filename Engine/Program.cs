@@ -42,7 +42,8 @@ var scenario=settings.rules??setup.Template(cfg.scenario);
 setup.Validate(settings,maps,checkSave:false);
 if(tokens.TryGetValue("solo",out var solo))Json.Store(Path.Combine(stateRoot,"solo.token"),solo);
 var url=new Uri(cfg.listen);
-using var service=new Campaign(folder,cfg,scenario,maps,lang,DateTimeOffset.UtcNow);
+var metrics=settings.telemetryEnabled?new ServerTelemetry(stateRoot,cfg.mode,settings.telemetryMinutes):null;
+using var service=new Campaign(folder,cfg,scenario,maps,lang,DateTimeOffset.UtcNow,metrics);
 var builder=WebApplication.CreateBuilder(args);
 builder.WebHost.ConfigureKestrel(k=>{
     k.Limits.MaxRequestBodySize=16384;
@@ -68,6 +69,7 @@ builder.Services.AddResponseCompression(options=>{
 });
 var app=builder.Build();
 object gate=new();
+if(metrics!=null)app.Use(metrics.Measure);
 app.Use(async (ctx,next)=>{
     var token=ctx.Request.Headers.Authorization.ToString();
     var name=byToken.GetValueOrDefault(token);
@@ -105,6 +107,7 @@ app.MapDelete("/v1/claim/{id}",(HttpContext ctx,string id)=>{
     return Results.Ok(new{released=true});
 });
 var cancel=app.Lifetime.ApplicationStopping;
+var logging=metrics?.Run(cancel);
 var worker=Task.Run(async ()=>{
     using var timer=new PeriodicTimer(TimeSpan.FromSeconds(1));
     try{while(await timer.WaitForNextTickAsync(cancel)){
@@ -132,3 +135,4 @@ _ = Task.Run(async ()=>{
 app.Lifetime.ApplicationStopped.Register(()=>{lock(gate)service.Checkpoint();});
 await app.RunAsync();
 await worker;
+if(logging!=null){await logging;metrics!.Write(true);}

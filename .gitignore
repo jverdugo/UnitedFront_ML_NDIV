@@ -47,3 +47,14 @@ uf_connection.json
 host.lock
 *.p12
 *.crt
+telemetry/
+*.jsonl
+*.ppk
+*.jks
+*.p8
+*.keystore
+*.env
+*.secrets.json
+*.local.config
+*.dmp
+*.trace

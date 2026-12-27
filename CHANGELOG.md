@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.0-alpha.13.preview — Server monitoring
+
+- Make the Linux guide portable across forks and generate temporary HTTPS test secrets at runtime.
+- Choose the campaign mode with Windows batch launchers without changing saved settings.
+- Enable aggregate server telemetry in Setup. Daily JSONL files contain interval metrics and a final sample on clean shutdown.
+
 ## 0.9.0-alpha.12.preview — Hosted network traffic
 
 - Add a standalone Linux x64 director and an Ubuntu community playtest guide.
