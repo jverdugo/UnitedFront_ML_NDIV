@@ -2,7 +2,7 @@ using System.Net;
 using System.Text.RegularExpressions;
 using System.Security.Cryptography.X509Certificates;
 
-record Settings(Config director, Scenario? rules=null, bool hosted=false, string address="", int port=5443, int requestsPerMinute=120);
+record Settings(Config director, Scenario? rules=null, bool hosted=false, string address="", int port=5443, int requestsPerMinute=120, bool allowGuests=false);
 sealed class Setup(string root,string state){
     string FileName=>Path.Combine(state,"settings.json");
     public string Certificate=>Path.Combine(state,"hosted.pfx");

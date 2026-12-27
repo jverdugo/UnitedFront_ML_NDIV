@@ -27,6 +27,23 @@ dotnet run --project Engine/UnitedFront.csproj
 - Under **Players**, create a unique ID for each contributor. Copy the displayed invite immediately and deliver it privately. Create, rotate and revoke update the host registry immediately, independent of the Save button. Rotate replaces the old token. Revoking does not retroactively clear active claims. The solo identity can only use the loopback API.
 - The same player registry applies to all campaigns in a state directory. Use separate state roots and ports for independent groups. Protect the registry, campaign keys and files with OS permissions. The web console never displays existing credentials.
 
+## Guest access
+
+Invite-only is the default. For a trusted group, enable **Allow hosted connections** in **API & TLS**, then check **Allow guests without individual invites**. Save, stop setup and restart the director. Players can choose **Hosted • Guest (no invite)** on F7 and enter just the host and port. HTTPS and certificate verification still apply.
+
+Anyone with network access to this endpoint can affect the war while guests are enabled. Guests use a random local credential and share a rate limit per source IP. They do not appear in the named player list. Use individual invites when you need per-player revocation. Turn off guests and restart to block all guest credentials. Switching back on allows guest connections again.
+
+## Team flights
+
+1. Use alpha.4 on the director and participating clients. Connect independently to the same director. The PC hosting the director can use Local. Enter the same NDIV multiplayer headquarters.
+2. The NDIV host selects an available mission sector on F9, then opens **F7 → Team → Share F9 selection**. Give the 12-character code to the pilots in this lobby.
+3. Each teammate opens **F7 → Team**, enters the code and selects **Follow leader**. Confirm the mission title and member count. Reopen the native mission board. All players need the required mods.
+4. The host launches **Fly** in NDIV. One reservation pays for the flight. Only the leader submits results. Allow time for the host to return and synchronize before choosing another operation.
+
+Teams include the leader and up to seven followers. The code selects one operation on the director. It does not join the game lobby or authenticate a pilot. The director cannot verify lobby membership. Share codes only with your own session. Sharing filters UnitedFront offers without touching unrelated custom missions. The operation remains available to other flights until the leader claims it at launch.
+
+The team closes after settlement or when the offer disappears. Before launch it expires after three minutes without a leader board refresh. Active reservations retain the mission during flight. Use **Leave / stop sharing** to leave or disband before launch. Returning to the main menu requests departure. Team codes are temporary and reset on director restart. Share again for the next operation.
+
 ## Connect in the game
 
 Install the [client](INSTALLATION.md) and enable UnitedFront. Press **F7** at the main menu or eligible headquarters, even before F9 is available.

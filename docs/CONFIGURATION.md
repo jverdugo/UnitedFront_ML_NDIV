@@ -67,7 +67,8 @@ The setup console stores the following values in private `settings.json`. Stop t
 | hosted | false | Enables a second listener for HTTPS players |
 | address | Empty | Domain or IPv4 clients use. The certificate must cover this name. |
 | port | 5443 | Hosted TCP port, distinct from the local API port |
-| requestsPerMinute | 120 | Per-player limit from 30 to 3600, shared across that player's requests |
+| allowGuests | false | Allow invite-free HTTPS players on a trusted network. See [guest access](HOSTING.md#guest-access). |
+| requestsPerMinute | 120 | Per named player or guest IP, from 30 to 3600, shared across that player's requests |
 
 The setup port is fixed at 5090 on loopback. The advertised address does not select a network adapter. Except for 127.0.0.1, hosted mode listens on all interfaces. See [hosting](HOSTING.md) for certificate and access requirements.
 

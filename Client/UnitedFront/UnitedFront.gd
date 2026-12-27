@@ -13,6 +13,7 @@ var trace
 var world={}
 var sectors={}
 var plans={}
+var team={}
 var maps={}
 var blocked={}
 var notice="pending"
@@ -120,19 +121,21 @@ func response(result,code,_headers,body):
 	if code<200 or code>=300:
 		notice="blocked"
 		if kind=="claim": rejected=pending
+		if kind=="team": connections.team_result(false)
 		if code==401: token=""
 		online=code!=401
 		rev=""
 		timer=3
 		return
 	online=true
-	if kind=="board":
+	if kind in ["board","team"]:
 		if in_battle or not trace.report.is_empty(): return
 		var data=JSON.parse_string(body.get_string_from_utf8())
 		if data is Dictionary and data.has("remaining"):
 			director.end_ms=Time.get_ticks_msec()+int(data.remaining*1000)
 			if data.has("world"): apply_board(data)
 			elif notice=="offline": notice="pending"
+		if kind=="team": connections.team_result(data is Dictionary and data.has("world"))
 	else:
 		rev=""
 		timer=0
@@ -147,6 +150,7 @@ func apply_board(data):
 		p.op=JSON.parse_string(p.body)
 		if not p.op is Dictionary or p.op.title!=p.title or p.op._uf.mission!=p.mission_id or p.op._uf.campaign!=data.world.campaign: return
 		offers[k]=p
+	team=data.team if data.get("team") is Dictionary else {}
 	var fresh=world.get("campaign")!=data.world.campaign
 	world=data.world
 	if world.front==null: world.front={}
@@ -169,7 +173,8 @@ func apply_board(data):
 		director.LINKS[k]=world.nodes[k].links
 		sectors[k]={"letter":"ABCDEFGH"[i]}
 	sync_files(offers)
-	for k in data.busy: blocked[k]="busy"
+	for k in data.busy:
+		if not plans.has(k): blocked[k]="busy"
 	notice="missingMod" if missing else "pending" if plans.size()>0 else "nooffers"
 	rev=data.rev
 	if fresh:
@@ -183,6 +188,10 @@ func apply_board(data):
 		probe.viewer=atlas
 		panel.draw.connect(atlas.render)
 	atlas.opened()
+	if not team.is_empty():
+		atlas.selected=team.node
+		atlas.build_rows()
+	if connections.squad.visible: connections.refresh_team()
 	panel.queue_redraw()
 	for id in extensions: extension_board.emit(id,world.duplicate(true))
 
@@ -241,7 +250,7 @@ func _process(dt):
 	var r=trace.report
 	if combat:
 		in_battle=true
-		if not r.is_empty() and not r.watch and pending=="":
+		if not r.is_empty() and not r.watch and pending=="" and team.get("leader",true):
 			pending=r.sortie_id
 			enqueue("claim","/v1/claim",HTTPClient.METHOD_POST,{"mission_id":r.mission_id,"file_hash":r.operation_hash,"sortie_id":pending,"extensions":extensions})
 		var net=get_node_or_null("/root/Net")
@@ -268,6 +277,10 @@ func _process(dt):
 		if token=="":
 			timer=3
 			return
+	if not team.is_empty() and not in_battle and queue.is_empty() and is_instance_valid(sc):
+		var back_at_solo=sc.scene_file_path==probe.BASE and probe.allowed() and not connections.multiplayer_base()
+		if sc.scene_file_path=="res://menu.tscn" or back_at_solo:
+			enqueue("team","/v1/team",HTTPClient.METHOD_POST,{"action":"leave"})
 	if not queue.is_empty():
 		var job=queue[0]
 		send(job[0],job[1],job[2],job[3])

@@ -46,6 +46,20 @@ function board(token){
     },res=>{res.resume();resolve(res.statusCode)}).on('error',reject)
   })
 }
+function request(token,path,body){
+  return new Promise((resolve,reject)=>{
+    const req=https.request('https://127.0.0.1:15443/v1/'+path,{
+      ca:readFileSync(file('cert.pem')),method:body?'POST':'GET',
+      headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'}
+    },res=>{
+      let data=''
+      res.on('data',chunk=>data+=chunk)
+      res.on('end',()=>resolve({status:res.statusCode,data:data&&JSON.parse(data)}))
+    })
+    req.on('error',reject)
+    req.end(body?JSON.stringify(body):undefined)
+  })
+}
 try {
   openssl('req','-x509','-newkey','rsa:2048','-nodes','-days','1','-subj','/CN=localhost','-addext','subjectAltName=IP:127.0.0.1','-keyout','test.key','-out','cert.pem')
   openssl('pkcs12','-export','-inkey','test.key','-in','cert.pem','-out','hosted.pfx','-passout','pass:temporary-test')
@@ -74,6 +88,44 @@ try {
   await stop()
   await start(true)
   assert.equal((await admin('/save',current)).status,200)
+  const guest='guest.'+'a'.repeat(64)
+  assert.equal(current.allowGuests,false)
+  current.allowGuests=true
+  assert.equal((await admin('/save',current)).status,200)
+  await stop()
+  await start(false)
+  assert.equal(await board('guest.short'),401)
+  assert.equal((await fetch('http://127.0.0.1:15088/v1/board',{headers:{Authorization:'Bearer '+guest}})).status,401)
+  const plans=(await request(one,'board')).data.plans
+  const mission=Object.values(plans)[0]
+  const host=await request(one,'team',{action:'share',mission_id:mission.mission_id})
+  assert.equal(host.status,200)
+  const wing=await request(guest,'team',{action:'join',code:host.data.team.code})
+  assert.equal(wing.status,200)
+  assert.equal(wing.data.team.members,2)
+  assert.deepEqual(Object.values(wing.data.plans),[mission])
+  const claim={mission_id:mission.mission_id,sortie_id:'a'.repeat(32),file_hash:mission.file_hash}
+  assert.equal((await request(guest,'claim',claim)).status,409)
+  assert.equal((await request(one,'claim',claim)).status,200)
+  assert.deepEqual(Object.values((await request(guest,'board')).data.plans),[mission])
+  assert.equal((await request(two,'board')).data.plans[mission.node],undefined)
+  const result={...claim,win:true,beta:mission.beta,mbt:0,mlrs:0,flight_kills:0}
+  assert.equal((await request(guest,'result',result)).status,409)
+  assert.equal((await request(one,'result',result)).status,200)
+  const after=(await request(guest,'board')).data
+  assert.equal(after.team,null)
+  assert.equal(after.world.reports.length,1)
+  await stop()
+  await start(true)
+  current.allowGuests=false
+  assert.equal((await admin('/save',current)).status,200)
+  await stop()
+  await start(false)
+  assert.equal(await board(guest),401)
+  assert.equal(await board(one),200)
+  console.log('PASS guest toggle, team board, host-only claim and single settlement')
+  await stop()
+  await start(true)
   current.rules.days++
   assert.equal((await admin('/save',current)).status,400)
   console.log('PASS hosting, TLS, two players, access controls, save compatibility')

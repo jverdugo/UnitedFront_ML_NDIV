@@ -13,6 +13,15 @@ var words={}
 var language=OptionButton.new()
 var labels={}
 var cancel_button
+var team_button
+var squad=AcceptDialog.new()
+var code=LineEdit.new()
+var share=Button.new()
+var join=Button.new()
+var leave=Button.new()
+var copy_code=Button.new()
+var summary=Label.new()
+var team_feedback=Label.new()
 var status_key="savedLocally"
 
 func setup(g):
@@ -25,7 +34,23 @@ func setup(g):
 	add_child(dialog)
 	dialog.dialog_hide_on_ok=false
 	cancel_button=dialog.add_cancel_button("")
+	team_button=dialog.add_button("",true,"team")
+	dialog.custom_action.connect(open_team)
 	dialog.confirmed.connect(test)
+	add_child(squad)
+	var stack=VBoxContainer.new()
+	squad.add_child(stack)
+	for control in [summary,share,code,copy_code,join,leave,team_feedback]:
+		stack.add_child(control)
+	for label in [summary,team_feedback]:
+		label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+		label.custom_minimum_size=Vector2(285,62)
+	code.max_length=12
+	copy_code.pressed.connect(func():
+		if not game.team.is_empty(): DisplayServer.clipboard_set(game.team.code))
+	share.pressed.connect(func(): team_action("share"))
+	join.pressed.connect(func(): team_action("join"))
+	leave.pressed.connect(func(): team_action("leave"))
 	dialog.visibility_changed.connect(func():
 		if not dialog.visible:
 			request.cancel_request()
@@ -40,6 +65,7 @@ func setup(g):
 	for code in game.catalog.languages:
 		language.add_item(game.catalog.languages[code].get("language",code))
 	language.item_selected.connect(func(index): game.catalog.select(game.catalog.languages.keys()[index]))
+	mode.add_item("")
 	mode.item_selected.connect(change)
 	invite.secret=true
 	for pair in [[language,"uiLanguage"],[mode,"connection"],[address,"domain"],[port,"apiPort"],[invite,"invite"]]:
@@ -62,6 +88,15 @@ func refresh_language():
 	cancel_button.text=words.closeConnection
 	mode.set_item_text(0,words.localHost)
 	mode.set_item_text(1,words.remoteHost)
+	mode.set_item_text(2,words.guestHost)
+	team_button.text=words.team
+	squad.title="UnitedFront  /  "+words.team
+	share.text=words.share
+	join.text=words.join
+	leave.text=words.leave
+	copy_code.text=words.copyCode
+	code.placeholder_text=words.code
+	refresh_team()
 	for key in labels: labels[key].text=words[key]
 	show_status(status_key)
 	if is_instance_valid(game.panel): game.panel.queue_redraw()
@@ -71,10 +106,12 @@ func show_status(key):
 	status.text=words[key]
 
 func change(index):
-	address.editable=index==1
+	address.editable=index!=0
 	invite.editable=index==1
-	address.text="127.0.0.1" if index==0 else ""
-	port.text="5088" if index==0 else "5443"
+	if index==0: address.text="127.0.0.1"
+	elif address.text=="127.0.0.1": address.clear()
+	if index==0: port.text="5088"
+	elif port.text=="" or port.text=="5088": port.text="5443"
 	invite.clear()
 
 func allowed():
@@ -86,7 +123,7 @@ func _input(event):
 	get_viewport().set_input_as_handled()
 	if game.panel!=null: game.panel.hide()
 	var url=game.config.url
-	mode.select(1 if url.begins_with("https://") else 0)
+	mode.select(2 if game.config.get("guest",false) else 1 if url.begins_with("https://") else 0)
 	change(mode.selected)
 	var host=url.split("://")[1].split(":")
 	address.text=host[0]
@@ -95,7 +132,7 @@ func _input(event):
 	dialog.popup_centered(Vector2i(440,495))
 
 func test():
-	var remote=mode.selected==1
+	var remote=mode.selected!=0
 	var host=address.text.strip_edges()
 	var url=("https://" if remote else "http://")+host+":"+port.text.strip_edges()
 	if not game.valid_url(url) or not port.text.is_valid_int() or port.text.strip_edges()=="":
@@ -103,8 +140,11 @@ func test():
 		return
 	candidate={"url":url,"poll_seconds":game.config.get("poll_seconds",5)}
 	if remote:
+		candidate.guest=mode.selected==2
 		credential=invite.text.strip_edges()
-		if credential=="" and url==game.config.url: credential=game.config.get("invite","")
+		if credential=="" and url==game.config.url and candidate.guest==game.config.get("guest",false):
+			credential=game.config.get("invite","")
+		if candidate.guest and credential=="": credential="guest."+Crypto.new().generate_random_bytes(32).hex_encode()
 		candidate.invite=credential
 	else:
 		var path=OS.get_environment("LOCALAPPDATA").path_join("UnitedFront/solo.token")
@@ -127,3 +167,53 @@ func done(result,code,_headers,body):
 	if game.switch_host(candidate,credential,data):
 		game.director.end_ms=Time.get_ticks_msec()+int(data.remaining*1000)
 		dialog.hide()
+
+func multiplayer_base():
+	var net=get_node_or_null("/root/Net")
+	return net!=null and net.has_method("online") and net.online() and game.probe.allowed()
+
+func open_team(_action):
+	dialog.hide()
+	code.clear()
+	team_feedback.text=""
+	refresh_team()
+	squad.popup_centered(Vector2i(430,375))
+
+func refresh_team():
+	var selected=game.atlas.selected if game.atlas!=null else ""
+	var active=not game.team.is_empty()
+	var ready=game.online and multiplayer_base() and allowed()
+	share.disabled=not ready or not game.plans.has(selected) or active
+	join.disabled=not ready or active
+	leave.disabled=not active or not game.online or not allowed()
+	copy_code.visible=active
+	share.visible=not active
+	join.visible=not active
+	leave.visible=active
+	if not active and not code.editable: code.clear()
+	code.editable=not active
+	if active:
+		code.text=game.team.code
+		var role=words.leader if game.team.leader else words.wing
+		var p=game.plans.get(game.team.node,{})
+		summary.text=role+"  /  "+str(int(game.team.members))+"\n"+p.get("title",words.missingMod)
+	else:
+		summary.text=words.teamHelp if ready else words.teamBase
+		if ready and game.plans.has(selected): summary.text=game.plans[selected].title
+
+func team_action(kind):
+	if not allowed() or not game.online or (kind!="leave" and not multiplayer_base()): return
+	var payload={"action":kind}
+	if kind=="share":
+		if game.atlas==null or not game.plans.has(game.atlas.selected): return
+		payload.mission_id=game.plans[game.atlas.selected].mission_id
+	if kind=="join": payload.code=code.text.strip_edges().to_lower()
+	game.enqueue("team","/v1/team",HTTPClient.METHOD_POST,payload)
+	refresh_team()
+	team_feedback.text=words.testing
+
+func team_result(ok):
+	if not squad.visible: return
+	if ok: code.clear()
+	team_feedback.text=words.teamDone if ok else words.teamError
+	refresh_team()

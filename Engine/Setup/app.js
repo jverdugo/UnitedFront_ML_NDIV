@@ -112,6 +112,7 @@ $('unlock').onclick=run(async()=>{
   $('address').value=settings.address
   $('port').value=settings.port
   $('hosted').checked=settings.hosted
+  $('guests').checked=settings.allowGuests
   $('network').oninput=network
   $('cert').textContent=data.certificate?'PFX detected. Save to validate.':'Certificate missing.'
   network()
@@ -127,6 +128,7 @@ $('save').onclick=run(async()=>{
   settings.director.listen='http://127.0.0.1:'+$('local').value
   settings.requestsPerMinute=Number($('rate').value)
   settings.hosted=$('hosted').checked
+  settings.allowGuests=settings.hosted && $('guests').checked
   settings.address=$('address').value.trim()
   settings.port=Number($('port').value)
   await api('/save',settings)

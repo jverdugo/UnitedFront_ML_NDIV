@@ -20,7 +20,7 @@ flowchart LR
 |---|---|---|
 | Setup | http://127.0.0.1:5090 | Temporary setup key for management requests. No campaign simulation. |
 | Local director | http://127.0.0.1:5088 | Solo or named player token |
-| Hosted director | HTTPS on port 5443 | Named player token only. Disabled by default. |
+| Hosted director | HTTPS on port 5443 | Named player token or opt-in guest credential. Disabled by default. |
 
 Setup runs separately. Its management routes are unavailable on the gameplay listeners. The F7 connection test requests the full board before saving a profile. The same director serves the local and hosted boards.
 
@@ -31,17 +31,18 @@ Every request requires an Authorization header using the Bearer scheme. Use appl
 | Method | Endpoint | Behavior |
 |---|---|---|
 | GET | /v1/board | Current world, scenario policy, maps, forecasts, clock and mission offers. Use the optional known query parameter with the last revision to skip unchanged payloads. |
+| POST | /v1/team | Send action share with mission_id, join with code, or leave. Returns a full board. Invalid or expired codes return 409. |
 | POST | /v1/claim | Reserve the offer and ammunition. Send mission_id, file_hash, a fresh 32-hex sortie_id and detected extensions. |
 | DELETE | /v1/claim/{id} | Release the caller's reservation using the sortie ID. |
 | POST | /v1/result | Send mission_id, file_hash, sortie_id, win, beta, mbt, mlrs and flight_kills. |
 
-The director issues keyed mission identifiers. Clients verify exact operation bytes against the supplied SHA-256 hash. The service checks active claim ownership, expiry and deployment bounds. Retrying a settled sortie returns the previous receipt without applying it again. Different sectors can have concurrent claims. Day rollover waits for active reservations to resolve or expire.
+A full board includes team (null when independent) with code, node, mission_id, leader and members. Teammates receive the same operation bytes during the leader’s lease. See [team flights](HOSTING.md#team-flights). The director issues keyed mission identifiers. Clients verify exact operation bytes against the supplied SHA-256 hash. The service checks active claim ownership, expiry and deployment bounds. Retrying a settled sortie returns the previous receipt without applying it again. Different sectors can have concurrent claims. Day rollover waits for active reservations to resolve or expire.
 
 ## Trusted hosting
 
 This is an early shared campaign prototype. The service does not host NDIV's network simulation. A modified client could invent plausible results. Do not use it for competitive play or expose the raw API publicly.
 
-Follow the [hosting guide](HOSTING.md) for setup and invites. The optional HTTPS listener shares the local campaign. Only named player credentials work over HTTPS. The administrative routes run separately during setup. A per-player limit returns HTTP 429 on excess traffic. Live multi-client combat, durable result retries and scale remain unverified.
+Follow the [hosting guide](HOSTING.md) for setup and invites. The optional HTTPS listener shares the local campaign. Guest credentials work on the HTTPS listener only when allowGuests is enabled. Guest traffic shares a rate limit per source IP. The administrative routes run separately during setup. A per-player limit returns HTTP 429 on excess traffic. Live multi-client combat, durable result retries and scale remain unverified.
 
 ## Research compatibility
 

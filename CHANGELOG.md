@@ -1,6 +1,12 @@
 # Changelog
 
-## 0.9.0-alpha.3 — Client and naming update (unreleased)
+## 0.9.0-alpha.4 — Team preview (unreleased)
+
+- Optional guest access on the hosted HTTPS listener, disabled by default.
+- Shared missions through F7 team codes with one leader claim and one settlement.
+- English and Spanish team controls. Live NDIV team flights still need verification.
+
+## 0.9.0-alpha.3 — Client and naming update
 
 - Standardized the client, director, launchers and state directory on UnitedFront.
 - Moved the connection menu to F7 to avoid TechTree's F8 binding.

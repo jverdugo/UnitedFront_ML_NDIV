@@ -51,7 +51,7 @@ var byToken=tokens.ToDictionary(p=>"Bearer "+p.Value,p=>p.Key);
 builder.Services.AddRateLimiter(options=>{
     options.RejectionStatusCode=429;
     options.GlobalLimiter=PartitionedRateLimiter.Create<HttpContext,string>(ctx=>
-        RateLimitPartition.GetFixedWindowLimiter(Pilot(ctx),_=>new FixedWindowRateLimiterOptions{
+        RateLimitPartition.GetFixedWindowLimiter(Pilot(ctx).StartsWith("guest:")?"ip:"+ctx.Connection.RemoteIpAddress:Pilot(ctx),_=>new FixedWindowRateLimiterOptions{
             PermitLimit=settings.requestsPerMinute,Window=TimeSpan.FromMinutes(1),QueueLimit=0
         }));
 });
@@ -60,6 +60,9 @@ object gate=new();
 app.Use(async (ctx,next)=>{
     var token=ctx.Request.Headers.Authorization.ToString();
     var name=byToken.GetValueOrDefault(token);
+    if(settings.hosted && settings.allowGuests && ctx.Request.IsHttps && ctx.Connection.LocalPort==settings.port &&
+       Regex.IsMatch(token,@"\ABearer guest\.[a-f0-9]{64}\z"))
+        name="guest:"+Json.Digest(token);
     if(name==null || (ctx.Connection.LocalPort!=url.Port && (!settings.hosted || !ctx.Request.IsHttps || name=="solo"))){ctx.Response.StatusCode=401;return;}
     ctx.Items["pilot"]=name;
     try{await next();}catch(InvalidOperationException e) when(!ctx.Response.HasStarted){
@@ -68,6 +71,9 @@ app.Use(async (ctx,next)=>{
 });
 app.UseRateLimiter();
 string Pilot(HttpContext ctx)=>(string)ctx.Items["pilot"]!;
+app.MapPost("/v1/team",(HttpContext ctx,TeamRequest request)=>{
+    lock(gate)return Results.Json(service.Team(Pilot(ctx),request,DateTimeOffset.UtcNow),Json.Opt);
+});
 app.MapGet("/v1/board",(HttpContext ctx,string? known)=>{
     lock(gate)return Results.Json(service.Board(Pilot(ctx),DateTimeOffset.UtcNow,known),Json.Opt);
 });

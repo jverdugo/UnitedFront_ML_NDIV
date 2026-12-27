@@ -14,7 +14,20 @@ static class Checks {
                 var a=offers[0];var b=offers[1];
                 Claim Pick(Plan p)=>new(p.mission_id,p.file_hash,Json.Random());
                 var one=Pick(a);var two=Pick(b);
+                System.Text.Json.JsonElement Board(object value)=>System.Text.Json.JsonSerializer.SerializeToElement(value,Json.Opt);
+                var lead=Board(c.Team("A",new("share",a.mission_id),start));
+                var code=lead.GetProperty("team").GetProperty("code").GetString();
+                Reject(()=>c.Team("B",new("join",code:"wrong"),start));
+                var follower=Board(c.Team("B",new("join",code:code),start));
+                Assert(!follower.GetProperty("team").GetProperty("leader").GetBoolean() &&
+                    follower.GetProperty("plans").EnumerateObject().Single().Value.GetProperty("body").GetString()==a.body,"shared mission");
+                Reject(()=>c.Reserve("B",Pick(a),start));
+                Reject(()=>c.Reserve("A",two,start));
                 c.Reserve("A",one,start);
+                Assert(Board(c.Board("B",start,null)).GetProperty("plans").GetProperty(a.node).GetProperty("file_hash").GetString()==a.file_hash,"in-flight sync");
+                Assert(!Board(c.Board("C",start,null)).GetProperty("plans").TryGetProperty(a.node,out _),"other team isolation");
+                c.Team("B",new("leave"),start);
+                c.Team("D",new("join",code:code),start);
                 Reject(()=>c.Reserve("B",Pick(a),start));
                 c.Reserve("B",two,start);
                 Result Win(Plan p,Claim cl)=>new(p.mission_id,p.file_hash,cl.sortie_id,true,p.beta,0);
@@ -23,6 +36,8 @@ static class Checks {
                 Reject(()=>c.Submit("A",r with{beta=a.beta+1},start));
                 c.Submit("A",r,start);c.Submit("A",r,start);
                 Assert(c.World.day==1&&c.World.reports.Count==1,"idempotent");
+                Assert(Board(c.Board("D",start,null)).GetProperty("team").ValueKind==System.Text.Json.JsonValueKind.Null,"team closed");
+                Reject(()=>c.Team("C",new("join",code:code),start));
                 c.Tick(start.AddMinutes(11));
                 Assert(c.World.day==1,"pinned");
                 c.Submit("B",Win(b,two),start.AddMinutes(11));

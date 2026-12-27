@@ -263,6 +263,9 @@ func build_rows():
 			for u in spec.mix: row(u,"%d%%"%roundi(spec.mix[u]*100))
 		else: row(g.blocked[selected] if g.blocked.has(selected) else "played" if selected in w.played else "short" if n.beta>=10 else "idle")
 		section("state")
+	if not g.team.is_empty():
+		row("leader" if g.team.leader else "wing",name_of(g.team.node),GREEN)
+		row("team","%d / 8"%int(g.team.members),GREEN)
 	row("line","%d / %d"%[w.day,spec.days],BRIGHT[2])
 	if not g.online: row("offline","",BRIGHT[4])
 	row("objective","%d / %d"%[g.director.held(w),spec.hold],BRIGHT[1])

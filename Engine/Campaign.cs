@@ -2,6 +2,8 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 
+record TeamRequest(string action,string? mission_id=null,string? code=null);
+record TeamView(string code,string node,string mission_id,bool leader,int members);
 record Claim(string mission_id,string file_hash,string sortie_id,string[]? extensions=null);
 record Snapshot(World world,List<Lease> leases,string rules);
 record Envelope(string body,string tag);
@@ -68,18 +70,71 @@ sealed class Campaign:IDisposable {
         }
         Save(next); Refresh();
     }
+    // A temporary link to one server-generated mission. The host's ordinary
+    // campaign lease is the only durable reservation and pays the cost once.
+    sealed class Flight(string owner,string mission,string code){
+        public readonly string Owner=owner, Mission=mission, Code=code;
+        public readonly HashSet<string> Pilots=[owner];
+        public DateTimeOffset Expires;
+    }
+    readonly Dictionary<string,Flight> flights=new();
+    Plan? SharedPlan(Flight f,DateTimeOffset now){
+        var active=state.leases.FirstOrDefault(l=>l.owner==f.Owner&&l.plan.mission_id==f.Mission);
+        if(active!=null)return active.plan;
+        if(now>=f.Expires||now>=World.deadline)return null;
+        return plans.Values.FirstOrDefault(p=>p.mission_id==f.Mission);
+    }
+    Flight? Membership(string owner,DateTimeOffset now){
+        foreach(var f in flights.Values.ToArray())
+            if(SharedPlan(f,now)==null)flights.Remove(f.Code);
+        return flights.Values.FirstOrDefault(f=>f.Pilots.Contains(owner));
+    }
+    public object Team(string owner,TeamRequest request,DateTimeOffset now){
+        Tick(now);
+        if(state.leases.Any(l=>l.owner==owner))throw new InvalidOperationException("Finish the active sortie first");
+        var current=Membership(owner,now);
+        Flight? target=null;
+        if(request.action=="share"){
+            if(now>=World.deadline||!plans.Values.Any(p=>p.mission_id==request.mission_id))
+                throw new InvalidOperationException("Choose an available operation");
+            if(current?.Owner==owner&&current.Mission==request.mission_id)return Board(owner,now,null);
+            if(flights.Count>=256)throw new InvalidOperationException("Too many active teams");
+            target=new(owner,request.mission_id!,Json.Random(6)){Expires=now.AddMinutes(3)};
+            flights.Add(target.Code,target);
+        }else if(request.action=="join"){
+            if(!flights.TryGetValue(request.code??"",out target))throw new InvalidOperationException("Invalid or expired team code");
+            if(target==current)return Board(owner,now,null);
+            if(target.Pilots.Count>=8)throw new InvalidOperationException("Team full");
+        }else if(request.action!="leave")throw new InvalidOperationException("Unknown team action");
+        if(current?.Owner==owner)flights.Remove(current.Code);
+        else current?.Pilots.Remove(owner);
+        target?.Pilots.Add(owner);
+        return Board(owner,now,null);
+    }
     public object Board(string owner,DateTimeOffset now,string? known){
         Tick(now);
         var w=World;
-        var rev=Json.Digest(Json.Encode(new{w.campaign,w.turn,claims=state.leases.Select(x=>x.sortie),closed=now>=w.deadline}))[..20];
+        var flight=Membership(owner,now);
+        var visible=now>=w.deadline?new Dictionary<string,Plan>():plans;
+        TeamView? team=null;
+        if(flight!=null){
+            if(flight.Owner==owner)flight.Expires=now.AddMinutes(3);
+            var shared=SharedPlan(flight,now)!;
+            team=new(flight.Code,shared.node,shared.mission_id,flight.Owner==owner,flight.Pilots.Count);
+            visible=new(){[shared.node]=shared};
+        }
+        var rev=Json.Digest(Json.Encode(new{team,w.campaign,w.turn,claims=state.leases.Select(x=>x.sortie),closed=now>=w.deadline}))[..20];
         double remaining=Math.Max(0,(w.deadline-now).TotalSeconds);
         if(rev==known)return new{rev,remaining};
-        return new{rev,remaining,spec,maps,world=new{w.campaign,w.day,w.turn,w.outcome,w.player_node,w.stock,w.totals,w.nodes,w.held,w.played,w.reports,w.history,w.front,calendar=spec.calendar},
-            plans=now>=w.deadline?new Dictionary<string,Plan>():plans,forecasts=director.Intentions(w),
+        return new{rev,remaining,team,spec,maps,world=new{w.campaign,w.day,w.turn,w.outcome,w.player_node,w.stock,w.totals,w.nodes,w.held,w.played,w.reports,w.history,w.front,calendar=spec.calendar},
+            plans=visible,forecasts=director.Intentions(w),
             busy=state.leases.Select(l=>l.plan.node),mine=state.leases.Where(l=>l.owner==owner).Select(l=>l.sortie)};
     }
     public Lease Reserve(string owner,Claim request,DateTimeOffset now){
         Tick(now);
+        var flight=Membership(owner,now);
+        if(flight!=null&&(flight.Owner!=owner||flight.Mission!=request.mission_id))
+            throw new InvalidOperationException("Only the flight leader can claim the shared mission");
         var existing=state.leases.FirstOrDefault(x=>x.owner==owner);
         if(existing!=null&&existing.sortie==request.sortie_id&&existing.plan.mission_id==request.mission_id&&request.file_hash==existing.plan.file_hash)return existing;
         var p=plans.Values.FirstOrDefault(x=>x.mission_id==request.mission_id&&x.file_hash==request.file_hash);

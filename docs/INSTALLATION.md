@@ -4,7 +4,7 @@
 
 ## Windows release
 
-Extract **UnitedFront-Windows-x64** from the [hosting preview workflow](https://github.com/jverdugo/UnitedFront_ML_NDIV/actions/workflows/engine.yml?query=branch%3Afeature%2Fhost-setup) to a writable directory. Keep the extracted structure intact. Only the contents of `Client` go into the game. A remote player can skip both director launchers. The older alpha.1 release lacks the setup launcher and F7 menu.
+Extract **UnitedFront-Windows-x64** from the [hosting preview workflow](https://github.com/jverdugo/UnitedFront_ML_NDIV/actions/workflows/engine.yml?query=branch%3Afeature%2Fteam-sync) to a writable directory. Keep the extracted structure intact. Only the contents of `Client` go into the game. A remote player can skip both director launchers. The older alpha.1 release lacks the setup launcher and F7 menu.
 
 ## Before you begin
 

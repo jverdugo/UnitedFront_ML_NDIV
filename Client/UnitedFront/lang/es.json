@@ -134,5 +134,18 @@
   "invite": "Invitación",
   "savedLocally": "Se guarda en tu perfil local. Usa servidores de confianza.",
   "badConnection": "Comprueba dirección, token y certificado.",
-  "testing": "Probando conexión…"
+  "testing": "Probando conexión…",
+  "guestHost": "Servidor • Invitado sin clave",
+  "copyCode": "Copiar código del equipo",
+  "team": "Equipo",
+  "share": "Compartir selección de F9",
+  "join": "Seguir al líder",
+  "leave": "Salir / dejar de compartir",
+  "code": "Código del equipo",
+  "leader": "Líder del vuelo",
+  "wing": "Siguiendo al líder",
+  "teamHelp": "Elige un sector con misión en F9 o introduce el código del líder.",
+  "teamBase": "Conéctate al mismo servidor y entra en la base multijugador.",
+  "teamDone": "Tablero actualizado. Vuelve a abrir la lista de misiones.",
+  "teamError": "Comprueba el código y la disponibilidad de la misión."
 }
