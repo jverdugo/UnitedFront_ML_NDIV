@@ -1,20 +1,20 @@
 # UnitedFront
 
-**Early prototype · 0.9.0-alpha.7.preview · Unofficial campaign mod for Never Die in Vain**
+**Early prototype · 0.9.0-alpha.8.preview · Unofficial campaign mod for Never Die in Vain**
 
 UnitedFront gives individual sorties a place in a persistent war. A separate C# director advances the front, assigns reinforcements and generates operations for the game's existing mission board. The Godot client displays the war on an F9 map and reports completed sorties back to the director.
 
 In the opening Japan1998 scenario, Moji faces a critical defense while Hakata needs an escort. Holding Moji protects territory. Delivering the convoy replenishes ammunition for later operations. The director keeps fighting in sectors you leave unattended.
 
-**[Player mod](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.9.0-alpha.7.preview/UnitedFront-v0.9.0-alpha.7.preview-Mod.zip) · [Server for Windows x64](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.9.0-alpha.7.preview/UnitedFront-v0.9.0-alpha.7.preview-Server-Windows-x64.zip) · [Install the client](docs/INSTALLATION.md) · [Host a campaign](docs/HOSTING.md) · [Campaign rules](docs/CONFIGURATION.md)**
+**[Player mod](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.9.0-alpha.8.preview/UnitedFront-v0.9.0-alpha.8.preview-Mod.zip) · [Server for Windows x64](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.9.0-alpha.8.preview/UnitedFront-v0.9.0-alpha.8.preview-Server-Windows-x64.zip) · [Install the client](docs/INSTALLATION.md) · [Host a campaign](docs/HOSTING.md) · [Campaign rules](docs/CONFIGURATION.md)**
 
 ## F9 customization
 
-[Configure cities, hives, field markers and temporary sectors](docs/ATLAS.md). Use a fresh campaign ID for the expanded scenarios.
+[Configure cities, hives, field markers and temporary sectors](docs/ATLAS.md). Existing alpha.7 scenarios carry forward.
 
 ## Get started
 
-Use matching versions. **Joining a host** requires only the player mod. **Dedicated hosting** requires only the server. **Solo and hosts who play** need both. The server includes the .NET 10 runtime. Use a fresh campaign ID for this release. [Upgrade instructions](docs/INSTALLATION.md#upgrading-and-disabling)
+Use matching versions. **Joining a host** requires only the player mod. **Dedicated hosting** requires only the server. **Solo and hosts who play** need both. The server includes the .NET 10 runtime. Keep your alpha.7 campaign ID and rules. [Upgrade instructions](docs/INSTALLATION.md#upgrading-and-disabling)
 
 | What you want to do | Steps |
 |---|---|
@@ -25,6 +25,10 @@ Use matching versions. **Joining a host** requires only the player mod. **Dedica
 At **Sorties** or a connected multiplayer headquarters, wait for your character and the first board. Press **F9** for the atlas. Launch a mission through **Custom Missions → Yours → Fly**. Return to headquarters after results and allow time for synchronization.
 
 > **Early prototype.** Use a test campaign and back up your profile. The director shares campaign progress across clients. NDIV runs the battles. Test with trusted players because results originate on their machines. Live multiplayer sorties, interrupted result delivery and large groups still need verification.
+
+## Reconnect while offline
+
+At the main menu or eligible headquarters, press **F7** or **F9** for [connection instructions](docs/INSTALLATION.md#if-the-director-is-offline). For solo play, start the local director first. For shared play, choose Hosted or Guest. The client keeps your last working profile if a connection test fails.
 
 ## Fly the same operation
 
@@ -53,7 +57,7 @@ Each GitHub Actions run produces separate `UnitedFront-Mod` and `UnitedFront-Ser
 
 Use Windows x64, a compatible copy of Never Die in Vain and the .NET 10 SDK. The target game version is NDIV 0.7.11-alpha. The game, runtime binaries and personal saves are excluded from this repository.
 
-1. Check out `v0.9.0-alpha.7.preview` to build this prerelease. Open a terminal at the repository root.
+1. Check out `v0.9.0-alpha.8.preview` to build this prerelease. Open a terminal at the repository root.
 2. Run the self-tests before starting a campaign.
 
 ~~~sh

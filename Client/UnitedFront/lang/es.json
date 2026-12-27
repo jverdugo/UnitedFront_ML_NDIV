@@ -173,5 +173,9 @@
   "keySector": "Sector clave",
   "fieldSector": "Sector temporal",
   "activeCap": "Límite BETA activo",
-  "stages": "Objetivos"
+  "stages": "Objetivos",
+  "directorOffline": "Sin conexión con el director de guerra. Elige una opción arriba.",
+  "connectHelp": "Solo: ejecuta Start-UnitedFront.cmd en la carpeta del servidor, déjalo abierto y selecciona Local.\nServidor: indica dirección, puerto HTTPS e invitación o elige Invitado si está habilitado. Pulsa Probar y conectar.",
+  "localMissing": "Inicia el director local y vuelve a pulsar Probar y conectar.",
+  "pendingSync": "Hay una misión pendiente. Restablece la conexión actual antes de cambiar de servidor."
 }

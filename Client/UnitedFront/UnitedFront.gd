@@ -80,6 +80,7 @@ func connect_service():
 	token=config.get("invite","")
 
 func valid_url(url):
+	if not url is String: return false
 	var re=RegEx.create_from_string("^https?://([a-zA-Z0-9.-]+):([0-9]{1,5})$")
 	var m=re.search(url)
 	if not m and url.begins_with("https://"): m=re.search(url+":443")
@@ -110,22 +111,51 @@ func switch_host(profile,credential,data):
 func _exit_tree():
 	if trace!=null: OS.remove_logger(trace)
 
+func decode_board(body):
+	# Proxies may return HTML or an empty response.
+	var json=JSON.new()
+	if json.parse(body.get_string_from_utf8())!=OK or not json.data is Dictionary: return {}
+	return json.data
+
+func valid_board(data):
+	if not data.has_all(["world","plans","spec","maps","rev","remaining","forecasts","busy"]): return false
+	if not data.world is Dictionary or not data.spec is Dictionary or not data.maps is Dictionary or not data.plans is Dictionary: return false
+	if not data.forecasts is Array or not data.busy is Array or not data.rev is String or typeof(data.remaining) not in [TYPE_INT,TYPE_FLOAT]: return false
+	if not data.world.has_all(["nodes","campaign","day","turn","stock","front","calendar","player_node","reports","history","held","totals","outcome","played","discarded"]): return false
+	if not data.world.nodes is Dictionary or data.world.nodes.size()<2 or data.world.nodes.size()>24: return false
+	if not data.spec.has_all(["extensions","base","beach","chart","hold","days","priorities"]): return false
+	for k in data.plans:
+		var p=data.plans[k]
+		if not p is Dictionary or not p.has_all(["title","body","file_hash","mission_id","node","map_id"]): return false
+		if not p.title is String or not p.body is String or not data.world.nodes.has(k): return false
+		if not is_front_title(p.title) or not p.title.is_valid_filename() or p.body.sha256_text()!=p.file_hash: return false
+		var op=decode_board(p.body.to_utf8_buffer())
+		if op.get("title")!=p.title or not op.get("_uf") is Dictionary or op._uf.get("mission")!=p.mission_id or op._uf.get("campaign")!=data.world.campaign: return false
+		p.op=op
+	return true
+
+func disconnected():
+	online=false
+	rev=""
+	notice="offline"
+	timer=4
+	if connections==null: return
+	connections.availability_changed()
+	if is_instance_valid(panel) and panel.visible:
+		panel.hide()
+		connections.open_connection()
+
 func send(kind,path,method,payload=""):
 	action=kind
 	if http.request(config.url+path,["Authorization: Bearer "+token,"Content-Type: application/json"],method,payload)!=OK:
 		action=""
-		timer=5
-		notice="offline"
+		disconnected()
 
 func response(result,code,_headers,body):
 	var kind=action
 	action=""
 	if result!=HTTPRequest.RESULT_SUCCESS or code>=500 or code==429:
-		timer=4
-		online=false
-		rev=""
-		notice="offline"
-		if is_instance_valid(panel): panel.queue_redraw()
+		disconnected()
 		return
 	if kind!="board": queue.pop_front()
 	if code<200 or code>=300:
@@ -137,35 +167,32 @@ func response(result,code,_headers,body):
 		if kind in ["result","cancel"]: claim_limit=0
 		if kind=="team": connections.team_result(false)
 		if code==401: token=""
-		online=code!=401
+		if kind=="board" or code==401 or code==403: disconnected()
+		connections.availability_changed()
 		rev=""
 		timer=3
 		return
-	online=true
 	if kind in ["board","team"]:
 		if in_battle or not trace.report.is_empty(): return
-		var data=JSON.parse_string(body.get_string_from_utf8())
-		if data is Dictionary and data.has("remaining"):
-			director.end_ms=Time.get_ticks_msec()+int(data.remaining*1000)
-			board_limit=director.end_ms
-			if data.has("world"): apply_board(data)
-			elif notice=="offline": notice="pending"
-		if kind=="team": connections.team_result(data is Dictionary and data.has("world"))
+		var data=decode_board(body)
+		var unchanged=kind=="board" and online and atlas!=null and rev!="" and data.get("rev")==rev and not data.has("world") and typeof(data.get("remaining")) in [TYPE_INT,TYPE_FLOAT]
+		if not unchanged and not valid_board(data):
+			disconnected()
+			return
+		director.end_ms=Time.get_ticks_msec()+int(data.remaining*1000)
+		board_limit=director.end_ms
+		online=true
+		if not unchanged: apply_board(data)
+		if kind=="team": connections.team_result(true)
 	else:
 		rev=""
 		timer=0
 		if kind in ["result","cancel"]: claim_limit=0
 		notice="update" if kind=="result" else "pending"
+	connections.availability_changed()
 
 func apply_board(data):
-	if not data.get("world") is Dictionary or not data.get("plans") is Dictionary: return
-	var offers={}
-	for k in data.plans:
-		var p=data.plans[k]
-		if not is_front_title(p.title) or not p.title.is_valid_filename() or p.body.sha256_text()!=p.file_hash: return
-		p.op=JSON.parse_string(p.body)
-		if not p.op is Dictionary or p.op.title!=p.title or p.op._uf.mission!=p.mission_id or p.op._uf.campaign!=data.world.campaign: return
-		offers[k]=p
+	var offers=data.plans.duplicate()
 	timeout_seconds=clampi(int(data.get("timeout_seconds",5400)),60,86400)
 	board_limit=Time.get_ticks_msec()+int(data.remaining*1000)
 	team=data.team if data.get("team") is Dictionary else {}
@@ -313,8 +340,9 @@ func _process(dt):
 		token=config.get("invite","")
 		var path=config.get("token_file","")
 		if path=="" and config.url.begins_with("http://127.0.0.1:"): path=OS.get_environment("LOCALAPPDATA").path_join("UnitedFront/solo.token")
-		if FileAccess.file_exists(path): token=FileAccess.get_file_as_string(path).strip_edges()
+		if path!="" and FileAccess.file_exists(path): token=FileAccess.get_file_as_string(path).strip_edges()
 		if token=="":
+			disconnected()
 			timer=3
 			return
 	if not queue.is_empty():

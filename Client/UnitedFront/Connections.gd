@@ -6,6 +6,7 @@ var address=LineEdit.new()
 var port=LineEdit.new()
 var invite=LineEdit.new()
 var status=Label.new()
+var guidance=Label.new()
 var request=HTTPRequest.new()
 var candidate={}
 var credential=""
@@ -77,7 +78,10 @@ func setup(g):
 		box.add_child(label)
 		box.add_child(pair[0])
 	status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	status.custom_minimum_size=Vector2(280,52)
+	status.custom_minimum_size=Vector2(280,42)
+	guidance.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	guidance.custom_minimum_size=Vector2(280,88)
+	box.add_child(guidance)
 	box.add_child(status)
 	game.catalog.language_changed.connect(refresh_language)
 	refresh_language()
@@ -92,6 +96,7 @@ func refresh_language():
 	mode.set_item_text(0,words.localHost)
 	mode.set_item_text(1,words.remoteHost)
 	mode.set_item_text(2,words.guestHost)
+	guidance.text=words.connectHelp
 	team_button.text=words.team
 	squad.title="UnitedFront  /  "+words.team
 	auto_follow.text=words.autoFollow
@@ -118,57 +123,88 @@ func change(index):
 	elif port.text=="" or port.text=="5088": port.text="5443"
 	invite.clear()
 
-func allowed():
+func safe_scene():
 	var scene=get_tree().current_scene
-	return is_instance_valid(scene) and (scene.scene_file_path=="res://menu.tscn" or game.probe.allowed()) and not game.in_battle and game.pending=="" and game.queue.is_empty() and game.trace.report.is_empty()
+	return is_instance_valid(scene) and (scene.scene_file_path=="res://menu.tscn" or game.probe.allowed()) and not game.in_battle
+
+func allowed():
+	return safe_scene() and game.pending=="" and game.queue.is_empty() and game.trace.report.is_empty()
 
 func _input(event):
-	if not event is InputEventKey or event.keycode!=KEY_F7 or not event.pressed or event.echo or not allowed(): return
+	if not event is InputEventKey or not event.pressed or event.echo: return
+	if event.keycode!=KEY_F7 and not (event.keycode==KEY_F9 and not game.online): return
+	if not safe_scene(): return
 	get_viewport().set_input_as_handled()
-	if game.panel!=null: game.panel.hide()
+	open_connection()
+
+func open_connection():
+	if dialog.visible or not safe_scene(): return
+	if squad.visible: squad.hide()
+	if is_instance_valid(game.panel): game.panel.hide()
 	var url=game.config.url
 	mode.select(2 if game.config.get("guest",false) else 1 if url.begins_with("https://") else 0)
 	change(mode.selected)
 	var host=url.split("://")[1].split(":")
 	address.text=host[0]
 	port.text=host[1] if host.size()>1 else "443"
-	show_status("savedLocally")
-	dialog.popup_centered(Vector2i(440,495))
+	var locked=not allowed()
+	team_button.disabled=locked or not game.online
+	dialog.get_ok_button().disabled=locked
+	show_status("pendingSync" if locked else "savedLocally" if game.online else "directorOffline")
+	dialog.popup_centered(Vector2i(475,570))
+
+func availability_changed():
+	if squad.visible and not game.online: squad.hide()
+	if not dialog.visible or not candidate.is_empty(): return
+	var locked=not allowed()
+	team_button.disabled=locked or not game.online
+	dialog.get_ok_button().disabled=locked
+	if status_key in ["pendingSync","savedLocally","directorOffline"]:
+		show_status("pendingSync" if locked else "savedLocally" if game.online else "directorOffline")
 
 func test():
+	if not allowed() or dialog.get_ok_button().disabled: return
 	var remote=mode.selected!=0
 	var host=address.text.strip_edges()
 	var url=("https://" if remote else "http://")+host+":"+port.text.strip_edges()
 	if not game.valid_url(url) or not port.text.is_valid_int() or port.text.strip_edges()=="":
 		show_status("badConnection")
 		return
-	candidate={"url":url,"poll_seconds":game.config.get("poll_seconds",5)}
+	var profile={"url":url,"poll_seconds":game.config.get("poll_seconds",5)}
 	if remote:
-		candidate.guest=mode.selected==2
+		profile.guest=mode.selected==2
 		credential=invite.text.strip_edges()
-		if credential=="" and url==game.config.url and candidate.guest==game.config.get("guest",false):
+		if credential=="" and url==game.config.url and profile.guest==game.config.get("guest",false):
 			credential=game.config.get("invite","")
-		if candidate.guest and credential=="": credential="guest."+Crypto.new().generate_random_bytes(32).hex_encode()
-		candidate.invite=credential
+		if profile.guest and credential=="": credential="guest."+Crypto.new().generate_random_bytes(32).hex_encode()
+		profile.invite=credential
 	else:
 		var path=OS.get_environment("LOCALAPPDATA").path_join("UnitedFront/solo.token")
 		credential=FileAccess.get_file_as_string(path).strip_edges() if FileAccess.file_exists(path) else ""
+	if not remote and credential=="":
+		show_status("localMissing")
+		return
 	if credential=="" or credential.contains("\n") or credential.contains("\r"):
 		show_status("badConnection")
 		return
 	if request.request(url+"/v1/board",["Authorization: Bearer "+credential])!=OK:
 		show_status("badConnection")
 		return
+	candidate=profile
+	team_button.disabled=true
 	dialog.get_ok_button().disabled=true
 	show_status("testing")
 
 func done(result,code,_headers,body):
-	dialog.get_ok_button().disabled=false
-	show_status("badConnection")
+	if candidate.is_empty() or not dialog.visible: return
+	var profile=candidate
+	candidate={}
+	show_status("badConnection" if result==HTTPRequest.RESULT_SUCCESS else "directorOffline")
+	availability_changed()
 	if result!=HTTPRequest.RESULT_SUCCESS or code!=200 or not allowed(): return
-	var data=JSON.parse_string(body.get_string_from_utf8())
-	if not data is Dictionary or not data.has_all(["world","plans","spec","maps","rev","remaining","forecasts","busy"]): return
-	if game.switch_host(candidate,credential,data):
+	var data=game.decode_board(body)
+	if not game.valid_board(data): return
+	if game.switch_host(profile,credential,data):
 		game.director.end_ms=Time.get_ticks_msec()+int(data.remaining*1000)
 		dialog.hide()
 
@@ -177,6 +213,7 @@ func multiplayer_base():
 	return net!=null and net.has_method("online") and net.online() and game.probe.allowed()
 
 func open_team(_action):
+	if not game.online or not allowed(): return
 	dialog.hide()
 	code.clear()
 	team_feedback.text=""

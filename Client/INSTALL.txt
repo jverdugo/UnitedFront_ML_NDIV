@@ -13,6 +13,9 @@ UnitedFront="res://UnitedFront/UnitedFront.gd"
 Enable UnitedFront in MODS and restart NDIV. Use F7 for connection settings.
 Choose Hosted to join an existing director. For solo, download the matching
 Server-Windows-x64 archive separately and run Start-UnitedFront.cmd first.
-Use F9 in Sorties or multiplayer headquarters.
+Use F9 in Sorties or multiplayer headquarters. When offline, F7 and F9
+open connection help at the main menu or eligible headquarters. Choose Local
+or Hosted and select Test & connect. If a sortie is pending, reconnect the
+original director before changing servers.
 
 https://github.com/jverdugo/UnitedFront_ML_NDIV/blob/main/docs/INSTALLATION.md

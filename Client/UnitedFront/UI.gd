@@ -59,6 +59,8 @@ func _process(_dt):
 	if panel.visible and (not ok or opened_in!=last_scene): panel.hide()
 
 func _input(e):
+	# Connections owns both shortcuts until a live board is available.
+	if viewer==null or not viewer.g.online: return
 	if panel.visible and viewer!=null and viewer.handle(e):
 		get_viewport().set_input_as_handled()
 		return

@@ -173,5 +173,9 @@
   "keySector": "Victory sector",
   "fieldSector": "Temporary sector",
   "activeCap": "Active BETA cap",
-  "stages": "Objectives"
+  "stages": "Objectives",
+  "directorOffline": "No connection to the war director. Choose an option above.",
+  "connectHelp": "Solo: run Start-UnitedFront.cmd from the server folder, leave it open and select Local.\nHosted: enter the host, HTTPS port and invite, or choose Guest if enabled. Then select Test & connect.",
+  "localMissing": "Start your local director first, then select Test & connect again.",
+  "pendingSync": "A sortie is pending. Restore the current connection before switching servers."
 }

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.0-alpha.8.preview — Offline connection recovery
+
+- F7 and F9 open connection help in English or Spanish when offline at the main menu or eligible headquarters. A failed poll closes an open map and offers reconnection.
+- Failed connection tests retain the last saved profile. Pending sortie reports block server changes until synchronization finishes.
+- The director rules are unchanged. Existing alpha.7 campaigns can continue with the same ID and settings.
+
 ## 0.9.0-alpha.7.preview — Expanded fronts
 
 - Separate Mod and Server-Windows-x64 downloads. Remote players install only the mod. Solo and playing hosts need both packages.

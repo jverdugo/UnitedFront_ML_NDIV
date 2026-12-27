@@ -44,7 +44,7 @@ Use letters, digits, underscores and hyphens for IDs. Scenario, terrain and obje
 
 ## Scripted operations
 
-Use matching client and director builds. Start with a new campaign ID or a separate `UF_STATE` directory. The saved rules fingerprint includes the maps, language and scenario. Keep the previous build and save together to resume an older war.
+Use matching client and director builds. Keep the current ID for an unchanged alpha.7 campaign. When moving from earlier rules, start with a new campaign ID or a separate `UF_STATE` directory. The saved rules fingerprint includes the maps, language and scenario. Keep the previous build and save together to resume an older war.
 
 The two supplied scenarios use regional inventories. Their numbers are balance estimates based on squadron and battalion sizes and massed BETA assaults. For example, Moji starts with 27,000 BETA against 120 tanks, 18 rocket launchers and 24 TSFs. The director resolves daily combat across the whole region. Sectors below 1,000 BETA leave the board for the daily simulation.
 
