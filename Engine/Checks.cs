@@ -39,12 +39,127 @@ static class Checks {
         }
         Console.WriteLine("PASS graph split, reload, pinned sortie and merge "+cfg.scenario);
     }
+    static void TestRecovery(string dir,Config config,Scenario s,Dictionary<string,Terrain> maps,Dictionary<string,string> lang,DateTimeOffset start){
+        var cfg=config with{restart_minutes=3};
+        var rules=Json.Clone(s);
+        rules.days=1;
+        var end=start.AddMinutes(10);
+        var restart=end.AddMinutes(3);
+        Plan offered;
+        string war,issuer;
+        using(var c=new Campaign(dir,cfg,rules,maps,lang,start)){
+            war=c.World.campaign;
+            offered=c.Offers.Values.First();
+            using var doc=System.Text.Json.JsonDocument.Parse(offered.body);
+            var meta=doc.RootElement.GetProperty("_uf");
+            issuer=meta.GetProperty("server_id").GetString()!;
+            Assert(meta.GetProperty("war_id").GetString()==war&&meta.GetProperty("expires_at").GetInt64()==end.ToUnixTimeMilliseconds(),"operation identity");
+            c.Team("pilot",new("share",offered.mission_id,proof:Json.Random(32)),start);
+            c.Tick(end);
+            Assert(c.World.outcome!=""&&c.World.restart_at==restart&&c.Offers.Count==0,"intermission");
+            c.Checkpoint();
+        }
+        File.WriteAllText(Path.Combine(dir,"world.json"),"{");
+        using(var c=new Campaign(dir,cfg,rules,maps,lang,restart.AddSeconds(-1))){
+            Assert(c.World.campaign==war&&c.World.restart_at==restart,"backup restores countdown");
+            c.Tick(restart);
+            Assert(c.World.campaign!=war&&c.World.day==1&&c.World.outcome==""&&c.World.reports.Count==0&&
+                c.Offers.Count>0&&File.Exists(Path.Combine(dir,"last-war.json")),"new war");
+            var fresh=c.Offers[offered.node];
+            Assert(fresh.mission_id!=offered.mission_id&&fresh.body.Contains(issuer),"fresh mission, same director");
+            Reject(()=>c.Reserve("pilot",new(offered.mission_id,offered.file_hash,Json.Random()),restart));
+        }
+        using var second=new Campaign(dir+"-other",cfg,rules,maps,lang,start);
+        Assert(!second.Offers.Values.First().body.Contains(issuer),"independent director");
+        Console.WriteLine("PASS recovery, war rotation, issuer isolation "+cfg.scenario);
+    }
+    static void TestMultiplayer(string dir,Config solo,Scenario s,Dictionary<string,Terrain> maps,Dictionary<string,string> lang,DateTimeOffset start){
+        var cfg=solo with{mode="multiplayer"};
+        Assert(solo.Folder(dir)!=cfg.Folder(dir),"mode saves");
+        static Claim Pick(Plan p)=>new(p.mission_id,p.file_hash,Json.Random());
+        static Result Win(Plan p,Claim claim)=>new(p.mission_id,p.file_hash,claim.sortie_id,true,10,0,0,10);
+        Plan slow;
+        Claim delayed;
+        var tomorrow=start.AddMinutes(10);
+        using(var c=new Campaign(dir,cfg,s,maps,lang,start)){
+            var a=c.OffersFor("one")[s.beach];
+            var b=c.OffersFor("two")[s.beach];
+            slow=c.OffersFor("slow")[s.beach];
+            delayed=Pick(slow);
+            Assert(a.mission_id!=b.mission_id&&a.seed!=b.seed,"personal offers");
+            Reject(()=>c.Reserve("two",Pick(a),start));
+            var first=Pick(a);
+            var second=Pick(b);
+            c.Reserve("one",first,start);
+            c.Reserve("two",second,start);
+            var proof=Json.Random(32);
+            var host=System.Text.Json.JsonSerializer.SerializeToElement(c.Team("slow",new("share",slow.mission_id,proof:proof),start),Json.Opt);
+            var code=host.GetProperty("team").GetProperty("code").GetString();
+            c.Team("wing",new("join",code:code,proof:proof),start);
+            Reject(()=>c.Reserve("wing",Pick(slow),start));
+            c.Reserve("slow",delayed,start);
+            foreach(int population in new[]{1,10,100}){
+                var sample=new Participation();
+                for(int j=0;j<population;j++)sample.Track(j.ToString(),j*2<population?a.node:"elsewhere",start);
+                var trial=Json.Clone(c.World);
+                var simulation=new Director(s,true);
+                int initial=trial.nodes[a.node].beta;
+                for(int j=0;j<(population+1)/2;j++){
+                    var impact=sample.Score(new(j.ToString(),a,start.AddHours(1),"test"),start);
+                    simulation.Settle(trial,a,Win(a,first),impact);
+                }
+                Assert(initial-trial.nodes[a.node].beta==(population==1?10:5),"population-independent casualties");
+                Assert(sample.Score(new("0",a,start.AddHours(1),"test"),start.AddMinutes(4)).active==1,"stale presence");
+            }
+            var count=c.World.nodes[s.beach].beta;
+            Reject(()=>c.Submit("two",Win(b,second) with{beta=1000},start));
+            var r1=c.Submit("two",Win(b,second),start);
+            var r2=c.Submit("one",Win(a,first),start);
+            c.Submit("one",Win(a,first),start);
+            Assert(c.World.reports.Count==2&&c.World.nodes[s.beach].beta==count-5,"normalized casualties and replay");
+            Assert(r1.delta!.weight==.25&&r2.delta!.weight==.25&&r2.delta.operation==2,"equal contribution per pilot");
+            Assert(!c.World.played.Contains(s.beach),"no daily lock");
+            Reject(()=>c.Reserve("one",Pick(a),start));
+            var ids=new HashSet<string>{a.mission_id,b.mission_id};
+            for(int i=0;i<70;i++){
+                var p=c.OffersFor("one")[s.beach];
+                Assert(ids.Add(p.mission_id),"fresh offer");
+                var claim=Pick(p);
+                c.Reserve("one",claim,start);
+                c.Submit("one",Win(p,claim),start);
+            }
+            var abort=Pick(c.OffersFor("one")[s.beach]);
+            c.Reserve("one",abort,start);
+            c.Cancel("one",abort.sortie_id,start);
+            Assert(c.OffersFor("one")[s.beach].mission_id!=abort.mission_id,"abort replenishes");
+            var board=System.Text.Json.JsonSerializer.SerializeToElement(c.Board("wing",tomorrow,null),Json.Opt);
+            Assert(c.World.day==2&&board.GetProperty("offer_day").GetInt32()==1&&
+                board.GetProperty("plans").GetProperty(s.beach).GetProperty("mission_id").GetString()==slow.mission_id,"flight spans midnight");
+            Assert(board.GetProperty("world").GetProperty("reports").GetArrayLength()==64,"bounded board");
+        }
+        using(var c=new Campaign(dir,cfg,s,maps,lang,tomorrow)){
+            var r=c.Submit("slow",Win(slow,delayed),tomorrow);
+            Assert(r.delta!.launch_day==1&&r.day==2&&c.World.stock.ammo>=0&&c.World.nodes.Values.All(n=>n.mbt>=0&&n.beta>=0&&n.tsf>=0&&n.mlrs>=0),"late delta after restart");
+        }
+        var empty=Json.Clone(s);
+        empty.stock.ammo=0;
+        using var supply=new Campaign(dir+"-supply",cfg,empty,maps,lang,start);
+        var relief=supply.OffersFor("one")[s.beach];
+        Assert(relief.kind=="Escort"&&relief.cost==0&&relief.npc==0,"emergency resupply");
+        var ticket=Pick(relief);
+        supply.Reserve("one",ticket,start);
+        supply.Submit("one",Win(relief,ticket),start);
+        Assert(supply.World.stock.ammo>0,"supply restored");
+        Console.WriteLine("PASS overlapping operations, repeated delta, co-op, continuous clock, supply and restart "+cfg.scenario);
+    }
     public static void Run(string root,Dictionary<string,Terrain> maps,Dictionary<string,string> lang){
         foreach(string path in Directory.GetFiles(Path.Combine(root,"scenarios"),"*.json")){
             var s=Json.Load<Scenario>(path);
             var cfg=new Config(Path.GetFileNameWithoutExtension(path),10);
             string dir=Path.Combine(Environment.GetEnvironmentVariable("UF_STATE")??Path.GetTempPath(),"checks-"+Json.Random());
             var start=DateTimeOffset.UtcNow;
+            TestMultiplayer(dir+"-multiplayer",cfg,s,maps,lang,start);
+            TestRecovery(dir+"-rotation",cfg,s,maps,lang,start);
             TestGraph(dir+"-graph",cfg,s,maps,lang,start);
             using(var c=new Campaign(dir,cfg,s,maps,lang,start)){
                 var offers=c.Offers.Values.ToArray();
@@ -169,6 +284,10 @@ static class Checks {
                     Console.Write($"{c.World.held}({c.World.nodes.Count}) ");
                 }
                 Console.WriteLine($"fly={fly} {c.World.outcome} after {c.World.reports.Count} sorties");
+                var oldWar=c.World.campaign;
+                Assert(c.Offers.Count==0&&c.World.restart_at!=null,"finished board empty");
+                c.Tick(c.World.restart_at!.Value);
+                Assert(c.World.campaign!=oldWar&&c.World.played.Count==0&&c.World.discarded.Count==0,"fresh roster");
             }
             var policy=Json.Clone(s);
             policy.npc_flights=false;

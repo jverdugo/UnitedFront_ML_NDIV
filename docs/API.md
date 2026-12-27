@@ -36,7 +36,19 @@ Every request requires an Authorization header using the Bearer scheme. Use appl
 | DELETE | /v1/claim/{id} | Retire the caller's reservation using the sortie ID. |
 | POST | /v1/result | Send mission_id, file_hash, sortie_id, win, beta, mbt, mlrs and flight_kills. |
 
-A full board includes team (null when independent) with code, node, mission_id, leader and members. Teammates receive the same operation bytes during the leader’s lease. See [team flights](HOSTING.md#team-flights). The director issues keyed mission identifiers. Clients verify exact operation bytes against the supplied SHA-256 hash. The service checks active claim ownership, expiry and deployment bounds. Retrying a settled sortie returns the previous receipt without applying it again. Different sectors can have concurrent claims. Day rollover waits for active reservations to resolve or expire.
+A full board includes team (null when independent) with code, node, mission_id, leader and members. Teammates receive the same operation bytes during the leader’s lease. See [team flights](HOSTING.md#team-flights). The director issues keyed mission identifiers. Clients verify exact operation bytes against the supplied SHA-256 hash. The service checks active claim ownership, expiry and deployment bounds. Retrying a settled sortie returns the previous receipt without applying it again. Different sectors can have concurrent claims. Singleplayer day rollover waits for active reservations to resolve or expire.
+
+### Board identity and expiration
+
+The board and revision responses include `server_id` (a stable identifier derived from the director slot's signing key), `war_id` (the current world campaign identifier), and `offer_seconds` for the visible list. The full response includes `offer_deadline` in Unix milliseconds. Generated `_uf` metadata binds the issuer, server, war, day, node, mission and original offer deadline (`expires_at`). A reserved team mission may remain visible past that deadline for its lease. The server authorizes the lease independently of new offers. Use the relative TTL to avoid relying on the client's wall clock.
+
+After a result ends the war, `world.restart_at` gives the scheduled reset or null if disabled. During intermission `remaining` counts down to the next war. The next full board has a new war ID. Do not clone signing keys across independent directors.
+
+### Multiplayer settlement
+
+During multiplayer combat send authenticated `POST /v1/presence` every 60–75 seconds on HTTPS or every 30 seconds locally with no body. The server infers the sector from an unexpired launch roster and returns 204. No client-supplied counts are used. The result delta includes `active_pilots`, `sector_pilots` and `flight_pilots` at settlement. Zero counts indicate solo or older data.
+
+Read `mode` from a full board. In multiplayer, offers belong to the requesting pilot, except when following a shared team. Use `offer_day` and `offer_deadline` to validate the operation, which may predate the current war day for an active team. Send the same observed kill count in `beta` and `flight_kills`. One accepted result produces one `delta` with launch_day, operation, weight, control, kills, tanks, guns, aircraft and ammo. Loss counts are positive. Control and ammo changes are signed. `world.contributions` counts per-sector results today. `world.report_count` and `world.wins` cover the whole war, while `world.reports` returns the most recent 64 multiplayer reports. See [balance rules](CONFIGURATION.md#asymmetric-war-delta).
 
 ## Trusted hosting
 

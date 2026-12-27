@@ -1,20 +1,32 @@
 # UnitedFront
 
-**Early prototype · 0.9.0-alpha.8.preview · Unofficial campaign mod for Never Die in Vain**
+**Early prototype · 0.9.0-alpha.12.preview · Unofficial campaign mod for Never Die in Vain**
 
 UnitedFront gives individual sorties a place in a persistent war. A separate C# director advances the front, assigns reinforcements and generates operations for the game's existing mission board. The Godot client displays the war on an F9 map and reports completed sorties back to the director.
 
 In the opening Japan1998 scenario, Moji faces a critical defense while Hakata needs an escort. Holding Moji protects territory. Delivering the convoy replenishes ammunition for later operations. The director keeps fighting in sectors you leave unattended.
 
-**[Player mod](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.9.0-alpha.8.preview/UnitedFront-v0.9.0-alpha.8.preview-Mod.zip) · [Server for Windows x64](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.9.0-alpha.8.preview/UnitedFront-v0.9.0-alpha.8.preview-Server-Windows-x64.zip) · [Install the client](docs/INSTALLATION.md) · [Host a campaign](docs/HOSTING.md) · [Campaign rules](docs/CONFIGURATION.md)**
+**[Published builds](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases) · Choose the matching Mod and Server-Windows-x64 archives · [Install the client](docs/INSTALLATION.md) · [Host a campaign](docs/HOSTING.md) · [Campaign rules](docs/CONFIGURATION.md)**
+
+## Select the war mode
+
+In **Setup → Campaign → Mode**, choose **singleplayer** for one-to-one impact or **multiplayer** for independent operations and a continuously advancing clock. Multiplayer scales mission results by each sector’s share of active pilots. Each mode has its own save. [Asymmetric War Delta and launch options](docs/CONFIGURATION.md#campaign-modes)
+
+## War lifecycle
+
+Use **alpha.12 on both ends**. The client reconciles mission files with the active director and war. In the server console type `save` for a checkpoint or `stop` to save and exit. After victory or defeat the server starts a new war after 15 minutes by default. [Recovery, rotation and cleanup](docs/CONFIGURATION.md#saving-and-restarting)
 
 ## F9 customization
 
 [Configure cities, hives, field markers and temporary sectors](docs/ATLAS.md). Existing alpha.7 scenarios carry forward.
 
+## Community playtests
+
+[Run an invite-only Linux server](docs/LINUX.md) or [host on Windows](docs/HOSTING.md). Alpha.12 compresses hosted board downloads and staggers checks. See [network timing](docs/HOSTING.md#hosted-traffic) and [release notes](CHANGELOG.md).
+
 ## Get started
 
-Use matching versions. **Joining a host** requires only the player mod. **Dedicated hosting** requires only the server. **Solo and hosts who play** need both. The server includes the .NET 10 runtime. Keep your alpha.7 campaign ID and rules. [Upgrade instructions](docs/INSTALLATION.md#upgrading-and-disabling)
+Use matching versions. **Joining a host** requires only the player mod. **Dedicated hosting** requires only the server. **Solo and hosts who play** need both. The server includes the .NET 10 runtime. Keep your alpha.7 or alpha.8 campaign ID and rules. [Upgrade instructions](docs/INSTALLATION.md#upgrading-and-disabling)
 
 | What you want to do | Steps |
 |---|---|
@@ -57,7 +69,7 @@ Each GitHub Actions run produces separate `UnitedFront-Mod` and `UnitedFront-Ser
 
 Use Windows x64, a compatible copy of Never Die in Vain and the .NET 10 SDK. The target game version is NDIV 0.7.11-alpha. The game, runtime binaries and personal saves are excluded from this repository.
 
-1. Check out `v0.9.0-alpha.8.preview` to build this prerelease. Open a terminal at the repository root.
+1. Check that `VERSION` matches the intended build. Open a terminal at the repository root.
 2. Run the self-tests before starting a campaign.
 
 ~~~sh

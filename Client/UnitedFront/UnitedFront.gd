@@ -20,6 +20,21 @@ var notice="pending"
 var online=false
 var extensions=[]
 var config={}
+var pulse:HTTPRequest
+var next_pulse=0
+var failures=0
+var retry_at=0
+var traffic_rng=RandomNumberGenerator.new()
+
+func hosted():
+	return config.get("url","").begins_with("https://")
+
+func poll_delay():
+	if not hosted(): return clampf(config.get("poll_seconds",5),2,60)
+	if not team.is_empty() or (is_instance_valid(panel) and panel.visible):
+		return traffic_rng.randf_range(20,30)
+	return traffic_rng.randf_range(60,90)
+
 var token=""
 var rev=""
 var timer=0.0
@@ -35,6 +50,7 @@ var lobby
 var timeout_seconds=5400
 var claim_limit=0
 var board_limit=0
+var next_sweep=0
 var connections
 const PROFILE="user://uf_connection.json"
 
@@ -44,6 +60,7 @@ func read_json(path):
 	return value if value is Dictionary else {}
 
 func _ready():
+	traffic_rng.randomize()
 	probe=get_node_or_null("/root/UnitedFrontUI")
 	if probe==null or not probe.enabled() or DisplayServer.get_name()=="headless": return
 	connect_service()
@@ -61,6 +78,10 @@ func connect_service():
 	trace.auth=director
 	OS.add_logger(trace)
 	http=HTTPRequest.new()
+	pulse=HTTPRequest.new()
+	add_child(pulse)
+	pulse.timeout=5
+	pulse.max_redirects=0
 	add_child(http)
 	http.timeout=8
 	http.max_redirects=0
@@ -68,6 +89,7 @@ func connect_service():
 	http.request_completed.connect(response)
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OPS))
 	enabled=true
+	sync_files({})
 	catalog=load(DIR+"Catalog.gd").new()
 	catalog.setup(self)
 	lobby=load(DIR+"LobbySync.gd").new()
@@ -93,6 +115,9 @@ func switch_host(profile,credential,data):
 	f.store_string(JSON.stringify(profile))
 	f.close()
 	http.cancel_request()
+	pulse.cancel_request()
+	failures=0
+	retry_at=0
 	lobby.reset_session()
 	claim_limit=0
 	action=""
@@ -104,11 +129,12 @@ func switch_host(profile,credential,data):
 	director.LINKS.clear()
 	sync_files({})
 	online=true
-	timer=5
 	apply_board(data)
+	timer=poll_delay()
 	return true
 
 func _exit_tree():
+	if enabled and not in_battle and not plans.is_empty(): sync_files({})
 	if trace!=null: OS.remove_logger(trace)
 
 func decode_board(body):
@@ -118,12 +144,15 @@ func decode_board(body):
 	return json.data
 
 func valid_board(data):
+	if not data.get("server_id") is String or data.server_id.length()!=32 or typeof(data.get("offer_seconds")) not in [TYPE_FLOAT,TYPE_INT]: return false
 	if not data.has_all(["world","plans","spec","maps","rev","remaining","forecasts","busy"]): return false
 	if not data.world is Dictionary or not data.spec is Dictionary or not data.maps is Dictionary or not data.plans is Dictionary: return false
 	if not data.forecasts is Array or not data.busy is Array or not data.rev is String or typeof(data.remaining) not in [TYPE_INT,TYPE_FLOAT]: return false
 	if not data.world.has_all(["nodes","campaign","day","turn","stock","front","calendar","player_node","reports","history","held","totals","outcome","played","discarded"]): return false
 	if not data.world.nodes is Dictionary or data.world.nodes.size()<2 or data.world.nodes.size()>24: return false
 	if not data.spec.has_all(["extensions","base","beach","chart","hold","days","priorities"]): return false
+	if data.get("war_id")!=data.world.campaign or not data.world.campaign is String or data.world.campaign.is_empty(): return false
+	if data.world.outcome!="" and not data.plans.is_empty(): return false
 	for k in data.plans:
 		var p=data.plans[k]
 		if not p is Dictionary or not p.has_all(["title","body","file_hash","mission_id","node","map_id"]): return false
@@ -131,6 +160,9 @@ func valid_board(data):
 		if not is_front_title(p.title) or not p.title.is_valid_filename() or p.body.sha256_text()!=p.file_hash: return false
 		var op=decode_board(p.body.to_utf8_buffer())
 		if op.get("title")!=p.title or not op.get("_uf") is Dictionary or op._uf.get("mission")!=p.mission_id or op._uf.get("campaign")!=data.world.campaign: return false
+		if op._uf.get("issuer")!="united-front-service" or op._uf.get("server_id")!=data.server_id or op._uf.get("war_id")!=data.war_id: return false
+		if op._uf.get("node")!=k or p.node!=k or op._uf.get("day")!=data.get("offer_day",data.world.day) or typeof(op._uf.get("expires_at")) not in [TYPE_INT,TYPE_FLOAT]: return false
+		if op._uf.expires_at!=data.get("offer_deadline") or op.get("format")!="ndiv.variant.1": return false
 		p.op=op
 	return true
 
@@ -139,6 +171,10 @@ func disconnected():
 	rev=""
 	notice="offline"
 	timer=4
+	if hosted():
+		failures=mini(failures+1,6)
+		timer=minf(120.0,5.0*pow(2,failures-1))*traffic_rng.randf_range(1,1.25)
+		retry_at=Time.get_ticks_msec()+int(timer*1000)
 	if connections==null: return
 	connections.availability_changed()
 	if is_instance_valid(panel) and panel.visible:
@@ -156,7 +192,12 @@ func response(result,code,_headers,body):
 	action=""
 	if result!=HTTPRequest.RESULT_SUCCESS or code>=500 or code==429:
 		disconnected()
+		if hosted() and code==429:
+			retry_at=maxi(retry_at,Time.get_ticks_msec()+traffic_rng.randi_range(61000,75000))
 		return
+	if code>=200 and code<300:
+		failures=0
+		retry_at=0
 	if kind!="board": queue.pop_front()
 	if code<200 or code>=300:
 		notice="blocked"
@@ -176,13 +217,17 @@ func response(result,code,_headers,body):
 		if in_battle or not trace.report.is_empty(): return
 		var data=decode_board(body)
 		var unchanged=kind=="board" and online and atlas!=null and rev!="" and data.get("rev")==rev and not data.has("world") and typeof(data.get("remaining")) in [TYPE_INT,TYPE_FLOAT]
+		if unchanged and (data.get("server_id")!=director.server_id or data.get("war_id")!=director.campaign or typeof(data.get("offer_seconds")) not in [TYPE_INT,TYPE_FLOAT]):
+			disconnected()
+			return
 		if not unchanged and not valid_board(data):
 			disconnected()
 			return
 		director.end_ms=Time.get_ticks_msec()+int(data.remaining*1000)
-		board_limit=director.end_ms
+		board_limit=Time.get_ticks_msec()+int(data.offer_seconds*1000)
 		online=true
 		if not unchanged: apply_board(data)
+		if hosted() and queue.is_empty(): timer=poll_delay()
 		if kind=="team": connections.team_result(true)
 	else:
 		rev=""
@@ -194,11 +239,15 @@ func response(result,code,_headers,body):
 func apply_board(data):
 	var offers=data.plans.duplicate()
 	timeout_seconds=clampi(int(data.get("timeout_seconds",5400)),60,86400)
-	board_limit=Time.get_ticks_msec()+int(data.remaining*1000)
+	board_limit=Time.get_ticks_msec()+int(data.offer_seconds*1000)
+	if data.offer_seconds<=0: offers.clear()
+	var fresh=world.get("campaign")!=data.world.campaign or director.server_id!=data.server_id
+	if fresh and not world.is_empty(): lobby.reset_session()
+	director.server_id=data.server_id
 	team=data.team if data.get("team") is Dictionary else {}
 	lobby.observe_board()
-	var fresh=world.get("campaign")!=data.world.campaign
 	world=data.world
+	world["mode"]=data.get("mode","singleplayer")
 	if world.front==null: world.front={}
 	maps=data.maps
 	director.campaign=world.campaign
@@ -269,13 +318,26 @@ func sync_files(offers):
 			plans[k]=p
 		else: blocked[k]="File conflict"
 	var dir=DirAccess.open(OPS)
-	for name in old:
+	if dir==null: return
+	next_sweep=Time.get_ticks_msec()+30000
+	for name in dir.get_files():
 		if keep.has(name) or not name.is_valid_filename() or not is_front_title(name) or not name.ends_with(".json") or dir.is_link(name): continue
 		var path=OPS+name
-		if not FileAccess.file_exists(path) or FileAccess.get_sha256(path)!=old[name]: continue
-		var op=read_json(path)
-		if op.get("title","")+".json"!=name or op.get("_uf",{}).get("issuer")!="united-front-service": continue
-		if dir.remove(name)!=OK: keep[name]=old[name]
+		var op=decode_board(FileAccess.get_file_as_bytes(path))
+		var meta=op.get("_uf")
+		if not meta is Dictionary or meta.get("issuer")!="united-front-service" or op.get("title")!=name.trim_suffix(".json"): continue
+		if not meta.get("mission") is String or meta.mission.length()!=32 or not meta.get("campaign") is String: continue
+		var hash=FileAccess.get_sha256(path)
+		if hash!="" and old.get(name)==hash:
+			if dir.remove(name)!=OK: keep[name]=hash
+		elif hash!="":
+			# A lost index or local edit is not proof of ownership. Preserve the file outside NDIV's board.
+			var folder="user://uf_review/"
+			if DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(folder))==OK:
+				var dst=folder+hash+".json"
+				if not FileAccess.file_exists(dst):
+					DirAccess.rename_absolute(ProjectSettings.globalize_path(path),ProjectSettings.globalize_path(dst))
+				elif FileAccess.get_sha256(dst)==hash: dir.remove(name)
 	if keep!=old:
 		var f=FileAccess.open(INDEX+".tmp",FileAccess.WRITE)
 		if f:
@@ -310,7 +372,12 @@ func _process(dt):
 		notice="expired"
 	if not combat: lobby.update()
 	if combat:
+		if not in_battle and hosted(): next_pulse=now+traffic_rng.randi_range(60000,75000)
 		in_battle=true
+		var deployed=(pending!="" and pending!=rejected) or (not team.is_empty() and not team.leader)
+		if deployed and now>=retry_at and now>=next_pulse and token!="" and world.get("mode","")=="multiplayer":
+			next_pulse=now+(traffic_rng.randi_range(60000,75000) if hosted() else 30000)
+			pulse.request(config.url+"/v1/presence",["Authorization: Bearer "+token],HTTPClient.METHOD_POST)
 		var net=get_node_or_null("/root/Net")
 		var remote=net!=null and net.has_method("online") and net.online()
 		var can_claim=team.get("leader",true) and (not remote or (net.has_method("is_host") and net.is_host()))
@@ -329,13 +396,19 @@ func _process(dt):
 			else: enqueue("cancel","/v1/claim/"+pending,HTTPClient.METHOD_DELETE,null)
 		pending=""
 		trace.reset()
-	if not in_battle and not online and board_limit>0 and now>=board_limit and claim_limit==0 and not plans.is_empty():
-		sync_files({})
-		rev=""
+	if not in_battle and trace.report.is_empty():
+		if not plans.is_empty() and (not online or now>=board_limit):
+			sync_files({})
+			rev=""
+			if online and queue.is_empty(): timer=traffic_rng.randf_range(0.5,6) if hosted() else 0
+			if atlas!=null: atlas.build_rows()
+		elif now>=next_sweep:
+			sync_files(plans.duplicate())
+	if hosted() and panel!=null and panel.visible and timer>30 and online: timer=poll_delay()
 	if panel!=null and panel.visible and last_clock!=int(Time.get_ticks_msec()/1000):
 		last_clock=int(Time.get_ticks_msec()/1000)
 		panel.queue_redraw()
-	if action!="" or timer>0: return
+	if action!="" or timer>0 or now<retry_at: return
 	if token=="":
 		token=config.get("invite","")
 		var path=config.get("token_file","")
@@ -349,7 +422,7 @@ func _process(dt):
 		var job=queue[0]
 		send(job[0],job[1],job[2],job[3])
 	elif not in_battle and trace.report.is_empty():
-		timer=clampf(config.get("poll_seconds",5),2,60)
+		timer=poll_delay()
 		send("board","/v1/board?known="+rev,HTTPClient.METHOD_GET)
 
 

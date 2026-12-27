@@ -18,7 +18,7 @@ The following sequence describes the hosting preview. File names refer to that s
 3. Each client requests a board revision. UnitedFront.gd checks the received operation bytes against the supplied digest, verifies the campaign and mission identifiers and writes offers into the native board directory. A local index tracks which generated files the client can retire without deleting unrelated missions.
 4. On launch the client sends the mission identifier, operation digest and a fresh sortie identifier. The director serializes reservation changes. An identical retry can recover the same reservation. Other players can still claim eligible orders elsewhere.
 5. The client reports observed results. The director resolves a matching active reservation, stores the updated world and refreshes offers. Repeating the same settled mission and sortie returns its existing receipt. The client remains a trust boundary because the director does not simulate the battle.
-6. At the day boundary new offers close. The director waits for outstanding reservations to settle or expire before simulating supply, movements and combat. It advances a single overdue day on restart.
+6. Singleplayer waits for reservations at the day boundary. Multiplayer advances on schedule and settles later reports against the current sector while the war is active.
 
 For example, one pilot can reserve the Moji defense while a second flies the Hakata escort if the remaining ammunition covers both. An escort delivery can change which later missions the shared stock supports. An expired reservation frees its allocation without granting a victory.
 

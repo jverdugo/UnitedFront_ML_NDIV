@@ -1,4 +1,4 @@
-sealed class Director(Scenario s){
+sealed class Director(Scenario s,bool multiplayer=false){
     public List<Move> Intentions(World w){
         List<Move> moves=[];
         if(w.outcome!="")return moves;
@@ -15,11 +15,12 @@ sealed class Director(Scenario s){
         return moves;
     }
     // Change the graph only at the unreserved day boundary, after combat.
-    internal void Reconcile(World w,Front f){
+    internal void Reconcile(World w,Front f,ISet<string>? deployed=null){
         foreach(var (id,d) in s.detachments){
             var home=w.nodes[d.source];
             var other=w.nodes[d.link];
             if(w.nodes.TryGetValue(id,out var field)){
+                if(deployed?.Contains(id)==true)continue;
                 if(field.beta>d.close_beta&&w.day+1-field.opened_day<d.days)continue;
                 home.mbt+=field.mbt;home.mlrs+=field.mlrs;home.tsf+=field.tsf;
                 home.beta+=field.beta;home.ammo+=field.ammo;
@@ -28,6 +29,7 @@ sealed class Director(Scenario s){
                 other.links=other.links.Where(k=>k!=id).ToArray();
                 if(w.player_node==id)w.player_node=d.source;
                 w.nodes.Remove(id);
+                w.control_fraction.Remove(id);
                 f.closed.Add(id);
             }else if(home.beta>=d.open_beta){
                 int Split(ref int value){
@@ -45,7 +47,7 @@ sealed class Director(Scenario s){
             }
         }
     }
-    public void Advance(World w){
+    public void Advance(World w,ISet<string>? deployed=null){
         if(w.outcome!="")return;
         var f=new Front{day=w.day,moves=Intentions(w)};
         var stock=w.stock;
@@ -96,19 +98,19 @@ sealed class Director(Scenario s){
                 u.mbt+=lost;u.mlrs+=guns;u.tsf+=tsf;u.beta+=dead;
             }
         }
-        if(w.day<s.days&&w.held>0)Reconcile(w,f);
+        if(w.day<s.days&&w.held>0)Reconcile(w,f,deployed);
         w.front=f;w.history.Add(f);if(w.history.Count>7)w.history.RemoveAt(0);
-        w.discarded.Clear();w.played.Clear();w.turn++;
+        w.contributions.Clear();w.discarded.Clear();w.played.Clear();w.turn++;
         if(w.held==0)w.outcome="loss";
         else if(w.day>=s.days)w.outcome=w.held>=s.hold&&w.nodes[s.@base].control>=50?"win":"loss";
         else w.day++;
     }
-    public Report Settle(World w,Plan p,Result r){
+    public Report Settle(World w,Plan p,Result r,Impact? impact=null){
         var n=w.nodes[p.node];
-        if(w.outcome!=""||w.played.Contains(p.node)||r.mission_id!=p.mission_id||r.file_hash!=p.file_hash||
+        if(w.outcome!=""||(!multiplayer&&w.played.Contains(p.node))||r.mission_id!=p.mission_id||r.file_hash!=p.file_hash||
            r.mbt<0||r.mbt>p.mbt||r.mlrs<0||r.mlrs>p.guns||r.beta<0||r.beta>p.beta||
-           r.flight_kills<0||r.flight_kills>p.beta||r.beta<r.flight_kills||w.stock.ammo<p.cost||
-           p.npc>n.tsf||r.pyrrhic&&!r.win)throw new InvalidOperationException("Invalid or stale result");
+           r.flight_kills<0||r.flight_kills>p.beta||r.beta<r.flight_kills||multiplayer&&r.beta!=r.flight_kills||
+           (!multiplayer&&(w.stock.ammo<p.cost||p.npc>n.tsf))||r.pyrrhic&&!r.win)throw new InvalidOperationException("Invalid or stale result");
         var before=Json.Clone(n);
         int effect=s.priorities[p.priority];
         if(r.pyrrhic)effect=Math.Max(1,effect/4);
@@ -116,12 +118,48 @@ sealed class Director(Scenario s){
         int ammo=(p.kind=="Escort"&&r.win&&!r.pyrrhic?s.delivery:0)-p.cost;
         // The kit reports no reliable per-NPC pilot losses. Model attrition of this AI flight only.
         int aiLoss=r.pyrrhic?Math.Min(p.npc,1):r.win?0:Math.Min(p.npc,1+p.priority);
-        n.mbt-=r.mbt;n.mlrs-=r.mlrs;n.beta-=r.beta;n.tsf-=aiLoss;
+        int kills=r.beta,tanks=r.mbt,guns=r.mlrs;
+        int operation=1;
+        double weight=1;
+        if(multiplayer){
+            // Apply the sortie to the current front, never restore its launch snapshot.
+            kills=Math.Min(kills,n.beta);
+            tanks=Math.Min(tanks,n.mbt);
+            guns=Math.Min(guns,n.mlrs);
+            aiLoss=Math.Min(aiLoss,n.tsf);
+            delta=(r.win?effect:-effect)+(int)Math.Round(8.0*Math.Min(kills,1000)/Math.Min(p.beta,1000))-3*tanks;
+            operation=w.contributions.GetValueOrDefault(p.node)+1;
+            w.contributions[p.node]=operation;
+            weight=(impact??throw new InvalidOperationException("Missing participation")).weight;
+            int Scale(Dictionary<string,double> fractions,string key,int units,int available=int.MaxValue){
+                double value=Math.Round(units*weight+fractions.GetValueOrDefault(key),12);
+                int applied=Math.Min(available,(int)Math.Truncate(value));
+                fractions[key]=applied==available&&value>0?0:value-applied;
+                return applied;
+            }
+            delta=Scale(w.control_fraction,p.node,delta);
+            var carry=w.resource_fraction;
+            kills=Scale(carry,p.node+"/beta",kills,n.beta);
+            tanks=Scale(carry,p.node+"/mbt",tanks,n.mbt);
+            guns=Scale(carry,p.node+"/mlrs",guns,n.mlrs);
+            aiLoss=Scale(carry,p.node+"/tsf",aiLoss,n.tsf);
+            int cost=Scale(carry,"cost",p.cost,w.stock.ammo);
+            int delivery=p.kind=="Escort"&&r.win&&!r.pyrrhic?Scale(carry,"delivery",s.delivery):0;
+            ammo=delivery-cost;
+        }
+        n.mbt-=tanks;n.mlrs-=guns;n.beta-=kills;n.tsf-=aiLoss;
         n.control=Math.Clamp(before.control+delta,0,100);
+        if(multiplayer&&n.control is 0 or 100){
+            double carry=w.control_fraction[p.node];
+            if(n.control==0&&carry<0||n.control==100&&carry>0)w.control_fraction[p.node]=0;
+        }
         w.stock.ammo+=ammo;
-        w.totals.mbt+=r.mbt;w.totals.mlrs+=r.mlrs;w.totals.beta+=r.beta;w.totals.tsf+=aiLoss;
-        var report=new Report(w.day,p.node,p.kind,p.priority,r.win,r.beta,r.mbt,r.mlrs,aiLoss,ammo,before,Json.Clone(n),p.mission_id,r.sortie_id,null,r.pyrrhic,r.bonus,r.setback);
-        w.reports.Add(report);w.played.Add(p.node);w.player_node=p.node;w.turn++;
+        w.totals.mbt+=tanks;w.totals.mlrs+=guns;w.totals.beta+=kills;w.totals.tsf+=aiLoss;
+        var applied=new WarDelta(p.day==0?w.day:p.day,operation,weight,n.control-before.control,kills,tanks,guns,aiLoss,ammo,impact?.active??0,impact?.sector??0,impact?.flight??0);
+        var report=new Report(w.day,p.node,p.kind,p.priority,r.win,r.beta,r.mbt,r.mlrs,aiLoss,ammo,before,Json.Clone(n),p.mission_id,r.sortie_id,null,r.pyrrhic,r.bonus,r.setback,applied);
+        w.reports.Add(report);
+        if(!multiplayer)w.played.Add(p.node);
+        w.player_node=p.node;w.turn++;
         return report;
     }
 }

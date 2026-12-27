@@ -5,7 +5,10 @@ using System.Text.Json;
 record TeamRequest(string action,string? mission_id=null,string? code=null,string? proof=null);
 record TeamView(string code,string node,string mission_id,bool leader,int members);
 record Claim(string mission_id,string file_hash,string sortie_id,string[]? extensions=null);
-record Snapshot(World world,List<Lease> leases,string rules);
+record Snapshot(World world,List<Lease> leases,string rules){
+    public Dictionary<string,long> streams=new();
+    public Participation activity=new();
+}
 record Envelope(string body,string tag);
 sealed class Campaign:IDisposable {
     readonly FileStream ownerLock;
@@ -18,62 +21,132 @@ sealed class Campaign:IDisposable {
     readonly Dictionary<string,Terrain> maps;
     Snapshot state;
     Dictionary<string,Plan> plans=[];
+    bool Multiplayer=>config.mode=="multiplayer";
+    readonly Dictionary<string,Dictionary<string,Plan>> issued=new();
+    string Stream(string owner)=>Json.Digest(Json.Encode(new{owner,sequence=state.streams.GetValueOrDefault(owner)}));
+    internal Dictionary<string,Plan> OffersFor(string owner){
+        if(!Multiplayer)return plans;
+        if(state.leases.Any(l=>l.owner==owner))return [];
+        if(!issued.TryGetValue(owner,out var board)){
+            if(issued.Count>=256)issued.Clear();
+            issued[owner]=board=generator.Orders(World,Stream(owner));
+        }
+        return board;
+    }
     public World World=>state.world;
     public IReadOnlyDictionary<string,Plan> Offers=>plans;
     public Campaign(string folder,Config cfg,Scenario scenario,Dictionary<string,Terrain> terrain,Dictionary<string,string> language,DateTimeOffset now){
         config=cfg;spec=scenario;maps=terrain;
         spec.Validate(maps);
-        if(cfg.minutes_per_day is <0.05 or >1440||cfg.grace_minutes is <1 or >1440||cfg.timeout_outcome is not ("discard" or "failed"))throw new InvalidDataException("Clock settings");
+        if(cfg.mode is not ("singleplayer" or "multiplayer")||cfg.restart_minutes is <0 or >10080||cfg.minutes_per_day is <0.05 or >1440||cfg.grace_minutes is <1 or >1440||cfg.timeout_outcome is not ("discard" or "failed"))throw new InvalidDataException("Clock settings");
         Directory.CreateDirectory(folder);
         ownerLock=File.Open(Path.Combine(folder,"director.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);
         file=Path.Combine(folder,"world.json");
         string keyPath=Path.Combine(folder,"engine.key");
-        if(!File.Exists(keyPath)&&!File.Exists(file))Json.Store(keyPath,Json.Random(32));
+        if(!File.Exists(keyPath)&&!File.Exists(file)&&!File.Exists(file+".bak"))Json.Store(keyPath,Json.Random(32));
         secret=Convert.FromHexString(File.ReadAllText(keyPath));
         ruleHash=Json.Digest(Json.Encode(new{spec,maps,language}));
-        generator=new(spec,maps,language,secret);director=new(spec);
-        if(File.Exists(file)){
-            var envelope=Json.Load<Envelope>(file);
-            if(!CryptographicOperations.FixedTimeEquals(Convert.FromHexString(envelope.tag),Mac(envelope.body)))throw new InvalidDataException("World integrity check failed");
-            state=Json.Parse<Snapshot>(envelope.body);
-            if(ruleHash!=state.rules)throw new InvalidDataException("Scenario, map or language changed. Use a new campaign ID or restore its configuration.");
-        }else{
-            state=new(new World{deadline=now.AddMinutes(config.minutes_per_day),nodes=Json.Clone(spec.nodes),stock=Json.Clone(spec.stock),player_node=spec.@base},[],ruleHash);
-            Save(state);
-        }
-        Refresh();
-        Tick(now);
+        generator=new(spec,maps,language,secret);director=new(spec,Multiplayer);
+        try{
+            if(File.Exists(file)||File.Exists(file+".bak")){
+                bool recovered=false;
+                try{state=ReadSnapshot(file);}
+                catch(Exception e) when(e is JsonException or InvalidDataException or FileNotFoundException or FormatException){
+                    state=ReadSnapshot(file+".bak");
+                    recovered=true;
+                }
+                if(state.rules!=ruleHash)throw new InvalidDataException("Scenario, map or language changed. Use a new campaign ID or restore its configuration.");
+                if(recovered){
+                    if(File.Exists(file))File.Copy(file,file+".damaged",true);
+                    Json.Store(file,File.ReadAllText(file+".bak"));
+                    Console.Error.WriteLine("Recovered war from the verified backup.");
+                }
+            }else{
+                state=Fresh(now);
+                Save(state);
+            }
+            Refresh();
+            Tick(now);
+        }catch{ownerLock.Dispose();throw;}
     }
+    Snapshot Fresh(DateTimeOffset now)=>new(new World{deadline=now.AddMinutes(config.minutes_per_day),
+        nodes=Json.Clone(spec.nodes),stock=Json.Clone(spec.stock),player_node=spec.@base},[],ruleHash);
+    Snapshot ReadSnapshot(string path){
+        var envelope=Json.Load<Envelope>(path);
+        if(envelope?.body==null||envelope.tag==null||
+           !CryptographicOperations.FixedTimeEquals(Convert.FromHexString(envelope.tag),Mac(envelope.body)))
+            throw new InvalidDataException("World integrity check failed");
+        return Json.Parse<Snapshot>(envelope.body);
+    }
+    public void Checkpoint()=>Save(state);
     byte[] Mac(string raw)=>HMACSHA256.HashData(secret,Encoding.UTF8.GetBytes(raw));
     void Save(Snapshot next){
         var raw=Json.Encode(next);
-        if(File.Exists(file))File.Copy(file,file+".bak",true);
-        Json.Store(file,Json.Encode(new Envelope(raw,Json.Hex(Mac(raw)))));
+        var signed=Json.Encode(new Envelope(raw,Json.Hex(Mac(raw))));
+        Json.Store(file,signed);
         state=next;
+        // A power loss between the two atomic replacements leaves a valid primary.
+        Json.Store(file+".bak",signed);
     }
     void Refresh(){
+        issued.Clear();
+        if(Multiplayer)return;
         plans=generator.Orders(World);
         int budget=World.stock.ammo-state.leases.Sum(x=>x.plan.cost);
         foreach(var (node,p) in plans.ToArray())
             if(p.cost>budget||state.leases.Any(x=>x.plan.node==node))plans.Remove(node);
     }
-    void Retire(Snapshot next,Lease lease,string reason){
+    public void Pulse(string owner,DateTimeOffset now){
+        if(!Multiplayer)return;
+        var lease=state.leases.FirstOrDefault(l=>l.expires>now&&l.Roster().Contains(owner));
+        if(lease!=null)state.activity.Track(owner,lease.plan.node,now);
+    }
+    Impact? Score(Snapshot next,Lease lease,DateTimeOffset now)=>
+        Multiplayer?next.activity.Score(lease,now):null;
+    void Retire(Snapshot next,Lease lease,string reason,DateTimeOffset now){
         next.leases.Remove(lease);
         var p=lease.plan;
         if(config.timeout_outcome=="failed"){
             var loss=new Result(p.mission_id,p.file_hash,lease.sortie,false,0,0);
-            var report=director.Settle(next.world,p,loss);
+            var report=director.Settle(next.world,p,loss,Score(next,lease,now));
             next.world.reports[^1]=report with{reason=reason};
-        }else next.world.discarded.Add(p.node);
+        }else if(!Multiplayer)next.world.discarded.Add(p.node);
     }
     public void Tick(DateTimeOffset now){
-        if(World.outcome!="")return;
+        if(World.outcome!=""){
+            if(config.restart_minutes==0){
+                if(World.restart_at!=null){
+                    var manual=Json.Clone(state);
+                    manual.world.restart_at=null;
+                    Save(manual);
+                }
+                return;
+            }
+            if(World.restart_at==null){
+                var finished=Json.Clone(state);
+                finished.world.restart_at=now.AddMinutes(config.restart_minutes);
+                Save(finished);
+            }
+            if(now<World.restart_at)return;
+            Json.Store(Path.Combine(Path.GetDirectoryName(file)!,"last-war.json"),File.ReadAllText(file));
+            Save(Fresh(now));
+            flights.Clear();
+            Refresh();
+            return;
+        }
         if(World.deadline>now&&state.leases.All(x=>x.expires>now))return;
-        if(state.leases.Count>0&&state.leases.All(x=>x.expires>now))return;
+        if(!Multiplayer&&state.leases.Count>0&&state.leases.All(x=>x.expires>now))return;
         var next=Json.Clone(state);
-        foreach(var lease in next.leases.Where(x=>x.expires<=now).ToArray())Retire(next,lease,"timeout");
-        if(next.world.deadline<=now&&next.leases.Count==0){
-            director.Advance(next.world);
+        foreach(var lease in next.leases.Where(x=>x.expires<=now).ToArray())Retire(next,lease,"timeout",now);
+        if(next.world.deadline<=now&&(Multiplayer||next.leases.Count==0)){
+            next.activity.NewDay();
+            director.Advance(next.world,next.leases.Select(l=>l.plan.node).ToHashSet());
+            next.streams.Clear();
+            if(next.world.outcome!=""){
+                flights.Clear();
+                next.leases.Clear();
+                if(config.restart_minutes>0)next.world.restart_at=now.AddMinutes(config.restart_minutes);
+            }
             // Never simulate unattended days in a burst on restart.
             next.world.deadline=now.AddMinutes(config.minutes_per_day);
         }
@@ -91,7 +164,7 @@ sealed class Campaign:IDisposable {
         var active=state.leases.FirstOrDefault(l=>l.owner==f.Owner&&l.plan.mission_id==f.Mission);
         if(active!=null)return active.plan;
         if(now>=f.Expires||now>=World.deadline)return null;
-        return plans.Values.FirstOrDefault(p=>p.mission_id==f.Mission);
+        return OffersFor(f.Owner).Values.FirstOrDefault(p=>p.mission_id==f.Mission);
     }
     Flight? Membership(string owner,DateTimeOffset now){
         foreach(var f in flights.Values.ToArray())
@@ -106,7 +179,7 @@ sealed class Campaign:IDisposable {
         if(request.action is "share" or "join" && !System.Text.RegularExpressions.Regex.IsMatch(request.proof??"", @"\A[a-f0-9]{64}\z"))
             throw new InvalidOperationException("Lobby verification required");
         if(request.action=="share"){
-            if(now>=World.deadline||!plans.Values.Any(p=>p.mission_id==request.mission_id))
+            if(now>=World.deadline||!OffersFor(owner).Values.Any(p=>p.mission_id==request.mission_id))
                 throw new InvalidOperationException("Choose an available operation");
             if(current?.Owner==owner&&current.Mission==request.mission_id&&current.Proof==request.proof)return Board(owner,now,null);
             if(flights.Count>=256)throw new InvalidOperationException("Too many active teams");
@@ -126,19 +199,33 @@ sealed class Campaign:IDisposable {
         Tick(now);
         var w=World;
         var flight=Membership(owner,now);
-        var visible=now>=w.deadline?new Dictionary<string,Plan>():plans;
+        var visible=now>=w.deadline?new Dictionary<string,Plan>():OffersFor(owner);
         TeamView? team=null;
         if(flight!=null){
             var shared=SharedPlan(flight,now)!;
             team=new(flight.Code,shared.node,shared.mission_id,flight.Owner==owner,flight.Pilots.Count);
             visible=new(){[shared.node]=shared};
         }
-        var rev=Json.Digest(Json.Encode(new{team,w.campaign,w.turn,w.discarded,claims=state.leases.Select(x=>x.sortie),closed=now>=w.deadline}))[..20];
-        double remaining=Math.Max(0,(w.deadline-now).TotalSeconds);
-        if(rev==known)return new{rev,remaining};
-        return new{rev,remaining,timeout_seconds=config.grace_minutes*60,team,spec,maps,world=new{w.campaign,w.day,w.turn,w.outcome,w.player_node,w.stock,w.totals,w.nodes,w.held,w.played,w.discarded,w.reports,w.history,w.front,calendar=spec.calendar},
+        var server_id=generator.ServerId;
+        var rev=Json.Digest(Json.Encode(new{server_id,config.mode,stream=Multiplayer?Stream(owner):"",team,w.campaign,w.turn,w.restart_at,w.discarded,claims=state.leases.Where(x=>!Multiplayer||x.owner==owner||x.owner==flight?.Owner).Select(x=>x.sortie),closed=now>=w.deadline}))[..20];
+        var end=w.outcome==""?w.deadline:w.restart_at??now;
+        double remaining=Math.Max(0,(end-now).TotalSeconds);
+        var validUntil=w.deadline;
+        int offer_day=w.day;
+        long offer_deadline=w.deadline.ToUnixTimeMilliseconds();
+        if(flight!=null){
+            var lease=state.leases.FirstOrDefault(l=>l.owner==flight.Owner&&l.plan.mission_id==flight.Mission);
+            if(lease!=null&&lease.plan.day>0){
+                offer_day=lease.plan.day;
+                offer_deadline=lease.plan.deadline;
+            }
+            validUntil=lease?.expires??(flight.Expires<w.deadline?flight.Expires:w.deadline);
+        }
+        var offer_seconds=visible.Count==0?0:Math.Max(0,(validUntil-now).TotalSeconds);
+        if(rev==known)return new{rev,remaining,offer_seconds,server_id,war_id=w.campaign};
+        return new{rev,remaining,offer_seconds,config.mode,offer_day,offer_deadline,server_id,war_id=w.campaign,timeout_seconds=config.grace_minutes*60,team,spec,maps,world=new{w.campaign,w.day,w.turn,w.outcome,w.restart_at,w.player_node,w.stock,w.totals,w.nodes,w.held,w.played,w.discarded,w.contributions,reports=Multiplayer?w.reports.TakeLast(64).ToList():w.reports,report_count=w.reports.Count,wins=w.reports.Count(r=>r.win),w.history,w.front,calendar=spec.calendar},
             plans=visible,forecasts=director.Intentions(w),
-            busy=state.leases.Select(l=>l.plan.node),mine=state.leases.Where(l=>l.owner==owner).Select(l=>l.sortie)};
+            busy=state.leases.Where(l=>!Multiplayer||l.owner==owner).Select(l=>l.plan.node),mine=state.leases.Where(l=>l.owner==owner).Select(l=>l.sortie)};
     }
     public Lease Reserve(string owner,Claim request,DateTimeOffset now){
         Tick(now);
@@ -147,22 +234,30 @@ sealed class Campaign:IDisposable {
             throw new InvalidOperationException("Only the flight leader can claim the shared mission");
         var existing=state.leases.FirstOrDefault(x=>x.owner==owner);
         if(existing!=null&&existing.sortie==request.sortie_id&&existing.plan.mission_id==request.mission_id&&request.file_hash==existing.plan.file_hash)return existing;
-        var p=plans.Values.FirstOrDefault(x=>x.mission_id==request.mission_id&&x.file_hash==request.file_hash);
+        var p=OffersFor(owner).Values.FirstOrDefault(x=>x.mission_id==request.mission_id&&x.file_hash==request.file_hash);
         if(existing!=null||now>=World.deadline||p==null||!Guid.TryParseExact(request.sortie_id,"N",out _)||
            state.leases.Any(x=>x.sortie==request.sortie_id)||World.reports.Any(x=>x.sortie_id==request.sortie_id))
             throw new InvalidOperationException("Offer unavailable");
         foreach(var (id,e) in spec.extensions)
             if(e.enabled&&e.required&&request.extensions?.Contains(id)!=true)throw new InvalidOperationException("Missing required integration "+id);
-        var lease=new Lease(owner,p,now.AddMinutes(config.grace_minutes),request.sortie_id);
+        string[] roster=flight?.Pilots.ToArray()??[owner];
+        if(Multiplayer&&state.leases.Any(l=>l.Roster().Intersect(roster).Any()))
+            throw new InvalidOperationException("Pilot already deployed");
+        var lease=new Lease(owner,p,now.AddMinutes(config.grace_minutes),request.sortie_id,Multiplayer?roster:null);
         var next=Json.Clone(state);next.leases.Add(lease);
-        Save(next);Refresh();return lease;
+        if(Multiplayer)foreach(var id in roster)next.activity.Track(id,p.node,now);
+        if(Multiplayer)next.streams[owner]=checked(next.streams.GetValueOrDefault(owner)+1);
+        Save(next);
+        if(Multiplayer)issued.Remove(owner);
+        else Refresh();
+        return lease;
     }
     public void Cancel(string owner,string sortie,DateTimeOffset now){
         Tick(now);
         var next=Json.Clone(state);
         var lease=next.leases.FirstOrDefault(x=>x.owner==owner&&x.sortie==sortie);
         if(lease==null)return;
-        Retire(next,lease,"aborted");
+        Retire(next,lease,"aborted",now);
         Save(next);Refresh();Tick(now);
     }
     public Report Submit(string owner,Result r,DateTimeOffset now){
@@ -172,7 +267,7 @@ sealed class Campaign:IDisposable {
         if(prior!=null)return prior;
         var lease=state.leases.FirstOrDefault(x=>x.owner==owner&&x.sortie==r.sortie_id)??throw new InvalidOperationException("No active reservation");
         var next=Json.Clone(state);
-        var report=director.Settle(next.world,lease.plan,r);
+        var report=director.Settle(next.world,lease.plan,r,Score(next,lease,now));
         next.leases.RemoveAll(x=>x.sortie==lease.sortie);
         Save(next);Refresh();Tick(now);
         return report;

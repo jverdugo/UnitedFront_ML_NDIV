@@ -10,6 +10,10 @@ Create the section if absent. Keep existing entries from other mods.
 UnitedFrontUI="res://UnitedFront/UI.gd"
 UnitedFront="res://UnitedFront/UnitedFront.gd"
 
+Use the matching server version. The board follows the connected director
+and current war. Reopen the native list after switching. Edited or unindexed
+UnitedFront copies may be preserved in user://uf_review/.
+
 Enable UnitedFront in MODS and restart NDIV. Use F7 for connection settings.
 Choose Hosted to join an existing director. For solo, download the matching
 Server-Windows-x64 archive separately and run Start-UnitedFront.cmd first.

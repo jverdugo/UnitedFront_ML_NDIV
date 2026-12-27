@@ -177,5 +177,14 @@
   "directorOffline": "No connection to the war director. Choose an option above.",
   "connectHelp": "Solo: run Start-UnitedFront.cmd from the server folder, leave it open and select Local.\nHosted: enter the host, HTTPS port and invite, or choose Guest if enabled. Then select Test & connect.",
   "localMissing": "Start your local director first, then select Test & connect again.",
-  "pendingSync": "A sortie is pending. Restore the current connection before switching servers."
+  "pendingSync": "A sortie is pending. Restore the current connection before switching servers.",
+  "nextWar": "Next war",
+  "warMode": "War mode",
+  "singleplayer": "Single player",
+  "multiplayer": "Multiplayer",
+  "weighted": "Weighted",
+  "sectorShare": "Sector pilots",
+  "warDelta": "Control / weight",
+  "killsDelta": "BETA seen / applied",
+  "opNumber": "Days / sortie"
 }

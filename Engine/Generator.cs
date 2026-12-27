@@ -2,32 +2,39 @@ using System.Security.Cryptography;
 using System.Text;
 
 sealed class Generator(Scenario s, Dictionary<string,Terrain> maps, Dictionary<string,string> text, byte[] key) {
+    public string ServerId=>Sign("UnitedFront/issuer/v1")[..32];
     string Sign(string data)=>Json.Hex(HMACSHA256.HashData(key,Encoding.UTF8.GetBytes(data)));
     string T(string id,params int[] values){
         var str=text[id];
         foreach(int v in values){int i=str.IndexOf("%d",StringComparison.Ordinal); if(i<0) throw new InvalidDataException(id);str=str.Remove(i,2).Insert(i,v.ToString());}
         return str;
     }
-    public Dictionary<string,Plan> Orders(World w){
+    public Dictionary<string,Plan> Orders(World w,string? stream=null){
         Dictionary<string,Plan> offers=[];
         if(w.outcome!="")return offers;
         foreach(var (id,n) in w.nodes){
             // Smaller remnants are resolved by the daily sector battle.
-            if(n.beta<1000||w.discarded.Contains(id)||w.played.Contains(id))continue;
+            if(n.beta<1000||stream==null&&(w.discarded.Contains(id)||w.played.Contains(id)))continue;
             int p=n.level==4||n.weight==3&&n.control<55?2:n.level>=3||n.weight>=2?1:0;
             bool counterattack=n.control<=0||n.level==3&&n.control>=50;
             bool resupply=n.level==2||w.stock.ammo<2*s.costs[p]||n.level==1&&w.day%3==0;
-            string kind=counterattack?"Attack":resupply?"Escort":n.level>=3?"Defense":"Attack";
+            string kind=stream!=null&&w.stock.ammo<s.costs[p]?"Escort":counterattack?"Attack":resupply?"Escort":n.level>=3?"Defense":"Attack";
             int cost=kind=="Escort"?Math.Min(4,s.costs[p]):s.costs[p];
-            if(w.stock.ammo<cost)continue;
-            offers[id]=Build(w,id,n,maps[n.map_id],kind,p,cost);
+            if(w.stock.ammo<cost&&stream==null)continue;
+            cost=Math.Min(w.stock.ammo,cost);
+            offers[id]=Build(w,id,n,maps[n.map_id],kind,p,cost,stream);
         }
         return offers;
     }
-    internal Plan Build(World w,string id,Node n,Terrain m,string kind,int priority,int cost){
+    internal Plan Build(World w,string id,Node n,Terrain m,string kind,int priority,int cost,string? stream=null){
         int seed=82000000+w.day*32+w.nodes.Keys.ToList().IndexOf(id);
         bool escort=kind=="Escort",attack=kind=="Attack";
         int rotation=w.day-1+w.nodes.Keys.ToList().IndexOf(id);
+        if(stream!=null){
+            var variant=Sign(Json.Encode(new{stream,w.campaign,w.day,id}));
+            seed=10000000+Convert.ToInt32(variant[..7],16)%90000000;
+            rotation=seed;
+        }
         if(attack)m=maps[m.attacks[rotation%m.attacks.Length]];
         else if(m.defenses.Length>0&&rotation%(m.defenses.Length+1)>0)
             m=maps[m.defenses[rotation%(m.defenses.Length+1)-1]];
@@ -130,10 +137,11 @@ sealed class Generator(Scenario s, Dictionary<string,Terrain> maps, Dictionary<s
                 changes["forts"]=priority==2;
             }
         }
-        var uid=Sign(Json.Encode(new{w.campaign,w.day,id,priority,cost,seed,kind,m,changes}))[..32];
+        var signature=Json.Encode(new{w.campaign,w.deadline,w.day,id,priority,cost,seed,kind,m,changes});
+        var uid=Sign(stream==null?signature:stream+"|"+signature)[..32];
         var title=$"UnitedFront P{3-priority} {n.name} {kind} {uid[..12]}";
         var body=Json.Encode(new{format="ndiv.variant.1",title,seed,m.@base,m.zone,grade,changes,
-            _uf=new{campaign=w.campaign,mission=uid,issuer="united-front-service",node=id,day=w.day}});
-        return new(id,kind,n.level,priority,cost,guns,npc,tanks,n.beta,groups,seconds,seed,w.turn,title,uid,Json.Digest(body),body,m.id);
+            _uf=new{server_id=ServerId,war_id=w.campaign,expires_at=w.deadline.ToUnixTimeMilliseconds(),campaign=w.campaign,mission=uid,issuer="united-front-service",node=id,day=w.day}});
+        return new(id,kind,n.level,priority,cost,guns,npc,tanks,n.beta,groups,seconds,seed,w.turn,title,uid,Json.Digest(body),body,m.id,w.day,w.deadline.ToUnixTimeMilliseconds(),cap);
     }
 }

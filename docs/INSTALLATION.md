@@ -4,7 +4,7 @@
 
 ## Windows release
 
-[Player mod](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.9.0-alpha.8.preview/UnitedFront-v0.9.0-alpha.8.preview-Mod.zip) · [Server for Windows x64](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.9.0-alpha.8.preview/UnitedFront-v0.9.0-alpha.8.preview-Server-Windows-x64.zip)
+[Published builds](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases) · Choose the matching Mod and Server-Windows-x64 archives
 
 | Role | Mod | Server |
 |---|---|---|
@@ -77,7 +77,7 @@ Use the Ready Room board or **Custom Missions → Yours**. Select **Fly**. Watch
 1. Close NDIV and the director. Back up your game profile, override.cfg, client and private director state. Keep the old release folder until you have verified the upgrade.
 2. Extract the new director into a fresh folder. Install the matching client on every participating computer. For alpha.3 and alpha.4, the two autoload names above are unchanged. For older versions, replace the previous campaign autoloads and move the previous mod entry outside the active mods folder. Leave unrelated mods intact.
 3. For default storage, use the **UnitedFront** folder in the service account’s local application data. If migrating from a differently named folder, copy the complete saved state only to an unused destination. Keep the world, signing key, settings and player registry together. Preserve UF_STATE if configured.
-4. **Upgrading from alpha.7** — Keep your campaign ID, settings and rules. There is no reset or migration. **From earlier scenarios** — Run **Setup-UnitedFront.cmd**, select a new campaign ID and restore the expanded scenario defaults. Saved settings take precedence over package defaults. Keep the old build and rules together to resume earlier campaigns.
+4. **Upgrading from alpha.7 or alpha.8** — Keep your campaign ID, settings and rules. There is no reset or migration. **From earlier scenarios** — Run **Setup-UnitedFront.cmd**, select a new campaign ID and restore the expanded scenario defaults. Saved settings take precedence over package defaults. Keep the old build and rules together to resume earlier campaigns.
 5. Start the director and check the board on F9. A matching scenario and campaign ID resume that world. Choose a new ID for a clean test. Confirm F7 and the lobby handshake before a shared sortie.
 
 Disable the entry in MODS and restart NDIV to stop the client. Stop the director separately with Ctrl+C. To revert a manual install, restore the backed-up folders and the matching configuration. Never overwrite another mod's changes to the same configuration file.

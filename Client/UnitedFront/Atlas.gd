@@ -375,9 +375,9 @@ func build_rows():
 			row("rear","%d, %d"%assets.rear.at+" / 180 s")
 			row("incoming" if p.kind=="Defense" else "Bearing",t(bearing(selected)))
 			row("npc",p.npc)
-			row("cost",p.cost)
-			row("impact","±%d"%spec.priorities[p.priority])
-			if p.kind=="Escort": row("delivery","+%d"%spec.delivery)
+			row("cost","≤ %d"%p.cost if w.mode=="multiplayer" else p.cost)
+			row("impact",t("weighted") if w.mode=="multiplayer" else "±%d"%spec.priorities[p.priority])
+			if p.kind=="Escort": row("delivery","≤ %d"%spec.delivery if w.mode=="multiplayer" else "+%d"%spec.delivery)
 			row("ID",p.mission_id.left(12))
 			section("mix")
 			for u in spec.mix: row(u,"%d%%"%roundi(spec.mix[u]*100))
@@ -386,6 +386,7 @@ func build_rows():
 	if not g.team.is_empty():
 		row("leader" if g.team.leader else "wing",name_of(g.team.node),GREEN)
 		row("team","%d / 8"%int(g.team.members),GREEN)
+	row("warMode",t(w.mode))
 	row("line","%d / %d"%[w.day,spec.days],BRIGHT[2])
 	if not g.online: row("offline","",BRIGHT[4])
 	row("objective","%d / %d"%[g.director.held(w),spec.hold],BRIGHT[1])
@@ -443,8 +444,9 @@ func build_rows():
 	for r in w.reports: wins+=int(r.win)
 	section("losses")
 	for u in ["mbt","mlrs","tsf","beta"]: row(u.to_upper(),w.totals[u])
+	wins=int(w.get("wins",wins))
 	row("won",wins)
-	row("lost",g.world.reports.size()-wins)
+	row("lost",int(w.get("report_count",w.reports.size()))-wins)
 	section("history")
 	for j in range(w.history.size()-1,-1,-1):
 		var daily=w.history[j]
@@ -452,6 +454,13 @@ func build_rows():
 	for i in range(g.world.reports.size()-1,-1,-1):
 		var r=g.world.reports[i]
 		row(g.catalog.date(r.day),name_of(r.node)+"  "+t("pyrrhic" if r.get("pyrrhic",false) else "win" if r.win else "loss"))
+		if w.mode=="multiplayer" and r.get("delta") is Dictionary:
+			var d=r.delta
+			if d.get("active_pilots",0)>0:
+				row("sectorShare","%d / %d · %.1f%%"%[d.sector_pilots,d.active_pilots,100.0*d.sector_pilots/d.active_pilots])
+			row("warDelta","%+.0f%% · %.1f%% ×"%[d.control,d.weight*100],BRIGHT[1])
+			row("killsDelta","%d / %d"%[r.beta,d.kills])
+			row("opNumber","%d → %d  /  #%d"%[d.launch_day,r.day,d.operation])
 		if r.get("bonus",false): row("secondary",t("reward"))
 		if r.get("setback",false): row("danger",t("counter"))
 	if g.world.reports.is_empty(): row("none")
@@ -568,7 +577,9 @@ func insets(r):
 		label(1064,916,t("storm") if w.day<=g.director.spec.storm_days else t("open"),20,SUB,482)
 	else:
 		label(1064,830,name_of(r.node)+"   /   "+t("pyrrhic" if r.get("pyrrhic",false) else "win" if r.win else "loss")+"   /   "+t(g.director.PRIORITY[r.priority]),21,IVORY,488)
-		label(1064,868,"−%d MBT   −%d MLRS   −%d TSF   −%d BETA"%[r.mbt,r.mlrs,r.tsf,r.beta],20,IVORY,488)
+		var d=r.get("delta")
+		var losses=[d.tanks,d.guns,d.aircraft,d.kills] if d is Dictionary else [r.mbt,r.mlrs,r.tsf,r.beta]
+		label(1064,868,"−%d MBT   −%d MLRS   −%d TSF   −%d BETA"%losses,20,IVORY,488)
 		label(1064,909,t("ammo")+"  %+d     /     "%r.ammo+t("control")+"  %+d%%"%(r.after.control-r.before.control),19,SUB,488)
 
 func status():
@@ -616,7 +627,9 @@ func render():
 	rule(16,80,1584,80)
 	rule(1184,80,1184,750)
 	rule(16,944,1584,944)
-	label(31,967,t(g.world.outcome) if g.world.outcome!="" else t("next")+"  "+g.director.remaining(),20,BRIGHT[2],205)
+	var clock=t("next")+"  "+g.director.remaining()
+	if g.world.outcome!="": clock=t("nextWar")+"  "+g.director.remaining() if g.world.get("restart_at")!=null else t(g.world.outcome)
+	label(31,967,clock,20,BRIGHT[2],205)
 	label(243,967,t("hint")+"   "+g.catalog.lang.to_upper(),18,IVORY,681)
 	label(935,967,status(),18,BRIGHT[2],472,1)
 	label(1415,967,"F9    "+t("close"),18,IVORY,145,2)

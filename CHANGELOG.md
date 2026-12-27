@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.9.0-alpha.12.preview — Hosted network traffic
+
+- Add a standalone Linux x64 director and an Ubuntu community playtest guide.
+- Stagger hosted board refreshes, slow combat presence and back off on connection failures.
+- Compress HTTPS board responses and avoid invalidating unrelated pilots’ boards on claim.
+
+## 0.9.0-alpha.11.preview — Multiplayer impact normalization
+
+- Weight control, casualties and supplies by active participation. Repeated sorties have diminishing impact each day.
+- Track combat presence and show sector participation in F9 history. Solo settlement and director battles are unchanged.
+
+## 0.9.0-alpha.10.preview — Asynchronous operations
+
+- Choose singleplayer or multiplayer in Setup or with `--mode`. Modes use separate save paths.
+- Independent multiplayer flights receive personal signed operations. Multiple flights can work on one sector without pausing the clock. A shared lobby contributes once.
+- Added weighted control changes, resource accounting, relief at low ammo and F9 contribution reports. See [Asymmetric War Delta](docs/CONFIGURATION.md#asymmetric-war-delta).
+
+## 0.9.0-alpha.9.preview — War lifecycle
+
+- Scope generated missions to one director and war. Clear expired offers, preserve untracked edits outside the board and retire old team operations.
+- Added console commands `save` and `stop`, verified backup recovery and a configurable 15-minute intermission.
+- Upgrade both packages together. Keep your existing state folder and campaign ID.
+
 ## 0.9.0-alpha.8.preview — Offline connection recovery
 
 - F7 and F9 open connection help in English or Spanish when offline at the main menu or eligible headquarters. A failed poll closes an open map and offers reconnection.

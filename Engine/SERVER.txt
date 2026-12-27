@@ -12,3 +12,17 @@ campaign ID and restore the expanded scenario defaults.
 Run Start-UnitedFront.cmd after exiting setup. Solo defaults use local port
 5088. Read docs/HOSTING.md before enabling HTTPS hosting. Never publish state,
 invites, settings, keys or certificates with a build.
+
+While running, type save and press Enter for a checkpoint, or stop to save
+and shut down. Restart with the same state folder to resume. The default
+new war delay is 15 minutes after victory or defeat. Adjust it in Setup.
+See docs/CONFIGURATION.md. Upgrade all clients and the server together.
+
+Setup > Campaign > Mode selects singleplayer (default) or multiplayer.
+To override for one run from this directory, use either command.
+Engine\UnitedFront.exe --mode singleplayer
+Engine\UnitedFront.exe --mode multiplayer
+
+Singleplayer keeps full mission impact. Multiplayer gives independent flights
+fresh offers and advances the day during sorties. Each mode has its own save.
+See docs/CONFIGURATION.md for War Delta calculations.

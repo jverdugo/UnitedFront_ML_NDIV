@@ -59,7 +59,7 @@ Example entry under the scenario's `detachments` object, taken from Japan 1998.
 }
 ```
 
-At a daily rollover, after battle resolution and only once all reservations are settled or retired, the director checks each rule in order. Both endpoints must be distinct permanent nodes. A source with at least `open_beta` BETA gives the new node `share_percent` of each force inventory rounded down. The node inherits control, uses weight 1 and gets two reciprocal routes. A blank map ID inherits the source map. A share must be 1–75 percent and must exceed the closure threshold in units at minimum opening strength.
+At a daily rollover, after battle resolution, with active sectors protected from closure in multiplayer, the director checks each rule in order. Both endpoints must be distinct permanent nodes. A source with at least `open_beta` BETA gives the new node `share_percent` of each force inventory rounded down. The node inherits control, uses weight 1 and gets two reciprocal routes. A blank map ID inherits the source map. A share must be 1–75 percent and must exceed the closure threshold in units at minimum opening strength.
 
 A field closes when its remaining BETA reach `close_beta` or its lifetime ends. Surviving forces return to the source, control is blended by the configured share, and a player marker there moves back to the source. The field can reopen at a later rollover. Reports retain the sector name. Changes stop when the campaign ends. Temporary nodes never count toward victory. Use `"detachments": {}` for a static graph.
 

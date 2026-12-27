@@ -1,8 +1,10 @@
 {
+  "mode": "singleplayer",
   "scenario": "Japan1998",
   "campaign": "solo",
   "minutes_per_day": 10,
   "grace_minutes": 90,
+  "restart_minutes": 15,
   "timeout_outcome": "discard",
   "language": "en",
   "listen": "http://127.0.0.1:5088"

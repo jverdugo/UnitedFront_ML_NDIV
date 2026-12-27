@@ -15,19 +15,19 @@ sealed class Setup(string root,string state){
         foreach(var pair in Json.Load<Dictionary<string,string>>(Data("lang",id)))lang[pair.Key]=pair.Value;
         return lang;
     }
-    public void Validate(Settings value,Dictionary<string,Terrain> maps){
+    public void Validate(Settings value,Dictionary<string,Terrain> maps,bool checkSave=true){
         var c=value.director;
-        if(!Ids("scenarios").Contains(c.scenario)||!Ids("lang").Contains(c.language)||
+        if(c.mode is not ("singleplayer" or "multiplayer")||!Ids("scenarios").Contains(c.scenario)||!Ids("lang").Contains(c.language)||
            !Regex.IsMatch(c.campaign,@"\A[A-Za-z0-9_-]{1,64}\z")||
-           c.minutes_per_day is <0.05 or >1440||c.grace_minutes is <1 or >1440||c.timeout_outcome is not ("discard" or "failed")||
+           c.restart_minutes is <0 or >10080||c.minutes_per_day is <0.05 or >1440||c.grace_minutes is <1 or >1440||c.timeout_outcome is not ("discard" or "failed")||
            !Uri.TryCreate(c.listen,UriKind.Absolute,out var uri)||uri.Port<1||c.listen!=$"http://127.0.0.1:{uri.Port}")
             throw new InvalidDataException("Check campaign ID, clock and local port.");
         var spec=value.rules??Template(c.scenario);
         spec.Validate(maps);
         if(spec.nodes.Values.Any(n=>n.pos.Any(x=>!double.IsFinite(x)))||spec.mix.Values.Any(v=>v<0)||spec.mix.Values.Sum()<=0)
             throw new InvalidDataException("Check positions and enemy mix.");
-        var world=Path.Combine(state,c.scenario,c.campaign,"world.json");
-        if(File.Exists(world)){
+        var world=Path.Combine(c.Folder(state),"world.json");
+        if(checkSave&&File.Exists(world)){
             var language=Language(c.language);
             var hash=Json.Digest(Json.Encode(new{spec,maps,language}));
             if(Json.Parse<Snapshot>(Json.Load<Envelope>(world).body).rules!=hash)

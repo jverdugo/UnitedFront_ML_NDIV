@@ -13,6 +13,8 @@ Stop the service before editing [Engine/director.json](../Engine/director.json).
 | scenario | Japan1998 | Filename without the extension in [scenarios](../Engine/scenarios/) |
 | campaign | solo | Save slot under that scenario. Use a new ID to start over. |
 | minutes_per_day | 10 | Real minutes per day, from 0.05 to 1440. An existing deadline remains in effect. |
+| mode | singleplayer | Select singleplayer or multiplayer. Network exposure is configured separately. |
+| restart_minutes | 15 | Real minutes between wars, 1–10080. Set 0 to leave the finished war on screen. |
 | grace_minutes | 90 | Mission timeout in real minutes from the accepted claim, 1 to 1440. Shared by solo and team missions. |
 | timeout_outcome | discard | discard retires the operation until the next day with no war impact. failed settles one loss. |
 | language | en | Shared objective text. English and Spanish are provided. |
@@ -34,13 +36,72 @@ For a slower campaign on the second front, try this configuration.
 
 Use letters, digits, underscores and hyphens for IDs. Scenario, terrain and objective definitions are checked against saved state. Choose a **new campaign ID** when changing them. Restore the original definitions and IDs to resume a prior world.
 
+## Campaign modes
+
+Select **Setup → Campaign → Mode**, save, exit Setup and restart the director. The default is `singleplayer`. You can also override the saved choice for one run from the extracted server folder.
+
+~~~powershell
+.\Engine\UnitedFront.exe --mode singleplayer
+.\Engine\UnitedFront.exe --mode multiplayer
+~~~
+
+Choose one command. Multiplayer rules work on loopback for testing. Configure HTTPS hosting separately to admit remote players. A multiplayer lobby sharing one operation still counts as one flight. Only the leader submits a result.
+
+| Behavior | Singleplayer | Multiplayer |
+|---|---|---|
+| Campaign save under UF_STATE | scenario / campaign | multiplayer / scenario / campaign |
+| Mission availability | One completion per sector per day | Individual offers for every independent pilot or lobby leader |
+| Active sorties | A reservation locks its sector and pins the day | One active claim per pilot. Independent flights may overlap in the same sector. |
+| Replacement | Next eligible day | A new signed offer on the next board poll if fighting continues, including after retirement |
+| Day boundary | Wait for claims | Advance on schedule. Carry active claims until returned, timed out or the war ends. |
+| Settlement | Full solo effect | Asymmetric War Delta applied to the current sector |
+
+Switching modes does not convert or overwrite the other save. Reuse the same mode and ID to resume. The scenario still sets the campaign duration and victory conditions. A region below 1,000 BETA stops offering large operations. Low stock can turn the next operation into a relief escort. With zero ammo the relief mission is free of campaign ammo cost, with no director-funded MLRS or TSF flight.
+
+### Asymmetric War Delta
+
+Only multiplayer operation results are normalized. The director still moves forces, fights battles and advances time with no pilots online. Singleplayer keeps full impact.
+
+The server counts unique pilots on claimed flights. It records the roster at launch, refreshes presence every 60–75 seconds during hosted combat (30 locally) and counts the reporting leader at settlement. Presence expires after 180 seconds, so recently finished flights stay in the denominator while nearby results arrive. Idle board views do not count. Use a separate credential for each pilot. A failed timeout counts the leader under the failure policy. A discarded sortie has no score.
+
+For a first wave, each sector receives its fraction of active pilots. Each flight takes its participating pilots’ portion of that fraction. Five of ten pilots and fifty of a hundred both contribute 50% for equivalent results. If all pilots win identical missions worth 20 control points, their combined first wave earns 20 points. A shared flight submits one result.
+
+On a pilot’s nth settlement of the war day their credit is 2 / (n × (n + 1)). Divide summed flight credits by active population to obtain added effort. Sector effort x converts to cumulative weight x through 1, then 2 − 1/x. Apply only the increase. This limits rapid turnover while leaving operations available. Counts and effort reset each war day. Late flights count on the day they settle.
+
+The weight scales signed control, BETA kills, allied losses, ammo use and deliveries. Fractional changes carry forward. F9 shows sector pilots, total participation, applied weight and raw versus credited kills for recent reports. A changing population can change the weight between settlements.
+
 ## Understand the war
 
-- **Japan1998** starts on 7 July 1998 with a breach at Moji and two storm days delaying supplies. Hold at least three sectors, including Saga, at the close of day seven.
+- **Japan1998** starts on 7 July 1998 with a breach at Moji and two storm days delaying supplies. Hold all five victory sectors, including Saga, at the close of day seven.
 - **Kyoto** starts on 31 July, war day 25. Hold three sectors, including Lake Biwa, through six campaign days. This is a separate schematic front.
-- A sector counts as held at 50% allied control. Losing all held sectors at a day boundary ends the campaign. A confirmed sortie changes resources and control immediately. Each sector can settle once per day.
+- A sector counts as held at 50% allied control. Losing all held sectors at a day boundary ends the campaign. A confirmed sortie changes resources and control immediately. Only singleplayer limits each sector to one settlement per day.
 - The director sends BETA waves, moves neighboring units, deploys reserves and simulates fighting. Income requires the supply base to retain at least 40% control after the storm. Holding the beach at 65% or higher reduces incoming waves to a quarter.
 - The priority and cost arrays are ordered **Routine, Urgent, Critical**. The default control stakes are ±6, ±12 and ±23 respectively. Enemy attrition and allied armor losses modify this result. An escort delivery adds 22 ammo before expenses.
+
+## Saving and restarting
+
+Use the **director console** in the window where the server is running. Type a command and press Enter. There is no public save or shutdown endpoint.
+
+| Command | Effect |
+|---|---|
+| `save` | Write a signed checkpoint now. Wait for the saved war ID and day. Keep playing. |
+| `stop` | Save, then shut down the server. Use this before a planned restart. |
+
+The director also saves on accepted reservations, results, timeouts, day transitions and graceful shutdown. Restart the same installation with the same state directory, scenario, campaign ID, key and rules. The director checks `world.json` and restores its authenticated `world.json.bak` mirror if the primary is missing or fails verification. A damaged primary is retained as `world.json.damaged`. If neither copy verifies, restore a private backup. Changing rules does not bypass the save check.
+
+Reservations survive a process restart until their original expiration time. The clock uses real time. A restart advances at most one overdue campaign day. Lobby associations must be re-established. Unsynchronized results that exist only on a crashed game client cannot be recovered from a server checkpoint.
+
+## End of a war
+
+After victory or defeat, the board closes and F9 shows the outcome and countdown. Set **New war delay** in Setup before the war ends. The default is 15 minutes. A running countdown survives restarts. Set zero to suspend rotation, then restore a positive delay in Setup to start a new countdown.
+
+The director retains one signed final snapshot in `last-war.json` and creates day one from the configured rules with a new war ID. The previous war's offers, team codes, claims, losses and reports do not transfer. Only singleplayer delays the day boundary for active flights.
+
+## Mission visibility
+
+Use the matching alpha.12 client and server. The server issues each operation with a director identity, war ID, node, mission ID and deadline. The game client keeps only the current authorized board, including the host's shared operation when following a team. All generated files are local copies. Servers cannot erase files from a disconnected computer.
+
+At startup, on changes, at expiry and during periodic checks the client reconciles the operations directory. Stale tracked copies with matching hashes are removed. Recognizable UnitedFront operations with missing index records or modified content go to `user://uf_review/` outside the board. Ordinary custom missions are left alone. An active battle is protected until control returns to headquarters. If the game's native list is cached, close and reopen it.
 
 ## Scripted operations
 

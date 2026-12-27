@@ -2,6 +2,12 @@
 
 UnitedFront shares a campaign, resources and mission outcomes. NDIV still handles its own multiplayer sessions. GitHub stores the code and runs the checks. Run one director on a PC or server that stays available to players. Use a trusted group, since results originate on clients.
 
+For a dedicated Ubuntu VPS, follow the [Linux playtest guide](LINUX.md).
+
+## War mode
+
+In Setup choose **Campaign → Mode → multiplayer** for asynchronous contributions. Each independent flight can launch its own operation in the same sector. A shared team still follows the host. **Singleplayer** retains full solo impact and a daily lock per sector. Both modes have independent save folders. [War Delta and launch options](CONFIGURATION.md#campaign-modes)
+
 ## First run
 
 1. Install the .NET 10 SDK for a source checkout. Stop the director before entering setup. From the repository root run the command below. In the Windows server package use **Setup-UnitedFront.cmd**.
@@ -46,7 +52,7 @@ Both modes require a fresh response from the authority on the current Godot conn
 
 Under **Campaign** set **Mission timeout (minutes)** and **Timeout outcome**, save and restart the director. New installations default to 90 real minutes and discard. Existing saved settings override the defaults. A reservation keeps the deadline assigned when accepted. The campaign day waits for outstanding claims even when its clock reaches zero.
 
-- **discard** retires the operation for the rest of the day. No result, control change, casualties or ammo expenditure is recorded.
+- **discard** retires that operation. Multiplayer can issue a replacement immediately. No result, control change, casualties or ammo expenditure is recorded.
 - **failed** applies a normal loss once, including ammo cost, control penalty and modeled NPC attrition. No unobserved kills are credited.
 
 Explicit aborts follow the same policy immediately. A lost connection or rejected result leaves an accepted claim pending until it expires. A mission never claimed cannot be scored. Late results are rejected. A team share before launch expires at the configured time or when the offer disappears, without a battle penalty. Sharing does not reserve a sector. Manual and automatic teams support up to eight pilots and must be formed again after restarting the director.
@@ -83,3 +89,11 @@ For support, include the preview version, scenario, connection mode and sanitize
 ### Interface language
 
 Choose **Interface language** in **F7**, even while disconnected. The **F9** map shares this preference. Changing languages there also updates the connection menu. Mission objectives use the host's campaign language.
+
+## Hosted traffic
+
+HTTPS clients stagger board checks every 60–90 seconds while idle and every 20–30 seconds with F9 open or a team joined. Local HTTP clients keep their configured poll interval. Mission expiry clears old offers immediately and spreads hosted refreshes over 0.5–6 seconds. Claims, results and team actions bypass normal polling. Network failures trigger exponential backoff with jitter. HTTP 429 delays the next attempt by at least 61 seconds.
+
+Combat suspends board checks. Deployed pilots send an empty presence POST every 60–75 seconds. Presence expires after three minutes. Hosted board requests support gzip and the known revision shortcut. A separate pilot claiming a mission no longer invalidates your multiplayer board.
+
+These intervals reduce bursts. Size hosting limits for concurrent players, including guests sharing a public IP. Monitor HTTP 429 responses and your provider’s traffic policies.

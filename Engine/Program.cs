@@ -6,13 +6,19 @@ var stateRoot=Environment.GetEnvironmentVariable("UF_STATE")??Path.Combine(Envir
 Directory.CreateDirectory(stateRoot);
 var setup=new Setup(root,stateRoot);
 var settings=setup.Read();
+var modeArg=Array.IndexOf(args,"--mode");
+if(modeArg>=0){
+    if(modeArg+1>=args.Length||args[modeArg+1] is not ("singleplayer" or "multiplayer"))
+        throw new ArgumentException("Use --mode singleplayer or --mode multiplayer");
+    settings=settings with{director=settings.director with{mode=args[modeArg+1]}};
+}
 var cfg=settings.director;
 foreach(var id in new[]{cfg.scenario,cfg.campaign,cfg.language})
     if(!Regex.IsMatch(id,"^[A-Za-z0-9_-]{1,64}$"))throw new InvalidDataException("Invalid identifier");
 var maps=Directory.GetFiles(Path.Combine(root,"maps"),"*.json").Order().Select(Json.Load<Terrain>).ToDictionary(m=>m.id);
 if(args.Contains("--self-test")){Checks.Run(root,maps,setup.Language(cfg.language));return;}
 using var hostLock=File.Open(Path.Combine(stateRoot,"host.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);
-var folder=Path.Combine(stateRoot,cfg.scenario,cfg.campaign);
+var folder=cfg.Folder(stateRoot);
 Directory.CreateDirectory(stateRoot);
 var tokensPath=Path.Combine(stateRoot,"players.json");
 if(!File.Exists(tokensPath))Json.Store(tokensPath,Json.Encode(new Dictionary<string,string>{{"solo",Json.Random(32)}}));
@@ -32,7 +38,8 @@ if(args.Contains("--setup")){await setup.Run(settings,tokens,maps);return;}
 var lang=setup.Language(cfg.language);
 var scenario=settings.rules??setup.Template(cfg.scenario);
 
-setup.Validate(settings,maps);
+// Campaign verifies the signed primary or recovery copy before accepting the rules.
+setup.Validate(settings,maps,checkSave:false);
 if(tokens.TryGetValue("solo",out var solo))Json.Store(Path.Combine(stateRoot,"solo.token"),solo);
 var url=new Uri(cfg.listen);
 using var service=new Campaign(folder,cfg,scenario,maps,lang,DateTimeOffset.UtcNow);
@@ -55,6 +62,10 @@ builder.Services.AddRateLimiter(options=>{
             PermitLimit=settings.requestsPerMinute,Window=TimeSpan.FromMinutes(1),QueueLimit=0
         }));
 });
+builder.Services.AddResponseCompression(options=>{
+    options.EnableForHttps=true;
+    options.Providers.Add<Microsoft.AspNetCore.ResponseCompression.GzipCompressionProvider>();
+});
 var app=builder.Build();
 object gate=new();
 app.Use(async (ctx,next)=>{
@@ -70,12 +81,18 @@ app.Use(async (ctx,next)=>{
     }
 });
 app.UseRateLimiter();
+app.UseWhen(ctx=>ctx.Request.IsHttps && ctx.Request.Path=="/v1/board",
+    branch=>branch.UseResponseCompression());
 string Pilot(HttpContext ctx)=>(string)ctx.Items["pilot"]!;
 app.MapPost("/v1/team",(HttpContext ctx,TeamRequest request)=>{
     lock(gate)return Results.Json(service.Team(Pilot(ctx),request,DateTimeOffset.UtcNow),Json.Opt);
 });
 app.MapGet("/v1/board",(HttpContext ctx,string? known)=>{
     lock(gate)return Results.Json(service.Board(Pilot(ctx),DateTimeOffset.UtcNow,known),Json.Opt);
+});
+app.MapPost("/v1/presence",(HttpContext ctx)=>{
+    lock(gate)service.Pulse(Pilot(ctx),DateTimeOffset.UtcNow);
+    return Results.NoContent();
 });
 app.MapPost("/v1/claim",(HttpContext ctx,Claim claim)=>{
     lock(gate){var l=service.Reserve(Pilot(ctx),claim,DateTimeOffset.UtcNow);return Results.Ok(new{l.sortie,l.expires});}
@@ -94,8 +111,24 @@ var worker=Task.Run(async ()=>{
         lock(gate)service.Tick(DateTimeOffset.UtcNow);
     }}catch(OperationCanceledException){} catch(Exception e){Console.Error.WriteLine(e.Message);app.Lifetime.StopApplication();}
 });
-Console.WriteLine($"UnitedFront • {scenario.title} • {cfg.listen}");
+Console.WriteLine($"UnitedFront • {cfg.mode} • {scenario.title} • {cfg.listen}");
 Console.WriteLine("Run with --setup while stopped to configure hosting.");
 if(settings.hosted)Console.WriteLine($"Player endpoint https://{settings.address}:{settings.port}");
+Console.WriteLine("Commands: save (checkpoint), stop (save and exit). Ctrl+C also saves.");
+_ = Task.Run(async ()=>{
+    while(!cancel.IsCancellationRequested && await Console.In.ReadLineAsync(cancel) is string line){
+        var command=line.Trim().ToLowerInvariant();
+        if(command is not ("save" or "stop"))continue;
+        try{
+            lock(gate){
+                if(cancel.IsCancellationRequested)return;
+                service.Checkpoint();
+                Console.WriteLine($"Saved war {service.World.campaign} day {service.World.day}.");
+            }
+            if(command=="stop"){app.Lifetime.StopApplication();return;}
+        }catch(IOException e){Console.Error.WriteLine($"Save failed: {e.Message}");}
+    }
+});
+app.Lifetime.ApplicationStopped.Register(()=>{lock(gate)service.Checkpoint();});
 await app.RunAsync();
 await worker;

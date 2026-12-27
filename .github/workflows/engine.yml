@@ -37,6 +37,7 @@ jobs:
       - name: Check browser scripts and two-player HTTPS
         run: |
           node --check Engine/Setup/app.js
+          node tests/recovery.mjs Engine/bin/Release/net10.0/UnitedFront.dll
           node tests/hosting.mjs Engine/bin/Release/net10.0/UnitedFront.dll
       - name: Package player mod
         run: |
@@ -51,6 +52,17 @@ jobs:
           cp -r docs artifacts/server/
           printf '@echo off\r\ncd /d "%%~dp0"\r\nEngine\\UnitedFront.exe --setup\r\npause\r\n' > artifacts/server/Setup-UnitedFront.cmd
           printf '@echo off\r\ncd /d "%%~dp0"\r\nEngine\\UnitedFront.exe\r\npause\r\n' > artifacts/server/Start-UnitedFront.cmd
+      - name: Package and test standalone Linux director
+        run: |
+          dotnet publish Engine/UnitedFront.csproj -c Release -r linux-x64 --self-contained true -o artifacts/linux/Engine
+          cp LICENSE VERSION CONTRIBUTORS.md CHANGELOG.md README.md artifacts/linux/
+          cp -r docs artifacts/linux/
+          UF_STATE="$RUNNER_TEMP/linux-test" artifacts/linux/Engine/UnitedFront --self-test
+      - uses: actions/upload-artifact@v4
+        with:
+          name: UnitedFront-Server-Linux-x64
+          path: artifacts/linux/
+          if-no-files-found: error
       - name: Check package boundaries
         run: |
           test -f artifacts/mod/UnitedFront/Atlas.gd
@@ -83,8 +95,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          for component in Mod Server-Windows-x64; do
+          for component in Mod Server-Windows-x64 Server-Linux-x64; do
             (cd "UnitedFront-$component" && zip -qr "../UnitedFront-$GITHUB_REF_NAME-$component.zip" .)
           done
           sha256sum *.zip > SHA256SUMS.txt
-          gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease --title "UnitedFront $GITHUB_REF_NAME" --notes "Joining a host? Download Mod. Dedicated hosts need Server-Windows-x64. Solo and playing hosts need both. F7 and F9 now offer connection help when offline. Keep existing alpha.7 settings and campaign ID. See [installation](https://github.com/$GH_REPO/blob/$GITHUB_REF_NAME/docs/INSTALLATION.md)." *.zip SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease --title "UnitedFront $GITHUB_REF_NAME" --notes "Joining a host? Download Mod. Hosts choose Server-Windows-x64 or Server-Linux-x64. [Linux setup](https://github.com/$GH_REPO/blob/$GITHUB_REF_NAME/docs/LINUX.md). Solo players need Mod and Server-Windows-x64. Upgrade both ends together. Choose singleplayer or multiplayer in Setup. Includes persistent wars, normalized multiplayer impact and compressed hosted boards. See [installation](https://github.com/$GH_REPO/blob/$GITHUB_REF_NAME/docs/INSTALLATION.md)." *.zip SHA256SUMS.txt

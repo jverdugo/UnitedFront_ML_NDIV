@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { resolve, join } from 'node:path'
 import { once } from 'node:events'
+import { gunzipSync } from 'node:zlib'
 import https from 'node:https'
 import assert from 'node:assert/strict'
 
@@ -46,15 +47,20 @@ function board(token){
     },res=>{res.resume();resolve(res.statusCode)}).on('error',reject)
   })
 }
-function request(token,path,body){
+function request(token,path,body,compress=false){
   return new Promise((resolve,reject)=>{
     const req=https.request('https://127.0.0.1:15443/v1/'+path,{
       ca:readFileSync(file('cert.pem')),method:body?'POST':'GET',
-      headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'}
+      headers:{...(compress?{'Accept-Encoding':'gzip'}:{}),Authorization:'Bearer '+token,'Content-Type':'application/json'}
     },res=>{
-      let data=''
-      res.on('data',chunk=>data+=chunk)
-      res.on('end',()=>resolve({status:res.statusCode,data:data&&JSON.parse(data)}))
+      const parts=[]
+      res.on('data',chunk=>parts.push(chunk))
+      res.on('end',()=>{
+        const bytes=Buffer.concat(parts)
+        const gzip=res.headers['content-encoding']==='gzip'
+        const data=(gzip?gunzipSync(bytes):bytes).toString()
+        resolve({status:res.statusCode,data:data&&JSON.parse(data),gzip,size:bytes.length,raw:Buffer.byteLength(data)})
+      })
     })
     req.on('error',reject)
     req.end(body?JSON.stringify(body):undefined)
@@ -138,6 +144,41 @@ try {
   current.rules.days++
   assert.equal((await admin('/save',current)).status,400)
   console.log('PASS hosting, TLS, two players, access controls, save compatibility')
+  current.rules.days--
+  current.director.mode='invalid'
+  assert.equal((await admin('/save',current)).status,400)
+  current.director.mode='multiplayer'
+  assert.equal((await admin('/save',current)).status,200)
+  await stop()
+  await start(false)
+  const first=(await request(one,'board')).data
+  const second=(await request(two,'board')).data
+  assert.equal(first.mode,'multiplayer')
+  assert.notEqual(first.war_id,after.war_id)
+  assert.equal(first.war_id,second.war_id)
+  const a=first.plans[mission.node], b=second.plans[mission.node]
+  assert.notEqual(a.mission_id,b.mission_id)
+  const ticket=(p,id)=>({mission_id:p.mission_id,file_hash:p.file_hash,sortie_id:id.repeat(32)})
+  const ta=ticket(a,'c'),tb=ticket(b,'d')
+  assert.equal((await request(two,'claim',ta)).status,409)
+  assert.equal((await request(one,'claim',ta)).status,200)
+  const compact=await request(two,'board?known='+second.rev,undefined,true)
+  assert.equal(compact.data.rev,second.rev)
+  assert.equal(compact.data.world,undefined)
+  const full=await request(two,'board',undefined,true)
+  assert.ok(full.gzip && full.size<full.raw)
+  assert.equal(full.data.plans[mission.node].mission_id,b.mission_id)
+  console.log('Board bytes raw / gzip / unchanged',full.raw,full.size,compact.size)
+  assert.equal((await request(two,'claim',tb)).status,200)
+  assert.equal((await request(one,'presence',{})).status,204)
+  const settled=await request(two,'result',{...tb,win:true,beta:3,flight_kills:3,mbt:0})
+  assert.equal(settled.status,200)
+  assert.equal(settled.data.delta.kills,1)
+  assert.equal(settled.data.delta.weight,0.5)
+  const next=(await request(two,'board')).data
+  assert.notEqual(next.plans[mission.node].mission_id,b.mission_id)
+  assert.equal(next.world.report_count,1)
+  console.log('PASS mode selection, isolated save, independent claims and replacement mission')
 } finally {
   await stop()
   rmSync(state,{recursive:true,force:true})

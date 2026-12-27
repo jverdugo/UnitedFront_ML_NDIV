@@ -19,7 +19,9 @@ static class Json {
         File.Move(file+".tmp",file,true);
     }
 }
-record Config(string scenario,double minutes_per_day,string campaign="solo",string listen="http://127.0.0.1:5088",string language="en",int grace_minutes=90,string timeout_outcome="discard");
+record Config(string scenario,double minutes_per_day,string campaign="solo",string listen="http://127.0.0.1:5088",string language="en",int grace_minutes=90,string timeout_outcome="discard",int restart_minutes=15,string mode="singleplayer"){
+    public string Folder(string root)=>mode=="multiplayer"?Path.Combine(root,"multiplayer",scenario,campaign):Path.Combine(root,scenario,campaign);
+}
 record Terrain(string id,string @base,string zone,string beat,int[] allies,int[] enemy,string[] attacks,string[] defenses);
 record Calendar(string start_date,int first_war_day);
 class Units {
@@ -107,14 +109,18 @@ class Front {
     public Reserve? reserve;
 }
 record Result(string mission_id,string file_hash,string sortie_id,bool win,int beta,int mbt,int mlrs=0,int flight_kills=0,bool pyrrhic=false,bool bonus=false,bool setback=false);
-record Report(int day,string node,string kind,int priority,bool win,int beta,int mbt,int mlrs,int tsf,int ammo,Node before,Node after,string mission_id,string sortie_id,string? reason=null,bool pyrrhic=false,bool bonus=false,bool setback=false);
+record WarDelta(int launch_day,int operation,double weight,int control,int kills,int tanks,int guns,int aircraft,int ammo,int active_pilots=0,int sector_pilots=0,int flight_pilots=0);
+record Report(int day,string node,string kind,int priority,bool win,int beta,int mbt,int mlrs,int tsf,int ammo,Node before,Node after,string mission_id,string sortie_id,string? reason=null,bool pyrrhic=false,bool bonus=false,bool setback=false,WarDelta? delta=null);
 class World {
     public string campaign=Json.Random(),player_node="",outcome="";
     public int day=1,turn=1;
     public DateTimeOffset deadline;
+    public DateTimeOffset? restart_at;
     public required Dictionary<string,Node> nodes;
     public required Units stock;
     public Units totals=new();
+    public Dictionary<string,int> contributions=new();
+    public Dictionary<string,double> control_fraction=new(),resource_fraction=new();
     public List<string> played=[];
     public List<string> discarded=[];
     public List<Report> reports=[];
@@ -122,5 +128,7 @@ class World {
     public Front? front;
     public int held=>nodes.Values.Count(x=>x.objective&&x.control>=50);
 }
-record Plan(string node,string kind,int level,int priority,int cost,int guns,int npc,int mbt,int beta,int groups,int seconds,int seed,int turn,string title,string mission_id,string file_hash,string body,string map_id);
-record Lease(string owner,Plan plan,DateTimeOffset expires,string sortie);
+record Plan(string node,string kind,int level,int priority,int cost,int guns,int npc,int mbt,int beta,int groups,int seconds,int seed,int turn,string title,string mission_id,string file_hash,string body,string map_id,int day=0,long deadline=0,int engaged=0);
+record Lease(string owner,Plan plan,DateTimeOffset expires,string sortie,string[]? pilots=null){
+    public string[] Roster()=>pilots??[owner];
+}
