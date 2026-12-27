@@ -35,14 +35,21 @@ Anyone with network access to this endpoint can affect the war while guests are 
 
 ## Team flights
 
-1. Use alpha.4 on the director and participating clients. Connect independently to the same director. The PC hosting the director can use Local. Enter the same NDIV multiplayer headquarters.
-2. The NDIV host selects an available mission sector on F9, then opens **F7 → Team → Share F9 selection**. Give the 12-character code to the pilots in this lobby.
-3. Each teammate opens **F7 → Team**, enters the code and selects **Follow leader**. Confirm the mission title and member count. Reopen the native mission board. All players need the required mods.
-4. The host launches **Fly** in NDIV. One reservation pays for the flight. Only the leader submits results. Allow time for the host to return and synchronize before choosing another operation.
+1. Install alpha.5 on all clients and the director. Connect to the same director and join the same NDIV multiplayer headquarters.
+2. The lobby host selects a sector on F9 and uses **F7 → Team → Share F9 selection**. This explicit choice prevents inspecting a sector from launching a team operation.
+3. **Automatically follow lobby host** is enabled by default. Allow several seconds for the guest to request the current offer. The preference persists locally. To join manually, turn it off and enter the current code in **F7 → Team → Follow leader**.
+4. Confirm the mission title and team count, reopen the mission list and let the host launch. Only the host claims and submits results. To stop following the current mission use Leave. The next shared operation can sync automatically.
 
-Teams include the leader and up to seven followers. The code selects one operation on the director. It does not join the game lobby or authenticate a pilot. The director cannot verify lobby membership. Share codes only with your own session. Sharing filters UnitedFront offers without touching unrelated custom missions. The operation remains available to other flights until the leader claims it at launch.
+Both modes require a fresh response from the authority on the current Godot connection. The director checks a private random value associated with the share. The code alone cannot join a team. This is a trusted-client check. It cannot independently prove NDIV membership against a modified client. If lobby messaging is unavailable or the network authority differs from the lobby host, joining fails closed. Direct, relayed and split-flight NDIV sessions still need live testing.
 
-The team closes after settlement or when the offer disappears. Before launch it expires after three minutes without a leader board refresh. Active reservations retain the mission during flight. Use **Leave / stop sharing** to leave or disband before launch. Returning to the main menu requests departure. Team codes are temporary and reset on director restart. Share again for the next operation.
+## Mission timeout
+
+Under **Campaign** set **Mission timeout (minutes)** and **Timeout outcome**, save and restart the director. New installations default to 90 real minutes and discard. Existing saved settings override the defaults. A reservation keeps the deadline assigned when accepted. The campaign day waits for outstanding claims even when its clock reaches zero.
+
+- **discard** retires the operation for the rest of the day. No result, control change, casualties or ammo expenditure is recorded.
+- **failed** applies a normal loss once, including ammo cost, control penalty and modeled NPC attrition. No unobserved kills are credited.
+
+Explicit aborts follow the same policy immediately. A lost connection or rejected result leaves an accepted claim pending until it expires. A mission never claimed cannot be scored. Late results are rejected. A team share before launch expires at the configured time or when the offer disappears, without a battle penalty. Sharing does not reserve a sector. Manual and automatic teams support up to eight pilots and must be formed again after restarting the director.
 
 ## Connect in the game
 

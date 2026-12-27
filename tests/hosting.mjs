@@ -67,6 +67,11 @@ try {
   assert.equal((await fetch(origin+'/manage')).status,403)
   assert.equal((await admin('/save',{},'https://example.org')).status,403)
   const {current,templates}=await (await admin()).json()
+  assert.equal(current.director.grace_minutes,90)
+  assert.equal(current.director.timeout_outcome,'discard')
+  for(const option of [{grace_minutes:0},{grace_minutes:1441},{timeout_outcome:'unknown'}]){
+    assert.equal((await admin('/save',{...current,director:{...current.director,...option}})).status,400)
+  }
   current.director.listen='http://127.0.0.1:15088'
   Object.assign(current,{requestsPerMinute:30,hosted:true,address:'127.0.0.1',port:15443,rules:templates[current.director.scenario]})
   assert.equal((await admin('/save',{...current,address:'wrong.example'})).status,400)
@@ -98,9 +103,13 @@ try {
   assert.equal((await fetch('http://127.0.0.1:15088/v1/board',{headers:{Authorization:'Bearer '+guest}})).status,401)
   const plans=(await request(one,'board')).data.plans
   const mission=Object.values(plans)[0]
-  const host=await request(one,'team',{action:'share',mission_id:mission.mission_id})
+  const proof="b".repeat(64)
+  const host=await request(one,'team',{action:'share',proof,mission_id:mission.mission_id})
   assert.equal(host.status,200)
-  const wing=await request(guest,'team',{action:'join',code:host.data.team.code})
+  const code=host.data.team.code
+  assert.equal((await request(guest,'team',{action:'join',code})).status,409)
+  assert.equal((await request(guest,'team',{action:'join',code,proof:'c'.repeat(64)})).status,409)
+  const wing=await request(guest,'team',{action:'join',code,proof})
   assert.equal(wing.status,200)
   assert.equal(wing.data.team.members,2)
   assert.deepEqual(Object.values(wing.data.plans),[mission])

@@ -31,6 +31,10 @@ var pending=""
 var rejected=""
 var last_clock=-1
 var enabled=false
+var lobby
+var timeout_seconds=5400
+var claim_limit=0
+var board_limit=0
 var connections
 const PROFILE="user://uf_connection.json"
 
@@ -66,6 +70,10 @@ func connect_service():
 	enabled=true
 	catalog=load(DIR+"Catalog.gd").new()
 	catalog.setup(self)
+	lobby=load(DIR+"LobbySync.gd").new()
+	lobby.name="LobbySync"
+	add_child(lobby)
+	lobby.setup(self)
 	connections=load(DIR+"Connections.gd").new()
 	add_child(connections)
 	connections.setup(self)
@@ -84,6 +92,8 @@ func switch_host(profile,credential,data):
 	f.store_string(JSON.stringify(profile))
 	f.close()
 	http.cancel_request()
+	lobby.reset_session()
+	claim_limit=0
 	action=""
 	config=profile
 	token=credential
@@ -120,7 +130,11 @@ func response(result,code,_headers,body):
 	if kind!="board": queue.pop_front()
 	if code<200 or code>=300:
 		notice="blocked"
-		if kind=="claim": rejected=pending
+		if kind=="claim":
+			rejected=pending
+			if not queue.is_empty() and queue[0][0] in ["cancel","result"]: queue.pop_front()
+			claim_limit=0
+		if kind in ["result","cancel"]: claim_limit=0
 		if kind=="team": connections.team_result(false)
 		if code==401: token=""
 		online=code!=401
@@ -133,12 +147,14 @@ func response(result,code,_headers,body):
 		var data=JSON.parse_string(body.get_string_from_utf8())
 		if data is Dictionary and data.has("remaining"):
 			director.end_ms=Time.get_ticks_msec()+int(data.remaining*1000)
+			board_limit=director.end_ms
 			if data.has("world"): apply_board(data)
 			elif notice=="offline": notice="pending"
 		if kind=="team": connections.team_result(data is Dictionary and data.has("world"))
 	else:
 		rev=""
 		timer=0
+		if kind in ["result","cancel"]: claim_limit=0
 		notice="update" if kind=="result" else "pending"
 
 func apply_board(data):
@@ -150,7 +166,10 @@ func apply_board(data):
 		p.op=JSON.parse_string(p.body)
 		if not p.op is Dictionary or p.op.title!=p.title or p.op._uf.mission!=p.mission_id or p.op._uf.campaign!=data.world.campaign: return
 		offers[k]=p
+	timeout_seconds=clampi(int(data.get("timeout_seconds",5400)),60,86400)
+	board_limit=Time.get_ticks_msec()+int(data.remaining*1000)
 	team=data.team if data.get("team") is Dictionary else {}
+	lobby.observe_board()
 	var fresh=world.get("campaign")!=data.world.campaign
 	world=data.world
 	if world.front==null: world.front={}
@@ -248,12 +267,27 @@ func _process(dt):
 	var sc=get_tree().current_scene
 	var combat=is_instance_valid(sc) and sc.has_method("my_tsf")
 	var r=trace.report
+	var now=Time.get_ticks_msec()
+	if claim_limit>0 and now>=claim_limit:
+		if action in ["claim","cancel","result"]:
+			http.cancel_request()
+			action=""
+		queue=queue.filter(func(job): return not job[0] in ["claim","cancel","result"])
+		rejected=pending
+		claim_limit=0
+		rev=""
+		timer=0
+		notice="expired"
+	if not combat: lobby.update()
 	if combat:
 		in_battle=true
-		if not r.is_empty() and not r.watch and pending=="" and team.get("leader",true):
+		var net=get_node_or_null("/root/Net")
+		var remote=net!=null and net.has_method("online") and net.online()
+		var can_claim=team.get("leader",true) and (not remote or (net.has_method("is_host") and net.is_host()))
+		if not r.is_empty() and not r.watch and pending=="" and can_claim:
+			claim_limit=now+timeout_seconds*1000
 			pending=r.sortie_id
 			enqueue("claim","/v1/claim",HTTPClient.METHOD_POST,{"mission_id":r.mission_id,"file_hash":r.operation_hash,"sortie_id":pending,"extensions":extensions})
-		var net=get_node_or_null("/root/Net")
 		var hud=sc.get("hud")
 		if is_instance_valid(hud) and net!=null: trace.read_rows(hud.get("results"),hud.get("grade"),net.get("my_slot"))
 	elif in_battle and is_instance_valid(sc) and sc.scene_file_path in ["res://menu.tscn","res://scenes/chibi_lobby.tscn"]:
@@ -265,6 +299,9 @@ func _process(dt):
 			else: enqueue("cancel","/v1/claim/"+pending,HTTPClient.METHOD_DELETE,null)
 		pending=""
 		trace.reset()
+	if not in_battle and not online and board_limit>0 and now>=board_limit and claim_limit==0 and not plans.is_empty():
+		sync_files({})
+		rev=""
 	if panel!=null and panel.visible and last_clock!=int(Time.get_ticks_msec()/1000):
 		last_clock=int(Time.get_ticks_msec()/1000)
 		panel.queue_redraw()
@@ -277,10 +314,6 @@ func _process(dt):
 		if token=="":
 			timer=3
 			return
-	if not team.is_empty() and not in_battle and queue.is_empty() and is_instance_valid(sc):
-		var back_at_solo=sc.scene_file_path==probe.BASE and probe.allowed() and not connections.multiplayer_base()
-		if sc.scene_file_path=="res://menu.tscn" or back_at_solo:
-			enqueue("team","/v1/team",HTTPClient.METHOD_POST,{"action":"leave"})
 	if not queue.is_empty():
 		var job=queue[0]
 		send(job[0],job[1],job[2],job[3])

@@ -16,6 +16,7 @@ var cancel_button
 var team_button
 var squad=AcceptDialog.new()
 var code=LineEdit.new()
+var auto_follow=CheckBox.new()
 var share=Button.new()
 var join=Button.new()
 var leave=Button.new()
@@ -40,11 +41,13 @@ func setup(g):
 	add_child(squad)
 	var stack=VBoxContainer.new()
 	squad.add_child(stack)
-	for control in [summary,share,code,copy_code,join,leave,team_feedback]:
+	for control in [auto_follow,summary,share,code,copy_code,join,leave,team_feedback]:
 		stack.add_child(control)
 	for label in [summary,team_feedback]:
 		label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 		label.custom_minimum_size=Vector2(285,62)
+	auto_follow.button_pressed=game.lobby.automatic
+	auto_follow.toggled.connect(game.lobby.set_auto)
 	code.max_length=12
 	copy_code.pressed.connect(func():
 		if not game.team.is_empty(): DisplayServer.clipboard_set(game.team.code))
@@ -91,6 +94,7 @@ func refresh_language():
 	mode.set_item_text(2,words.guestHost)
 	team_button.text=words.team
 	squad.title="UnitedFront  /  "+words.team
+	auto_follow.text=words.autoFollow
 	share.text=words.share
 	join.text=words.join
 	leave.text=words.leave
@@ -182,13 +186,15 @@ func open_team(_action):
 func refresh_team():
 	var selected=game.atlas.selected if game.atlas!=null else ""
 	var active=not game.team.is_empty()
-	var ready=game.online and multiplayer_base() and allowed()
+	var ready=game.lobby.ready_at_base()
+	var host=game.lobby.leader
 	share.disabled=not ready or not game.plans.has(selected) or active
 	join.disabled=not ready or active
 	leave.disabled=not active or not game.online or not allowed()
 	copy_code.visible=active
-	share.visible=not active
-	join.visible=not active
+	share.visible=not active and host
+	join.visible=not active and not host
+	code.visible=active or not host
 	leave.visible=active
 	if not active and not code.editable: code.clear()
 	code.editable=not active
@@ -199,16 +205,19 @@ func refresh_team():
 		summary.text=role+"  /  "+str(int(game.team.members))+"\n"+p.get("title",words.missingMod)
 	else:
 		summary.text=words.teamHelp if ready else words.teamBase
-		if ready and game.plans.has(selected): summary.text=game.plans[selected].title
+		if ready and host and game.plans.has(selected): summary.text=game.plans[selected].title
 
 func team_action(kind):
 	if not allowed() or not game.online or (kind!="leave" and not multiplayer_base()): return
-	var payload={"action":kind}
 	if kind=="share":
 		if game.atlas==null or not game.plans.has(game.atlas.selected): return
-		payload.mission_id=game.plans[game.atlas.selected].mission_id
-	if kind=="join": payload.code=code.text.strip_edges().to_lower()
-	game.enqueue("team","/v1/team",HTTPClient.METHOD_POST,payload)
+		if not game.lobby.share(game.plans[game.atlas.selected].mission_id): return
+	elif kind=="join":
+		var value=code.text.strip_edges().to_lower()
+		if value.length()!=12 or not game.lobby.request_offer(value):
+			team_result(false)
+			return
+	else: game.lobby.clear_team()
 	refresh_team()
 	team_feedback.text=words.testing
 

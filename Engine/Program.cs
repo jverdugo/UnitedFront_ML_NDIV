@@ -84,7 +84,7 @@ app.MapPost("/v1/result",(HttpContext ctx,Result result)=>{
     lock(gate)return Results.Json(service.Submit(Pilot(ctx),result,DateTimeOffset.UtcNow),Json.Opt);
 });
 app.MapDelete("/v1/claim/{id}",(HttpContext ctx,string id)=>{
-    lock(gate)service.Cancel(Pilot(ctx),id);
+    lock(gate)service.Cancel(Pilot(ctx),id,DateTimeOffset.UtcNow);
     return Results.Ok(new{released=true});
 });
 var cancel=app.Lifetime.ApplicationStopping;

@@ -19,7 +19,7 @@ sealed class Setup(string root,string state){
         var c=value.director;
         if(!Ids("scenarios").Contains(c.scenario)||!Ids("lang").Contains(c.language)||
            !Regex.IsMatch(c.campaign,@"\A[A-Za-z0-9_-]{1,64}\z")||
-           c.minutes_per_day is <0.05 or >1440||c.grace_minutes is <1 or >120||
+           c.minutes_per_day is <0.05 or >1440||c.grace_minutes is <1 or >1440||c.timeout_outcome is not ("discard" or "failed")||
            !Uri.TryCreate(c.listen,UriKind.Absolute,out var uri)||uri.Port<1||c.listen!=$"http://127.0.0.1:{uri.Port}")
             throw new InvalidDataException("Check campaign ID, clock and local port.");
         var spec=value.rules??Template(c.scenario);

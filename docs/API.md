@@ -31,9 +31,9 @@ Every request requires an Authorization header using the Bearer scheme. Use appl
 | Method | Endpoint | Behavior |
 |---|---|---|
 | GET | /v1/board | Current world, scenario policy, maps, forecasts, clock and mission offers. Use the optional known query parameter with the last revision to skip unchanged payloads. |
-| POST | /v1/team | Send action share with mission_id, join with code, or leave. Returns a full board. Invalid or expired codes return 409. |
+| POST | /v1/team | Send action share with mission_id, join with code and mission_id, or leave. Both share and join require the same 64-hex proof delivered privately over the lobby connection. Returns a full board. Invalid or expired codes return 409. |
 | POST | /v1/claim | Reserve the offer and ammunition. Send mission_id, file_hash, a fresh 32-hex sortie_id and detected extensions. |
-| DELETE | /v1/claim/{id} | Release the caller's reservation using the sortie ID. |
+| DELETE | /v1/claim/{id} | Retire the caller's reservation using the sortie ID. |
 | POST | /v1/result | Send mission_id, file_hash, sortie_id, win, beta, mbt, mlrs and flight_kills. |
 
 A full board includes team (null when independent) with code, node, mission_id, leader and members. Teammates receive the same operation bytes during the leader’s lease. See [team flights](HOSTING.md#team-flights). The director issues keyed mission identifiers. Clients verify exact operation bytes against the supplied SHA-256 hash. The service checks active claim ownership, expiry and deployment bounds. Retrying a settled sortie returns the previous receipt without applying it again. Different sectors can have concurrent claims. Day rollover waits for active reservations to resolve or expire.

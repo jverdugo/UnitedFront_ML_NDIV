@@ -31,7 +31,7 @@ function tab(id) {
 for(const b of document.querySelectorAll('nav button')) b.onclick=()=>tab(b.dataset.tab)
 function field(parent,obj,name,options,changed) {
   const val=obj[name]
-  const title=name.replaceAll('_',' ')
+  const title=name==='grace_minutes'?'Mission timeout (minutes)':name.replaceAll('_',' ')
   const label=add(parent,'label',title[0].toUpperCase()+title.slice(1))
   const input=add(label,options?'select':'input')
   if(options) for(const id of options) add(input,'option',id)
@@ -106,6 +106,7 @@ $('unlock').onclick=run(async()=>{
   const c=settings.director
   field($('fields'),c,'scenario',Object.keys(data.templates),()=>rules(true))
   for(const id of ['campaign','minutes_per_day','grace_minutes']) field($('fields'),c,id)
+  field($('fields'),c,'timeout_outcome',['discard','failed'])
   field($('fields'),c,'language',data.languages)
   $('rate').value=settings.requestsPerMinute
   $('local').value=new URL(c.listen).port||80

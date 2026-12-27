@@ -13,7 +13,8 @@ Stop the service before editing [Engine/director.json](../Engine/director.json).
 | scenario | Japan1998 | Filename without the extension in [scenarios](../Engine/scenarios/) |
 | campaign | solo | Save slot under that scenario. Use a new ID to start over. |
 | minutes_per_day | 10 | Real minutes per day, from 0.05 to 1440. An existing deadline remains in effect. |
-| grace_minutes | 15 | Maximum lifetime of a claim from launch, from 1 to 120 minutes |
+| grace_minutes | 90 | Mission timeout in real minutes from the accepted claim, 1 to 1440. Shared by solo and team missions. |
+| timeout_outcome | discard | discard retires the operation until the next day with no war impact. failed settles one loss. |
 | language | en | Shared objective text. English and Spanish are provided. |
 | listen | http://127.0.0.1:5088 | IPv4 loopback endpoint. Match the port in the installed client. |
 
@@ -24,7 +25,8 @@ For a slower campaign on the second front, try this configuration.
   "scenario": "kyoto98",
   "campaign": "biwa-01",
   "minutes_per_day": 20,
-  "grace_minutes": 15,
+  "grace_minutes": 90,
+  "timeout_outcome": "discard",
   "language": "en",
   "listen": "http://127.0.0.1:5088"
 }

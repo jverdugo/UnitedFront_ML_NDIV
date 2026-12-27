@@ -12,7 +12,7 @@ sealed class Generator(Scenario s, Dictionary<string,Terrain> maps, Dictionary<s
         Dictionary<string,Plan> offers=[];
         if(w.outcome!="")return offers;
         foreach(var (id,n) in w.nodes){
-            if(n.beta<10||w.played.Contains(id))continue;
+            if(n.beta<10||w.discarded.Contains(id)||w.played.Contains(id))continue;
             int p=n.level==4||n.weight==3&&n.control<55?2:n.level>=3||n.weight>=2?1:0;
             string kind=n.control<=0?"Attack":n.level==2||w.stock.ammo<2*s.costs[p]||n.level==1&&w.day%3==0?"Escort":n.level>=3?"Defense":"Attack";
             int cost=kind=="Escort"?Math.Min(4,s.costs[p]):s.costs[p];

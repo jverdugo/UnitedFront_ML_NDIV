@@ -1,6 +1,11 @@
 # Changelog
 
-## 0.9.0-alpha.4 — Team preview (unreleased)
+## 0.9.0-alpha.5 — Lobby synchronization preview (unreleased)
+
+- Automatic following and optional manual codes both use a live lobby handshake.
+- Configurable 90-minute mission timeout with discard or failed settlement. Upgrade all clients and the director together.
+
+## 0.9.0-alpha.4 — Team preview
 
 - Optional guest access on the hosted HTTPS listener, disabled by default.
 - Shared missions through F7 team codes with one leader claim and one settlement.

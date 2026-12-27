@@ -1,16 +1,16 @@
 # UnitedFront
 
-**Early prototype · 0.9.0-alpha.4 · Unofficial campaign mod for Never Die in Vain**
+**Early prototype · 0.9.0-alpha.5 · Unofficial campaign mod for Never Die in Vain**
 
 UnitedFront gives individual sorties a place in a persistent war. A separate C# director advances the front, assigns reinforcements and generates operations for the game's existing mission board. The Godot client displays the war on an F9 map and reports completed sorties back to the director.
 
 In the opening Japan1998 scenario, Moji faces a critical defense while Hakata needs an escort. Holding Moji protects territory. Delivering the convoy replenishes ammunition for later operations. The director keeps fighting in sectors you leave unattended.
 
-**[Windows preview builds](https://github.com/jverdugo/UnitedFront_ML_NDIV/actions/workflows/engine.yml?query=branch%3Afeature%2Fteam-sync) · [Install the client](docs/INSTALLATION.md) · [Host a campaign](docs/HOSTING.md) · [Campaign rules](docs/CONFIGURATION.md)**
+**[Windows preview builds](https://github.com/jverdugo/UnitedFront_ML_NDIV/actions/workflows/engine.yml?query=branch%3Afeature%2Flobby-sync) · [Install the client](docs/INSTALLATION.md) · [Host a campaign](docs/HOSTING.md) · [Campaign rules](docs/CONFIGURATION.md)**
 
 ## Get started
 
-For **0.9.0-alpha.4**, open the latest successful hosting workflow above and download **UnitedFront-Windows-x64** under **Artifacts**. Extract the archive before launching anything. The package includes the director and its runtime. The [alpha.1 prerelease](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/tag/v0.9.0-alpha.1) predates F7 and browser setup.
+For **0.9.0-alpha.5**, open the latest successful hosting workflow above and download **UnitedFront-Windows-x64** under **Artifacts**. Extract the archive before launching anything. The package includes the director and its runtime. The [alpha.1 prerelease](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/tag/v0.9.0-alpha.1) predates F7 and browser setup.
 
 | What you want to do | Steps |
 |---|---|
@@ -24,7 +24,7 @@ At **Sorties** or a connected multiplayer headquarters, wait for your character 
 
 ## Fly the same operation
 
-Connect to the same director and join the same NDIV multiplayer lobby. The host selects an available sector on **F9**, then uses **F7 → Team → Share F9 selection**. Other pilots enter that code in **F7 → Team → Follow leader**. Reopen the mission list and let the host launch. The director reserves one operation and records one result. [Guest access and team rules](docs/HOSTING.md#team-flights)
+Connect to the same director and join the same NDIV multiplayer lobby. The host selects an available sector on **F9**, then uses **F7 → Team → Share F9 selection**. Other pilots automatically follow the host. Disable **Automatically follow lobby host** in **F7 → Team** to enter a code manually. Both modes require the live lobby handshake. The director discards unfinished claims after 90 minutes by default. Reopen the mission list and let the host launch. The director reserves one operation and records one result. [Guest access and team rules](docs/HOSTING.md#team-flights)
 
 ## What you can try
 
@@ -41,7 +41,7 @@ Connect to the same director and join the same NDIV multiplayer lobby. The host 
 
 Use Windows x64, a compatible copy of Never Die in Vain and the .NET 10 SDK. The target game version is NDIV 0.7.11-alpha. The game, runtime binaries and personal saves are excluded from this repository.
 
-1. Check out `feature/team-sync` for the hosting preview. Open a terminal at the repository root.
+1. Check out `feature/lobby-sync` for the hosting preview. Open a terminal at the repository root.
 2. Run the self-tests before starting a campaign.
 
 ~~~sh

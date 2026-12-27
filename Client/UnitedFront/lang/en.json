@@ -137,6 +137,8 @@
   "testing": "Testing connection…",
   "guestHost": "Hosted • Guest (no invite)",
   "copyCode": "Copy team code",
+  "autoFollow": "Automatically follow lobby host",
+  "expired": "Mission expired",
   "team": "Team",
   "share": "Share F9 selection",
   "join": "Follow leader",
@@ -144,7 +146,7 @@
   "code": "Team code",
   "leader": "Flight leader",
   "wing": "Following leader",
-  "teamHelp": "Select a mission sector on F9 to share it, or enter the leader’s code.",
+  "teamHelp": "Host shares the F9 selection. Guests follow automatically or enter this lobby’s team code.",
   "teamBase": "Connect to the same director and enter multiplayer headquarters.",
   "teamDone": "Board updated. Reopen the mission list.",
   "teamError": "Check the code and mission availability."
