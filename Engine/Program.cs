@@ -1,6 +1,7 @@
 using System.Threading.RateLimiting;
 using System.Net;
 using System.Text.RegularExpressions;
+Formations.Validate();
 var root=AppContext.BaseDirectory;
 var stateRoot=Environment.GetEnvironmentVariable("UF_STATE")??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"UnitedFront");
 Directory.CreateDirectory(stateRoot);
@@ -11,6 +12,10 @@ if(modeArg>=0){
     if(modeArg+1>=args.Length||args[modeArg+1] is not ("singleplayer" or "multiplayer"))
         throw new ArgumentException("Use --mode singleplayer or --mode multiplayer");
     settings=settings with{director=settings.director with{mode=args[modeArg+1]}};
+}
+if(args.Contains("--front92")){
+    settings=settings with{hosted=false,rules=setup.Template("Japan1998Front"),
+        director=settings.director with{mode="singleplayer",scenario="Japan1998Front",campaign="Front92"}};
 }
 var cfg=settings.director;
 foreach(var id in new[]{cfg.scenario,cfg.campaign,cfg.language})
@@ -57,6 +62,8 @@ var metrics=settings.telemetryEnabled?new ServerTelemetry(stateRoot,cfg.mode,set
 using var service=new Campaign(folder,cfg,scenario,maps,lang,DateTimeOffset.UtcNow,metrics);
 using var tlsMetrics=settings.hosted && metrics!=null?HostedTls.Listen(metrics):null;
 var minimumClient=Version.Parse(settings.minimumClientVersion);
+if((scenario.intelligence!=null||scenario.nodes.Count+scenario.detachments.Count>24)&&minimumClient<new Version(0,92,0))
+    minimumClient=new Version(0,92,0);
 var builder=WebApplication.CreateBuilder(args);
 builder.WebHost.ConfigureKestrel(k=>{
     k.Limits.MaxRequestBodySize=16384;
@@ -98,7 +105,7 @@ app.Use(async (ctx,next)=>{
 app.UseRateLimiter();
 app.Use(async (ctx,next)=>{
     ctx.Response.Headers["X-UF-Director"]=Setup.Release;
-    ctx.Response.Headers["X-UF-Min-Client"]=settings.minimumClientVersion;
+    ctx.Response.Headers["X-UF-Min-Client"]=minimumClient.ToString();
     var client=ctx.Request.Headers["X-UF-Client"].ToString();
     // Headerless 0.91 preview builds predate version negotiation.
     if(Setup.ParseRelease(client==""?"0.91.0":client) is not Version release || release<minimumClient){

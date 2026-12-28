@@ -1,16 +1,24 @@
 # UnitedFront
 
-**Early prototype · 0.91.3 · Unofficial campaign mod for Never Die in Vain**
+**Community preview · 0.92.0 · Unofficial campaign mod for Never Die in Vain**
 
 UnitedFront gives individual sorties a place in a persistent war. A separate C# director advances the front, assigns reinforcements and generates operations for the game's existing mission board. The Godot client displays the war on an F9 map and reports completed sorties back to the director.
 
-In the opening Japan1998 scenario, Moji faces a critical defense and Hakata needs a supply defense. Hold the Seawall command post and hunt the designated Laser group for reserve tanks. Holding Hakata replenishes ammunition for later operations. The director keeps fighting in sectors you leave unattended.
+The Northern Supply Front opens with 100,000 deployed personnel facing one million BETA. Reconnaissance limits what you see. Protect airfields and supply routes, respond to installation raids and keep seven objectives and your base through day 90.
 
 **[Published builds](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases) · Players download Mod. Hosts choose Windows or Linux x64 · [Install the client](docs/INSTALLATION.md) · [Host a campaign](docs/HOSTING.md) · [Campaign rules](docs/CONFIGURATION.md)**
 
-## Upgrading to 0.91.3
+## Expanded supply front
 
-Install the **0.91.3 Mod** before joining. Directors reject versions below 0.91.2, and 0.91.2 can show the wrong hunt instructions. F7 reports compatibility after a successful handshake. You can preview and copy a local diagnostic report without sharing your address or credentials.
+Run **Start-Front92.bat** to play the expanded solo campaign alongside an older save. Choose Local in F7. Select a sector in F9 to see unit designations, flags and strength. [Customize the order of battle](docs/ATLAS.md#formation-names-and-flags).
+
+Fresh installs select **Japan1998Front**. Hosts can use **Setup → Campaign → Load 25-sector front** for multiplayer. Use a new campaign ID. The original Japan1998 scenario remains available for existing campaigns. The expanded board requires the 0.92.0 player mod.
+
+F9 shows supply direction, cut routes, and human reconnaissance. Select a sector to trace its supply chain and read the latest contact report. Confirmed reports expose operation details before launch. Fog conceals distant forces and shortens warning time. [Campaign rules](docs/CONFIGURATION.md#expanded-supply-front) · [Map symbols](docs/ATLAS.md#supply-and-reconnaissance)
+
+## Joining the 0.92.0 test
+
+Install the **0.92.0 Mod** for the expanded front. F7 reports compatibility after a successful handshake. You can preview and copy a local diagnostic report without sharing your address or credentials.
 
 On Seawall, hold the forward post for **10, 15 or 20 minutes**. F9 shows the designated Laser group, its arrival time and the available support. Destroying the group calls reinforcements while the hold continues. A Fort-class may guard the target.
 
@@ -22,15 +30,15 @@ In **Setup → Campaign → Mode**, choose **singleplayer** for one-to-one impac
 
 ## War lifecycle
 
-Use **0.91.3 on both ends**. The client reconciles mission files with the active director and war. In the server console type `save` for a checkpoint or `stop` to save and exit. After victory or defeat the server starts a new war after 15 minutes by default. [Recovery, rotation and cleanup](docs/CONFIGURATION.md#saving-and-restarting)
+Match the player mod to the director version. The client reconciles mission files with the active director and war. In the server console type `save` for a checkpoint or `stop` to save and exit. After victory or defeat the server starts a new war after 15 minutes by default. [Recovery, rotation and cleanup](docs/CONFIGURATION.md#saving-and-restarting)
 
 ## F9 customization
 
 [Configure cities, hives, field markers and temporary sectors](docs/ATLAS.md). Keep existing custom artwork backed up during upgrades.
 
-## Online91 playtest
+## Hosted 0.92.0 playtest
 
-In **Setup → Campaign**, select **Load online test**, review the rules and save. This selects a separate Japan1998 campaign with 90 two-hour days. It preserves the existing network settings. [Grace periods and campaign rules](docs/CONFIGURATION.md#end-of-a-war) · [Flight events](docs/TELEMETRY.md#flight-events)
+In **Setup → Campaign**, select **Load 25-sector front**, review the rules and save. This selects a separate Japan1998Front campaign with 90 two-hour days. It preserves the existing network settings. [Grace periods and campaign rules](docs/CONFIGURATION.md#end-of-a-war) · [Flight events](docs/TELEMETRY.md#flight-events)
 
 ## Community playtests
 

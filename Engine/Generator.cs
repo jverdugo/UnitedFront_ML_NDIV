@@ -12,22 +12,31 @@ sealed class Generator(Scenario s, Dictionary<string,Terrain> maps, Dictionary<s
     public Dictionary<string,Plan> Orders(World w,string? stream=null){
         Dictionary<string,Plan> offers=[];
         if(w.phase!="active")return offers;
+        var picture=new Theater(s,w);
         foreach(var (id,n) in w.nodes){
             // Smaller remnants are resolved by the daily sector battle.
             if(n.beta<1000||stream==null&&(w.discarded.Contains(id)||w.played.Contains(id)))continue;
-            int p=n.level==4||n.weight==3&&n.control<55?2:n.level>=3||n.weight>=2?1:0;
+            int p=n.defending!=null||n.level==4||n.weight==3&&n.control<55?2:n.level>=3||n.weight>=2?1:0;
             bool counterattack=n.control<=0||n.level==3&&n.control>=50;
             bool resupply=n.level==2||w.stock.ammo<2*s.costs[p]||n.level==1&&w.day%3==0;
             string kind=stream!=null&&w.stock.ammo<s.costs[p]?"Escort":counterattack?"Attack":resupply?"Escort":n.level>=3?"Defense":"Attack";
+            if(!picture.Supplied(id)&&n.control>0)kind="Escort";
             int cost=kind=="Escort"?Math.Min(4,s.costs[p]):s.costs[p];
-            if(w.stock.ammo<cost&&stream==null)continue;
+            if(w.stock.ammo<cost&&stream==null){
+                if(s.intelligence==null)continue;
+                kind="Escort";cost=Math.Min(4,cost);
+            }
+            if(n.defending!=null)kind="Defense";
             cost=Math.Min(w.stock.ammo,cost);
-            offers[id]=Build(w,id,n,maps[n.map_id],kind,p,cost,stream);
+            offers[id]=Build(w,id,n,maps[n.map_id],kind,p,cost,stream,picture);
         }
         return offers;
     }
-    internal Plan Build(World w,string id,Node n,Terrain m,string kind,int priority,int cost,string? stream=null){
-        int seed=82000000+w.day*32+w.nodes.Keys.ToList().IndexOf(id);
+    internal Plan Build(World w,string id,Node n,Terrain m,string kind,int priority,int cost,string? stream=null,Theater? picture=null){
+        picture??=new Theater(s,w);
+        bool connected=picture.Supplied(id);
+        int confidence=s.intelligence==null?2:picture[id].confidence;
+        int seed=82000000+w.day*(s.intelligence==null?32:64)+w.nodes.Keys.ToList().IndexOf(id);
         bool escort=kind=="Escort",attack=kind=="Attack";
         int rotation=w.day-1+w.nodes.Keys.ToList().IndexOf(id);
         if(stream!=null){
@@ -42,10 +51,13 @@ sealed class Generator(Scenario s, Dictionary<string,Terrain> maps, Dictionary<s
         bool wallDelivery=wall && escort;
         if(wall){kind="Defense";escort=false;}
         int tanks=Math.Min(n.mbt,8-priority*2);
-        int guns=Math.Min(n.mlrs,Math.Min(2,(w.stock.ammo-cost)/3));
+        bool freight=s.nodes[s.@base].facility==null||n.logistics>0;
+        int guns=connected&&freight?Math.Min(n.mlrs,Math.Clamp((w.stock.ammo-cost)/3,0,2)):0;
         cost+=3*guns;
-        int npc=s.npc_flights&&n.tsf>=2&&w.stock.ammo>=cost+s.flight?Math.Min(s.flight,n.tsf):0;
+        int npc=connected&&s.npc_flights&&n.tsf>=2&&w.stock.ammo>=cost+s.flight?Math.Min(s.flight,n.tsf):0;
         cost+=npc;
+        bool strike=(attack||escort)&&picture.AirCover(id)&&w.stock.ammo>=cost+3;
+        if(strike)cost+=3;
         int seconds=attack?0:escort?600:600+300*priority;
         int quota=120+60*priority;
         var grade=new[]{"C","B","A","S"}[n.level-1];
@@ -66,6 +78,10 @@ sealed class Generator(Scenario s, Dictionary<string,Terrain> maps, Dictionary<s
         int[] rear=Offset(0,-1250),front=Offset(0,180),relay=Offset(-620,-100);
         int[] target=attack?Offset(1050,600):Offset(760,-100);
         place["rear"]=new{kind="fcp",at=rear,face};
+        if(n.infantry>=100&&!attack)
+            place["garrison"]=new{kind="defence",prefab="pillbox",at=Offset(210,180),facing=face};
+        if(strike)Event("air_support",Time(40),["bombers",attack?"op_cluster":"op_raiders",15]);
+        if(n.defending!=null)Event("site",Time(6),["packsay","HQ",Radio("postHold",front)+" / "+n.name]);
         if(!escort)place["front"]=new{kind="fcp",at=front,face};
         // Terrain is not available to the director. Screen an off-map delivery with the flight.
         if(escort){
@@ -161,21 +177,47 @@ sealed class Generator(Scenario s, Dictionary<string,Terrain> maps, Dictionary<s
         int groups=2+priority,cap=320+120*n.level;
         place["flank_gate"]=new{kind="spawn",at=Offset(rotation%2==0?-3200:3200,1900),pace="flank"};
         var flank=new{label="FLANK",start=false,size=60*n.level,mix=priority==2?"heavy":"light",first=0,every=75,waves=groups,max_alive=cap,toward=a,speed=15};
-        Event("flank_on",Time(escort?55+rotation%3*10:240+rotation%3*45),["waves","flank","on"],["urgent","cp_op_flank"]);
-        Event("supply",Time(escort?120:330),["supply_drop"],["say","cp_op_supply_inbound"]);
+        int flankAt=escort?55+rotation%3*10:240+rotation%3*45;
+        if(s.intelligence is {} intel){
+            if(confidence==0)flankAt=Math.Max(30,flankAt-intel.ambush_seconds);
+            else {
+                int warning=confidence==2?intel.warning_seconds:Math.Max(3,intel.warning_seconds/3);
+                Event("recon_warning",Time(Math.Max(4,flankAt-warning)),["say","cp_op_flank"]);
+            }
+            // A reserve herd emerging behind the line represents a tunnel breakout.
+            if(n.beta>=10000||n.opened_day>0){
+                int[] breach=Offset(rotation%2==0?950:-950,-680);
+                place["tunnel"]=new{kind="herd",count=35+20*priority,at=breach,mix="light",
+                    orders="advance",route=new[]{a},reserve=true};
+                int emergence=flankAt+(confidence==2?90:confidence==1?45:10);
+                if(confidence==2)Event("seismic",Time(emergence-30),["packsay","HQ",Radio("hunt",breach)]);
+                Event("emerge",Time(emergence),["release","op_tunnel"],["urgent","cp_op_flank"]);
+            }
+        }
+        Event("flank_on",Time(flankAt),["waves","flank","on"],["urgent","cp_op_flank"]);
+        Event("supply",Time((escort?120:330)+(connected&&freight?0:90)),["supply_drop"],["say","cp_op_supply_inbound"]);
         var changes=new Dictionary<string,object>{
             ["place"]=new{add=place},["events"]=events,["director"]=new{sets=new{flank}},
             ["active_cap"]=cap,["weather"]=new[]{"overcast","rain","clear","dusk","fog"}[rotation%5],
             ["wave_size"]=Math.Round(.6+.2*n.level,2),["wave_gap"]=Math.Round(1.3-.15*n.level,2)
         };
         foreach(var (unit,share) in s.mix)changes["wave_"+unit]=share;
+        if(s.intelligence!=null){
+            // Keep the four supported wave shares normalized. Specialists use native switches.
+            var heavy=n.beta>=10000;
+            string strain=heavy?"destroyer":"warrior";
+            double shift=Math.Min(s.mix["tank"],Math.Min(.6-s.mix[strain],heavy ? .08 : .04));
+            changes["wave_tank"]=s.mix["tank"]-shift;
+            changes["wave_"+strain]=s.mix[strain]+shift;
+            if(w.day<=s.storm_days)changes["weather"]=rotation%2==0?"rain":"fog";
+        }
         if(!attack){
             changes["hold_s"]=seconds;
             changes["endless"]=true;
             if(m.@base=="seawall")changes["breach"]=false;
             if(m.@base is "line_cull" or "seawall"){
                 changes["lasers"]=n.level>=2;
-                changes["heavy_lasers"]=n.level>=4;
+                changes["heavy_lasers"]=n.level>=4||s.intelligence!=null&&n.beta>=10000;
                 changes["forts"]=priority==2;
             }
         }

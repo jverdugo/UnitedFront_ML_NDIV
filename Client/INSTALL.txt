@@ -1,6 +1,6 @@
 UnitedFront player mod for Never Die in Vain
 
-Version 0.91.3 adds Seawall defenses and F9 Laser hunt details.
+Version 0.92.0 is required for the expanded 25-sector front.
 Update both client folders. F7 shows version compatibility. A connection report
 requires confirmation and stays local until you copy and share it.
 

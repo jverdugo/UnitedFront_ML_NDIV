@@ -8,8 +8,78 @@ const BRIGHT=[Color("7aa6ff"),Color("55e1ed"),Color("ffdb66"),Color("ff904d"),Co
 const FILL=[Color("202958"),Color("084451"),Color("62501f"),Color("762d17"),Color("630424")]
 var style={}
 var textures={}
+var flags={}
 var outline=IVORY
 var route=IVORY
+var logistics=Color("50ddff")
+const SHROUD=Color("9397b0")
+
+func sight(n):
+	return int(n.get("recon",{}).get("confidence",2))
+
+func strength(n):
+	return "?" if sight(n)==0 else ("~" if sight(n)==1 else "")+digits(n.beta)
+
+func digits(value):
+	var number=str(int(value))
+	var separator="." if g.catalog.lang=="es" else ","
+	for i in range(number.length()-3,0,-3):
+		number=number.insert(i,separator)
+	return number
+
+func personnel(n):
+	return int(n.get("personnel",n.get("infantry",0)+n.get("support",0)+4*n.mbt+3*n.mlrs+n.tsf+2*n.get("aircraft",0)+2*n.get("logistics",0)))
+
+func contact_color(n):
+	return SHROUD if sight(n)==0 else BRIGHT[g.rules.threat(n)]
+
+func draw_network():
+	if not g.director.spec.has("intelligence"): return
+	var focus={}
+	var k=selected
+	while k!="" and city.has(k) and not focus.has(k):
+		focus[k]=true
+		k=g.world.nodes[k].get("recon",{}).get("upstream","")
+	for node_id in city:
+		var intel=g.world.nodes[node_id].get("recon",{})
+		var parent_id=intel.get("upstream","")
+		if not city.has(parent_id): continue
+		var a=city[parent_id]
+		var b=city[node_id]
+		var direction=a.direction_to(b)
+		var mid=a.lerp(b,0.5)
+		var bright=focus.has(node_id) or parent_id==selected
+		var tone=Color(logistics,1.0 if bright else 0.6 if selected=="" else 0.24)
+		var width=(3.2 if bright else 1.5)/sqrt(zoom)
+		panel.draw_line(a,b,tone,width,true)
+		var d=direction*(8 if bright else 6)/sqrt(zoom)
+		panel.draw_colored_polygon(PackedVector2Array([mid+d,mid-d+d.orthogonal()*0.72,mid-d-d.orthogonal()*0.72]),tone)
+
+func badges(k,p,r):
+	var n=g.world.nodes[k]
+	if not n.has("recon"): return
+	var u=1.0/sqrt(zoom)
+	var center=p+Vector2(1,-1).normalized()*(r+7*u)
+	panel.draw_circle(center,8*u,SEA)
+	if not n.recon.connected:
+		for side in [-1,1]:
+			var v=Vector2(4,4*side)*u
+			panel.draw_line(center-v,center+v,BRIGHT[3],2*u,true)
+	elif k==g.director.spec.base:
+		panel.draw_rect(Rect2(center-Vector2.ONE*5*u,Vector2.ONE*10*u),logistics,false,2*u)
+		panel.draw_line(center-Vector2.RIGHT*5*u,center+Vector2.RIGHT*5*u,logistics,2*u)
+	else:
+		var source=city.get(n.recon.upstream,p)
+		var d=source.direction_to(p)*4.5*u
+		panel.draw_polyline(PackedVector2Array([center-d+d.orthogonal(),center+d,center-d-d.orthogonal()]),logistics,2*u,true)
+	var eye=p+Vector2(-1,1).normalized()*(r+7*u)
+	panel.draw_circle(eye,8*u,SEA)
+	var color=[SHROUD,BRIGHT[2],logistics][sight(n)]
+	panel.draw_polyline(PackedVector2Array([eye+Vector2(-6,0)*u,eye+Vector2(0,-4)*u,eye+Vector2(6,0)*u,eye+Vector2(0,4)*u,eye+Vector2(-6,0)*u]),color,1.4*u,true)
+	if sight(n)==0:
+		panel.draw_line(eye-Vector2(5,-5)*u,eye+Vector2(5,-5)*u,color,1.8*u,true)
+	elif sight(n)==2: panel.draw_circle(eye,2*u,color)
+
 
 func refresh_nodes():
 	city.clear()
@@ -19,10 +89,16 @@ func refresh_nodes():
 	sheet.queue_redraw()
 
 func load_style():
+	for country in ["IJA","UN","EU","US"]:
+		var svg=Image.new()
+		var path=g.DIR+"flags/"+country+".svg"
+		if FileAccess.file_exists(path) and svg.load_svg_from_string(FileAccess.get_file_as_string(path))==OK:
+			flags[country]=ImageTexture.create_from_image(svg)
 	style=g.read_json(g.DIR+"atlas-icons.json")
 	for key in ["icons","assets","labels","overrides"]:
 		if not style.get(key) is Dictionary: style[key]={}
 	outline=Color.from_string(str(style.assets.get("outline","")),IVORY)
+	logistics=Color.from_string(str(style.assets.get("supply","")),logistics)
 	route=Color.from_string(str(style.assets.get("route","")),IVORY)
 	for spec in style.icons.values():
 		if spec is Dictionary: load_asset(str(spec.get("image","")))
@@ -35,6 +111,86 @@ func load_asset(file):
 	var img=Image.new()
 	if img.load_png_from_buffer(FileAccess.get_file_as_bytes(path))==OK and img.get_width()<=512 and img.get_height()<=512:
 		textures[file]=ImageTexture.create_from_image(img)
+
+const ARMS=["tsf","mbt","infantry","mlrs","aircraft","logistics"]
+const RANKS=["teamUF","platoonUF","companyUF","battalionUF","brigadeUF","divisionUF","corpsUF"]
+
+func echelon(branch,count):
+	var limits=[1,3,12,36,108,324,972]
+	if branch=="infantry": limits=[4,30,100,400,1200,3600,10800]
+	for i in range(6,-1,-1):
+		if count>=limits[i]: return i
+	return -1
+
+func counter(p,branch,count,u):
+	var rank=echelon(branch,count)
+	var c=Color("91deff") if rank>0 else (BRIGHT[2] if count>0 else SUB)
+	var frame=Rect2(p-Vector2(13,8)*u,Vector2(26,16)*u)
+	panel.draw_rect(frame.grow(2*u),SEA)
+	panel.draw_rect(frame,c,false,1.4*u)
+	var strokes=[]
+	match branch:
+		"infantry": strokes=[[-12,-7,12,7],[-12,7,12,-7]]
+		"tsf": strokes=[[-10,-5,0,6],[0,6,10,-5],[-5,-5,0,0],[0,0,5,-5]]
+		"aircraft": strokes=[[0,-7,0,6],[-10,2,0,-4],[0,-4,10,2],[-4,5,4,5]]
+		"logistics": strokes=[[-9,0,9,0],[0,-6,0,6],[-9,-3,-9,3],[9,-3,9,3]]
+		"mlrs": panel.draw_circle(p,4*u,c)
+		"mbt":
+			var oval=PackedVector2Array()
+			for j in 21: oval.append(p+Vector2.RIGHT.rotated(j*PI/10)*Vector2(9,5)*u)
+			panel.draw_polyline(oval,c,1.6*u,true)
+	if count==0: strokes.append([-12,7,12,-7])
+	if rank>=0:
+		panel.draw_rect(Rect2(p-Vector2(13,17)*u,Vector2(26,8)*u),SEA)
+		var marks=[1,2,1,2,1,2,3][rank]
+		for j in marks:
+			var x=(j-(marks-1)*0.5)*6
+			if rank<2: panel.draw_circle(p+Vector2(x,-13)*u,2*u,c)
+			elif rank<4: strokes.append([x,-16,x,-10])
+			else: strokes.append_array([[x-2,-16,x+2,-10],[x+2,-16,x-2,-10]])
+	for line in strokes:
+		panel.draw_line(p+Vector2(line[0],line[1])*u,p+Vector2(line[2],line[3])*u,c,1.5*u,true)
+
+func installation(p,n):
+	var u=1.0/sqrt(zoom)
+	var c=BRIGHT[4] if n.get("defending") or n.get("integrity",0)<50 else IVORY
+	panel.draw_circle(p,12*u,SEA)
+	var strokes=[]
+	match n.get("facility"):
+		"airfield": strokes=[[0,-10,0,9],[-10,2,0,-5],[0,-5,10,2],[-5,8,5,8]]
+		"base":
+			for j in 5:
+				panel.draw_line(p+Vector2.UP.rotated(j*TAU/5)*10*u,p+Vector2.UP.rotated((j+2)*TAU/5)*10*u,c,2*u,true)
+		"post": strokes=[[-8,-8,-8,7],[-8,7,8,7],[8,7,8,-8],[-8,-3,8,-3],[0,-8,0,-3]]
+		"outpost": strokes=[[-5,9,-5,-9],[-5,-9,9,-5],[9,-5,-5,0]]
+		_: strokes=[[-7,-7,7,7],[7,-7,-7,7]]
+	for line in strokes:
+		panel.draw_line(p+Vector2(line[0],line[1])*u,p+Vector2(line[2],line[3])*u,c,2*u,true)
+
+func roster(n):
+	if n.get("facility"): row("uf_"+n.facility,"%d%%"%n.integrity,IVORY if n.integrity>=50 else BRIGHT[4])
+	if n.get("defending"): row("uf_raid",name_of(n.defending),BRIGHT[4])
+	if n.get("air_cover",false): row("uf_cover")
+	for b in ARMS:
+		var amount=int(n.get(b,0))
+		var rank=echelon(b,amount)
+		var size=t(RANKS[rank]) if rank>=0 else ("—" if amount==0 else t("teamUF"))
+		rows.append([t("uf_"+b),"%d  %s"%[amount,size],IVORY,b,amount])
+		var unit=n.get("formations",{}).get(b,{})
+		if not unit.is_empty(): rows.append([unit.name,unit.alias,SUB,unit.flag])
+
+func command(n):
+	var units=n.get("formations",{})
+	var best=""
+	for b in ARMS:
+		if units.has(b) and (best=="" or echelon(b,n.get(b,0))>echelon(best,n.get(best,0))): best=b
+	return units.get(best,{})
+
+func draw_flag(code,x,y,w):
+	if flags.has(code):
+		panel.draw_texture_rect(flags[code],Rect2(x,y,w,w*0.6),false)
+	else:
+		label(x,y+12,code,12,IVORY,w)
 
 func symbol(k,p,c):
 	var kind=str(style.overrides.get(k,g.world.nodes[k].get("icon","field")))
@@ -60,6 +216,8 @@ func symbol(k,p,c):
 	else:
 		panel.draw_circle(p,r,outline,false,1.5,true)
 		panel.draw_circle(p,r*(.55 if shape=="ring" else .84),tone)
+	if g.world.nodes[k].get("facility") or g.world.nodes[k].get("defending"): installation(p,g.world.nodes[k])
+	badges(k,p,r)
 	if g.plans.has(k): panel.draw_arc(p,r+4,-PI*.85,-PI*.15,16,c,3,true)
 	if selected==k: panel.draw_circle(p,r+7,IVORY,false,2,true)
 	if g.world.player_node==k: flight(p+Vector2(0,-r-20))
@@ -68,10 +226,12 @@ func symbol(k,p,c):
 func nameplate(k,used):
 	var p=city[k]
 	var n=g.world.nodes[k]
-	var c=BRIGHT[g.rules.threat(n)]
+	var c=contact_color(n)
 	var focus=k==selected
 	var detail=focus or zoom>=1.65
-	var size=Vector2(156 if detail else 137,61 if detail else 22)/zoom
+	var unit=command(n)
+	var named=detail and not unit.is_empty()
+	var size=Vector2(156 if detail else 137,(82 if named else 61) if detail else 22)/zoom
 	var gap=24/sqrt(zoom)
 	var best=Rect2()
 	var score=INF
@@ -99,12 +259,13 @@ func nameplate(k,used):
 	label(q.x+7,q.y+16,g.sectors[k].letter+"  "+n.name.to_upper(),16,IVORY,w-11 if detail else w-48)
 	if not detail: label(q.x+w-39,q.y+16,"P%d"%(3-g.plans[k].priority) if g.plans.has(k) else "%d%%"%n.control,15,c,34,2)
 	if detail:
-		label(q.x+7,q.y+35,"%s  %d%%  %d BETA"%[style.labels.get(k,""),n.control,n.beta],15,c,w-11)
-		var caption="%d MBT   %d TSF"%[n.mbt,n.tsf]
-		if g.plans.has(k):
-			var plan=g.plans[k]
-			caption="P%d  "%(3-plan.priority)+t(plan.kind).to_upper()
+		label(q.x+7,q.y+35,"%d%%  %s BETA"%[n.control,strength(n)],15,c,w-11)
+		var caption=digits(personnel(n))+" "+t("uf_personnel")
+		if g.plans.has(k): caption="P%d  "%(3-g.plans[k].priority)+caption
 		label(q.x+7,q.y+54,caption,15,IVORY,w-11)
+		if named:
+			draw_flag(unit.flag,q.x+7,q.y+61,25)
+			label(q.x+37,q.y+74,unit.alias,15,IVORY,w-41)
 	panel.draw_set_transform(pan-MAP.position*zoom,0,Vector2.ONE*zoom)
 
 var choice=false
@@ -169,15 +330,16 @@ func geography():
 		for x in range(45,1184,70): rule(x,80,x,750,Color("162438"),1)
 		for y in range(95,750,70): rule(16,y,1184,y,Color("162438"),1)
 		for k in city:
-			var c=BRIGHT[g.rules.threat(g.world.nodes[k])]
+			var c=contact_color(g.world.nodes[k])
 			panel.draw_circle(city[k],112,Color(c,0.15))
 			panel.draw_circle(city[k],112,Color(c,0.7),false,2,true)
 		return
 	for k in coast:
 		var level=g.rules.threat(g.world.nodes[k]) if g.world.nodes.has(k) else -1
+		var fogged=g.world.nodes.has(k) and sight(g.world.nodes[k])==0
 		for p in coast[k][0]:
-			panel.draw_colored_polygon(p,FILL[level] if level>=0 else Color("351020") if k=="JP-35" else Color("222039"))
-		if level>=2: panel.draw_multiline(coast[k][1],Color(SEA,0.65),4,true)
+			panel.draw_colored_polygon(p,Color("292b40") if fogged else FILL[level] if level>=0 else Color("351020") if k=="JP-35" else Color("222039"))
+		if level>=2 and not fogged: panel.draw_multiline(coast[k][1],Color(SEA,0.65),4,true)
 	for k in coast:
 		for p in coast[k][0]:
 			panel.draw_polyline(p+PackedVector2Array([p[0]]),Color(IVORY,0.7),1.45,true)
@@ -193,9 +355,8 @@ func geography():
 		if a[2]=="HITA": rule(a[0],a[1],a[0]+8,a[1]+23,SUB,1)
 		panel.draw_circle(Vector2(a[0],a[1]),4,IVORY,false,1.5,true)
 		label(a[0]-85 if a[2]=="KARATSU" else a[0]+9,a[1]+32 if a[2]=="HITA" else a[1]+5,a[2],16,SUB,-1,0,true)
-	for a in [[330,230,"玄界灘","GENKAI SEA"],[949,291,"周防灘","SUO NADA"],[978,133,"本州","HONSHU"],[192,675,"長崎県","NAGASAKI"],[1101,694,"豊後水道","BUNGO STRAIT"]]:
-		label(a[0]-80,a[1],a[2],18,IVORY,160,1,true)
-		label(a[0]-80,a[1]+21,t(a[3]),17,SUB,160,1,true)
+	for a in [[330,230,"GENKAI SEA"],[949,291,"SUO NADA"],[978,133,"HONSHU"],[192,675,"NAGASAKI"],[1101,694,"BUNGO STRAIT"]]:
+		label(a[0]-80,a[1],t(a[2]),17,SUB,160,1,true)
 	for i in 4: box(47+i*54,116,54,8,IVORY if i%2==0 else Color("676473"))
 	label(46,147,"0",16)
 	label(143,147,"25",16)
@@ -326,19 +487,32 @@ func name_of(k):
 	if g.world.nodes.has(k): return g.world.nodes[k].name
 	return g.director.spec.get("detachments",{}).get(k,{}).get("name",k)
 
+func intel_rows(k,n):
+	if not n.has("recon"): return
+	var intel=n.recon
+	var color=[SHROUD,BRIGHT[2],logistics][sight(n)]
+	row("intel",t(["intelBlind","intelEstimate","intelConfirmed"][sight(n)]),color)
+	if sight(n)>0:
+		row("intelBy",t(intel.source))
+		if n.beta>0: row("formationSize",t("size_"+intel.formation))
+		if intel.until>=g.world.day: row("intelDays",str(int(intel.until-g.world.day+1)))
+	row("suppliedBy",t("supplyHub") if k==g.director.spec.base and intel.connected else name_of(intel.upstream) if intel.connected else t("cut"),logistics if intel.connected else BRIGHT[3])
+	for child in g.rules.LINKS[k]:
+		if g.world.nodes[child].recon.upstream==k: row("feeds",name_of(child),logistics)
+
 func build_rows():
 	rows.clear()
 	forecasts=[]
-	var tanks=0
+	var deployed=0
 	var enemy=0
 	var control=0
 	var hot=0
 	for k in g.rules.KEYS:
 		var n=g.world.nodes[k]
-		tanks+=int(n.mbt)
+		deployed+=personnel(n)
 		enemy+=int(n.beta)
 		control+=int(n.control)
-		if g.rules.threat(n)>=3: hot+=1
+		if sight(n)>0 and g.rules.threat(n)>=3: hot+=1
 	var w=g.world
 	var spec=g.director.spec
 	var stock=w.stock
@@ -352,12 +526,16 @@ func build_rows():
 		section("focus")
 		var n=g.world.nodes[selected]
 		var level=g.rules.threat(n)
-		row(n.name,t(LEVEL[level]),BRIGHT[level])
+		row(n.name,t(LEVEL[level]) if sight(n)>0 else t("intelBlind"),contact_color(n))
 		if n.get("objective",true): row("keySector")
 		elif n.get("opened_day",0)>0: row("fieldSector")
 		row("regional",n.tsf)
 		row("control",str(int(n.control))+"%")
-		row("forces","%d MBT / %d BETA"%[n.mbt,n.beta])
+		row("uf_combined",digits(personnel(n)))
+		row("uf_support",digits(n.get("support",0)))
+		row("BETA",strength(n))
+		intel_rows(selected,n)
+		if n.has("infantry") or n.has("formations"): roster(n)
 		if g.plans.has(selected):
 			var p=g.plans[selected]
 			row("P%d"%(3-p.priority),t(g.director.PRIORITY[p.priority]),BRIGHT[2+p.priority])
@@ -369,12 +547,26 @@ func build_rows():
 			var wall=assets.has("infiltrators") and p.op.base=="seawall"
 			var corridor=p.kind=="Escort" and assets.has("raiders")
 			if assets.has("front"): row("postHold","%d, %d"%assets.front.at)
-			if wall:
+			if n.has("recon"):
+				var changes=p.op.changes
+				if sight(n)==2:
+					row("intelWeather",t(changes.weather))
+					if assets.has("tunnel"): row("tunnelThreat","%d, %d"%assets.tunnel.at,BRIGHT[3])
+					for strain in ["lasers","heavy_lasers","forts"]:
+						if changes.get(strain,false): row("intelThreat",t("intel_"+strain),BRIGHT[3])
+				elif sight(n)==0: row("intelThreat",t("intelBlind"),SHROUD)
+				for trigger in changes.events:
+					if trigger.get("id","")=="flank_on" and sight(n)==2:
+						var flank_sec=int(trigger["when"]["t"])
+						row("flankETA","%02d:%02d"%[int(flank_sec/60),flank_sec%60])
+			if wall and sight(n)==0:
+				row("secondary",t("intelBlind"),SHROUD)
+			elif wall:
 				var hunt=assets.lookout
 				row("secondary",t("laserHunt")+" x%d"%hunt.count,Color("62e7ad"))
-				row("targetPos","%d, %d"%hunt.at)
-				row("huntStart","%02d:%02d"%[int(p.seconds/240),int(p.seconds/4)%60])
-				if assets.has("guard_fort"): row("fortCover","1",Color("ff9472"))
+				if sight(n)==2: row("targetPos","%d, %d"%hunt.at)
+				if sight(n)==2: row("huntStart","%02d:%02d"%[int(p.seconds/240),int(p.seconds/4)%60])
+				if sight(n)==2 and assets.has("guard_fort"): row("fortCover","1",Color("ff9472"))
 			elif corridor:
 				var quota=120+60*int(p.priority)
 				row("routeKills","%d / 6 min"%quota)
@@ -382,7 +574,7 @@ func build_rows():
 			else:
 				var aim=assets.cluster if p.kind=="Attack" else assets.lookout
 				row("secondary",t("hunt" if p.kind=="Attack" else "scout"),Color("62e7ad"))
-				row("targetPos","%d, %d"%aim.at)
+				if p.kind!="Attack" or sight(n)==2: row("targetPos","%d, %d"%aim.at)
 			row("reward",("%d MBT + "%p.mbt if p.mbt>0 else "")+t("wallDrop") if wall else "%d MBT"%p.mbt)
 			if p.guns>0: row("fireMission","30 s")
 			var trucks=p.kind=="Defense" and assets.has("convoy")
@@ -390,14 +582,17 @@ func build_rows():
 			row("targetPos","%d, %d"%(assets.convoy.at if trucks else assets.relay.at))
 			row("warning")
 			if not corridor and not wall: row("rear","%d, %d"%assets.rear.at+" / 180 s")
-			row("incoming" if p.kind=="Defense" else "Bearing",t(bearing(selected)))
+			if sight(n)==2: row("incoming" if p.kind=="Defense" else "Bearing",t(bearing(selected)))
 			row("npc",p.npc)
 			row("cost","≤ %d"%p.cost if w.mode=="multiplayer" else p.cost)
 			row("impact",t("weighted") if w.mode=="multiplayer" else "±%d"%spec.priorities[p.priority])
 			if p.kind=="Escort" or p.get("wall_delivery",false): row("delivery","≤ %d"%spec.delivery if w.mode=="multiplayer" else "+%d"%spec.delivery)
 			row("ID",p.mission_id.left(12))
 			section("mix")
-			for u in spec.mix: row(u,"%d%%"%roundi(spec.mix[u]*100))
+			if sight(n)==2:
+				for u in spec.mix: row(u,"%d%%"%roundi(p.op.changes.get("wave_"+u,spec.mix[u])*100))
+			else: row("intel",t("intelBlind"),SHROUD)
+		elif sight(n)==0: row("intel",t("intelBlind"))
 		else: row(g.blocked[selected] if g.blocked.has(selected) else "played" if selected in w.played else "short" if n.beta>=10 else "idle")
 		section("state")
 	if not g.team.is_empty():
@@ -415,7 +610,7 @@ func build_rows():
 	for tier in [2,1,0]:
 		for k in g.plans:
 			var order=g.plans[k]
-			if order.priority==tier: row("P%d  "%(3-tier)+name_of(k),t(order.kind)+"  L%d"%order.level,BRIGHT[2+tier])
+			if order.priority==tier: row("P%d  "%(3-tier)+name_of(k),t(order.kind)+("  L%d"%order.level if order.level>0 else "  ?"),BRIGHT[2+tier])
 	if g.plans.is_empty(): row("nooffers")
 	section("stock")
 	row(spec.formation)
@@ -424,8 +619,8 @@ func build_rows():
 	row("reserve","%d MBT / %d MLRS"%[stock.mbt,stock.mlrs])
 	row("airframes",stock.tsf)
 	row("storm" if w.day<=spec.storm_days else "cut" if w.nodes[spec.base].control<40 else "open", "",BRIGHT[2])
-	row("allies","%d MBT"%tanks)
-	row("enemy",str(enemy),BRIGHT[4])
+	row("allies",digits(deployed)+" "+t("uf_personnel"))
+	row("intelKnown" if spec.has("intelligence") else "enemy",("~" if spec.has("intelligence") else "")+str(enemy),BRIGHT[4])
 	row("hot","%d / %d"%[hot,city.size()],BRIGHT[3])
 	row("ready","%d / %d"%[g.plans.size(),city.size()])
 	if not g.blocked.is_empty(): row("blocked",str(g.blocked.size()),BRIGHT[4])
@@ -436,7 +631,7 @@ func build_rows():
 	section("lossesToday")
 	if f.is_empty(): row("none")
 	else:
-		row("wave","+%d BETA"%f.wave,BRIGHT[4])
+		row("wave",t("intelBlind") if sight(w.nodes[spec.beach])<2 else "+%d BETA"%f.wave,BRIGHT[4])
 		for id in f.get("opened",[]): row("sectorOpened",name_of(id),BRIGHT[2])
 		for id in f.get("closed",[]): row("sectorClosed",name_of(id),SUB)
 		if f.supply!=null:
@@ -444,6 +639,9 @@ func build_rows():
 			row("ammo","+%d"%f.supply.ammo)
 			row("airframes","+%d"%f.supply.tsf)
 		if f.reserve!=null: row(name_of(f.reserve.node),"+%d MBT / %d MLRS / %d TSF"%[f.reserve.mbt,f.reserve.mlrs,f.reserve.tsf],GREEN)
+		if not f.get("deliveries",[]).is_empty(): section("uf_replacements")
+		for leg in f.get("deliveries",[]):
+			row(name_of(leg.from if leg.from else g.director.spec.base)+" → "+name_of(leg.to),"+%d / %d / %d"%[leg.infantry,leg.logistics,leg.aircraft],GREEN)
 		for battle in f.battles:
 			row(name_of(battle.node),"%+d%%   −%d BETA"%[battle.change,battle.beta],GREEN if battle.change>=0 else BRIGHT[4])
 			if battle.air: row("support",name_of(battle.node))
@@ -483,6 +681,8 @@ func build_rows():
 	if g.world.reports.is_empty(): row("none")
 	section("key")
 	for k in ["routes","forecast","actual","axes"]: row(k)
+	if spec.has("intelligence"):
+		for key in ["intelArrows","intelCut","intelEyes"]: row(key)
 	page=clampi(page,0,maxi(0,rows.size()-COUNT))
 
 func report_panel():
@@ -500,7 +700,15 @@ func report_panel():
 	for i in mini(COUNT,rows.size()-page):
 		var r=rows[i+page]
 		var y=154+i*39
-		if r[1]==null:
+		if r.size()==4:
+			draw_flag(r[3],1205,y+7,38)
+			label(1253,y+15,r[0],16,IVORY,295)
+			label(1253,y+32,r[3]+"   /   "+r[1],15,SUB,295)
+		elif r.size()>4:
+			counter(Vector2(1221,y+21),r[3],r[4],1.0)
+			label(1244,y+25,r[0],18,SUB,124)
+			label(1370,y+25,r[1],18,IVORY,180,2)
+		elif r[1]==null:
 			box(1186,y,377,35,Color("39202a"))
 			label(1205,y+25,r[0],20,IVORY,350)
 		else:
@@ -524,6 +732,7 @@ func markers(report):
 	for k in city:
 		for dest in g.rules.LINKS[k]:
 			if k<dest: panel.draw_dashed_line(city[k],city[dest],Color(route,0.43),2,4)
+	draw_network()
 	for line in forecasts: vector(city[line.from],city[line.to],BRIGHT[4] if line.beta else BRIGHT[1],true)
 	for m in report.get("front",{}).get("moves",[]):
 		if not city.has(m.from) or not city.has(m.to): continue
@@ -534,19 +743,33 @@ func markers(report):
 	var order=[]
 	for k in city:
 		var p=city[k]
-		var c=BRIGHT[g.rules.threat(g.world.nodes[k])]
+		var c=contact_color(g.world.nodes[k])
 		if not coast.has(k):
 			panel.draw_circle(p,34,Color(c,.19))
 			panel.draw_circle(p,34,Color(c,.56),false,1,true)
-		var inset=18/sqrt(zoom)
+		var inset=(23 if g.world.nodes[k].has("recon") else 18)/sqrt(zoom)
 		used.append(Rect2(p-Vector2.ONE*inset,Vector2.ONE*inset*2))
 		if g.world.player_node==k: used.append(Rect2(p-Vector2(18,52),Vector2(36,36)))
 		if k==selected: continue
 		if g.plans.has(k): order.push_front(k)
 		else: order.append(k)
 	if city.has(selected): order.push_front(selected)
+	for k in order:
+		var n=g.world.nodes[k]
+		if not n.has("infantry"): continue
+		var best="mbt"
+		for b in ARMS:
+			if echelon(b,n.get(b,0))>echelon(best,n.get(best,0)): best=b
+		if echelon(best,n.get(best,0))<1: continue
+		for offset in [Vector2(-36,-12),Vector2(36,16),Vector2(-36,18),Vector2(36,-15)]:
+			var center=city[k]+offset/sqrt(zoom)
+			var frame=Rect2(center-Vector2(16,18)/zoom,Vector2(32,29)/zoom)
+			if used.any(func(rect): return rect.intersects(frame)): continue
+			counter(center,best,n.get(best,0),1.0/zoom)
+			used.append(frame)
+			break
 	for k in order: nameplate(k,used)
-	for k in city: symbol(k,city[k],BRIGHT[g.rules.threat(g.world.nodes[k])])
+	for k in city: symbol(k,city[k],contact_color(g.world.nodes[k]))
 
 
 func insets(r):
@@ -554,9 +777,9 @@ func insets(r):
 	box(16,750,1568,44,INK)
 	for x in [523,1040]: rule(x,750,x,944)
 	for y in [750,794]: rule(16,y,1584,y)
-	label(16,781,"凡例    /    "+t("key"),23,IVORY,507,1)
-	label(523,781,"戦力    /    "+t("forces"),23,IVORY,517,1)
-	label(1040,781,"戦果    /    "+t("after"),23,IVORY,544,1)
+	label(16,781,t("key"),23,IVORY,507,1)
+	label(523,781,t("forces"),23,IVORY,517,1)
+	label(1040,781,t("after"),23,IVORY,544,1)
 	for i in 6:
 		var x=42+235*(i%2)
 		var y=833+43*floori(i/2.0)
@@ -567,12 +790,12 @@ func insets(r):
 				for j in 4: rule(x+2+j*8,y+1,x+14+j*8,y-18,SEA,3)
 			panel.draw_rect(Rect2(x,y-19,43,21),BRIGHT[i],false,1.7)
 		label(x+59,y,t(LEVEL[i] if i<5 else "flight"),20,IVORY,170)
-	var mbt=0
+	var deployed=0
 	var beta=0
 	for i in g.rules.KEYS.size():
 		var k=g.rules.KEYS[i]
 		var n=g.world.nodes[k]
-		mbt+=int(n.mbt)
+		deployed+=personnel(n)
 		beta+=int(n.beta)
 		var span=470.0/city.size()
 		var x=552+i*span
@@ -580,7 +803,7 @@ func insets(r):
 		var h=n.control*0.45
 		box(x,900-h,span-minf(10,span*.15),h,BRIGHT[g.rules.threat(n)])
 		label(x,924,g.sectors[k].letter if city.size()>8 else "%s  %d%%"%[g.sectors[k].letter,n.control],17,IVORY,span-minf(10,span*.15),1)
-	label(551,834,"%d MBT    /    %d BETA"%[mbt,beta],23)
+	label(551,834,"%s %s / %s%s BETA"%[digits(deployed),t("uf_personnel"),"~" if g.director.spec.has("intelligence") else "",digits(beta)],22,IVORY,275)
 	label(834,834,t("control").to_upper(),18,SUB,177,2)
 	var w=g.world
 	if not w.front.is_empty() and (r.is_empty() or r.day<=w.front.day):

@@ -149,7 +149,7 @@ func valid_board(data):
 	if not data.world is Dictionary or not data.spec is Dictionary or not data.maps is Dictionary or not data.plans is Dictionary: return false
 	if not data.forecasts is Array or not data.busy is Array or not data.rev is String or typeof(data.remaining) not in [TYPE_INT,TYPE_FLOAT]: return false
 	if not data.world.has_all(["nodes","campaign","day","turn","stock","front","calendar","player_node","reports","history","held","totals","outcome","played","discarded"]): return false
-	if not data.world.nodes is Dictionary or data.world.nodes.size()<2 or data.world.nodes.size()>24: return false
+	if not data.world.nodes is Dictionary or data.world.nodes.size()<2 or data.world.nodes.size()>40: return false
 	if not data.spec.has_all(["extensions","base","beach","chart","hold","days","priorities"]): return false
 	if data.get("war_id")!=data.world.campaign or not data.world.campaign is String or data.world.campaign.is_empty(): return false
 	if data.world.outcome!="" and not data.plans.is_empty(): return false
@@ -283,7 +283,7 @@ func apply_board(data):
 	for i in director.KEYS.size():
 		var k=director.KEYS[i]
 		director.LINKS[k]=world.nodes[k].links
-		sectors[k]={"letter":"ABCDEFGHIJKLMNOPQRSTUVWXYZ"[i]}
+		sectors[k]={"letter":("ABCDEFGHIJKLMNOPQRSTUVWXYZ"[i] if i<26 else "A"+"ABCDEFGHIJKLMNOPQRSTUVWXYZ"[i-26])}
 	sync_files(offers)
 	for k in data.busy:
 		if not plans.has(k): blocked[k]="busy"

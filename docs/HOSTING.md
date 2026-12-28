@@ -114,4 +114,4 @@ Choose **Connection report** and read the disclosure. Cancel leaves the preview 
 
 The report omits addresses, names, paths, tokens, player IDs, raw headers, response bodies and certificate contents. It cannot identify the exact certificate error. Closing clears the preview. Copying places text on the system clipboard, which may retain history. Sharing is manual.
 
-Install mod 0.91.3 for the Seawall hunt briefing. Director 0.91.3 accepts 0.91.2 by default, but that map can mislabel the hunt as scouting. Older clients expect truck coordinates. The director raises older configured minimums on load. Clients before 0.91.1 may show a generic connection failure. Finish active sorties before the upgrade.
+Use client and director 0.92.0 for Japan1998Front. Finish flights before changing scenarios. Load the 25-sector preset in Setup for a separate multiplayer campaign with 90 two-hour days.

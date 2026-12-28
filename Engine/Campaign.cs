@@ -309,8 +309,11 @@ sealed class Campaign:IDisposable {
         }
         var offer_seconds=visible.Count==0?0:Math.Max(0,(validUntil-now).TotalSeconds);
         if(rev==known)return new{rev,remaining,offer_seconds,server_id,war_id=w.campaign};
-        return new{rev,remaining,offer_seconds,config.mode,offer_day,offer_deadline,server_id,war_id=w.campaign,timeout_seconds=config.grace_minutes*60,team,spec,maps,world=new{w.campaign,w.day,w.turn,w.phase,w.reason,pending_flights=state.leases.Count,config.restart_minutes,w.final_until,w.outcome,w.restart_at,w.player_node,w.stock,w.totals,w.nodes,w.held,w.played,w.discarded,w.contributions,reports=Multiplayer?w.reports.TakeLast(64).ToList():w.reports,report_count=w.reports.Count,wins=w.reports.Count(r=>r.win),w.history,w.front,calendar=spec.calendar},
-            plans=visible,forecasts=director.Intentions(w),
+        var picture=new Theater(spec,w);
+        IEnumerable<Report> reports=Multiplayer?w.reports.TakeLast(64):w.reports;
+        if(spec.intelligence!=null)reports=reports.Select(Theater.Debrief);
+        return new{rev,remaining,offer_seconds,config.mode,offer_day,offer_deadline,server_id,war_id=w.campaign,timeout_seconds=config.grace_minutes*60,team,spec=picture.PublicRules(),maps,world=new{w.campaign,w.day,w.turn,w.phase,w.reason,pending_flights=state.leases.Count,config.restart_minutes,w.final_until,w.outcome,w.restart_at,w.player_node,w.stock,w.totals,nodes=picture.Nodes(),w.held,w.played,w.discarded,w.contributions,reports=reports.ToList(),report_count=w.reports.Count,wins=w.reports.Count(r=>r.win),history=w.history.Select(f=>picture.PublicFront(f)),front=picture.PublicFront(w.front),calendar=spec.calendar},
+            plans=visible.ToDictionary(pair=>pair.Key,pair=>picture.Brief(pair.Value)),forecasts=director.Intentions(w).Where(picture.Visible),
             busy=state.leases.Where(l=>!Multiplayer||l.owner==owner).Select(l=>l.plan.node),mine=state.leases.Where(l=>l.owner==owner).Select(l=>l.sortie)};
     }
     public Lease Reserve(string owner,Claim request,DateTimeOffset now){
@@ -350,7 +353,10 @@ sealed class Campaign:IDisposable {
     }
     public Report Submit(string owner,Result r,DateTimeOffset now){
         var active=state.leases.Find(l=>l.owner==owner&&l.sortie==r.sortie_id);
-        try{return Apply(owner,r,now);}
+        try{
+            var report=Apply(owner,r,now);
+            return spec.intelligence==null?report:Theater.Debrief(report);
+        }
         catch(InvalidOperationException ex){
             string reason=ex.Message switch{
                 "War ended"=>"war_ended","Sortie retired"=>"retired","No active reservation"=>"no_reservation",
@@ -368,6 +374,9 @@ sealed class Campaign:IDisposable {
         if(World.outcome!="")throw new InvalidOperationException("War ended");
         var lease=state.leases.FirstOrDefault(x=>x.owner==owner&&x.sortie==r.sortie_id)??throw new InvalidOperationException("No active reservation");
         var next=Json.Clone(state);
+        // Unscouted clients have no sector total to cap observed kills against.
+        if(spec.intelligence!=null&&r.beta==r.flight_kills&&r.beta>lease.plan.beta&&r.beta<=1000000)
+            r=r with{beta=lease.plan.beta,flight_kills=lease.plan.beta};
         var report=director.Settle(next.world,lease.plan,r,Score(next,lease,now));
         next.leases.RemoveAll(x=>x.sortie==lease.sortie);
         UpdateFinal(next,now);

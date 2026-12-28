@@ -1,6 +1,6 @@
 {
   "mode": "singleplayer",
-  "scenario": "Japan1998",
+  "scenario": "Japan1998Front",
   "campaign": "solo",
   "minutes_per_day": 10,
   "grace_minutes": 90,

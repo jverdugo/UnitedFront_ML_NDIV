@@ -67,7 +67,7 @@ func feed(line,plans):
 				report["issuer"]=op._uf.issuer
 				report["map_id"]=p.map_id
 				report["sortie_id"]=auth.crypto.generate_random_bytes(16).hex_encode()
-				report["sector_limit"]=p.beta
+				report["sector_limit"]=p.beta if p.beta>0 else 1000000
 				report["escort"]=p.kind=="Escort"
 				rejection=""
 				print("UnitedFront verified ",p.mission_id," ",p.node," turn ",p.turn)

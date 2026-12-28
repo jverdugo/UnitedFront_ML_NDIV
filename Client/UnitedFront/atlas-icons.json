@@ -22,22 +22,12 @@
       "image": ""
     }
   },
-  "labels": {
-    "hakata": "博多",
-    "moji": "門司",
-    "saga": "佐賀",
-    "kurume": "久留米",
-    "oita": "大分",
-    "kumamoto": "熊本",
-    "sasebo": "佐世保",
-    "hita": "日田",
-    "nakatsu": "中津",
-    "karatsu": "唐津"
-  },
+  "labels": {},
   "overrides": {},
   "assets": {
     "player": "",
     "route": "#fff8ec",
-    "outline": "#fff8ec"
+    "outline": "#fff8ec",
+    "supply": "#50ddff"
   }
 }

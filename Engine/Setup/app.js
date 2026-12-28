@@ -118,14 +118,17 @@ function campaignFields(){
   field($('fields'),c,'timeout_outcome',['discard','failed'])
   field($('fields'),c,'language',data.languages)
 }
-$('online').onclick=()=>{
-  settings.director={...data.online.director,language:settings.director.language}
-  settings.rules=structuredClone(data.online.rules)
-  $('telemetry').checked=data.online.telemetryEnabled
-  $('interval').value=data.online.telemetryMinutes
+$('online').onclick=()=>loadPreset(data.online)
+$('expanded').onclick=()=>loadPreset(data.expanded)
+function loadPreset(preset){
+  settings.director={...preset.director,language:settings.director.language}
+  settings.rules=structuredClone(preset.rules)
+  $('telemetry').checked=preset.telemetryEnabled
+  $('interval').value=preset.telemetryMinutes
   campaignFields()
   rules(false)
-  $('message').textContent='Online91 loaded. Review settings and save to apply.'
+  if(preset===data.expanded)$('minimumMod').value=preset.minimumClientVersion
+  $('message').textContent=preset.director.campaign+' loaded. Review settings and save to apply.'
 }
 function networkFields(){
   $('rate').value=settings.requestsPerMinute

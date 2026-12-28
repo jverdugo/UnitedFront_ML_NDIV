@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.92.0 — Northern Supply Front preview
+
+- Rebalanced the opening to 100,000 personnel and one million BETA. Localized F9 labels show combined strength. The map reports only observed enemy estimates.
+
+- Added Japan1998Front with 25 sectors, eight field positions and seven installation raids.
+- Added 40 editable parent formations, four coalition flags and F9 branch counters.
+- Added installation damage, transport replacement, airfield reconnaissance and bomber support.
+- Added Start-Front92.bat for a separate local campaign without replacing existing settings.
+- Fixed a leaked button in the connection report dialog.
+- Added supply routes, reconnaissance confidence and fog of war to the director and F9.
+- Linked operation support, flank warning and rear attacks to supply and reconnaissance.
+- Retained the earlier Japan1998 template for existing saves.
+
 ## 0.91.3 — Seawall defense
 
 - Hold the wall command post for 10, 15 or 20 minutes. Seawall supply operations now use the full defense timer and retain their campaign delivery reward.

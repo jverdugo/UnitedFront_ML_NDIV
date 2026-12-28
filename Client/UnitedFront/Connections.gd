@@ -1,13 +1,13 @@
 extends Node
 var game
-const RELEASE="0.91.3"
+const RELEASE="0.92.0"
 const MIN_DIRECTOR="0.91.0"
 const VERSION_HEADER="X-UF-Client: "+RELEASE
 var report_button=Button.new()
 var consent=ConfirmationDialog.new()
 var preview=AcceptDialog.new()
 var report=TextEdit.new()
-var copy_report=Button.new()
+var copy_report:Button
 var compatibility=Label.new()
 var automatic={}
 var manual={}

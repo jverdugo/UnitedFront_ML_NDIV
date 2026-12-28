@@ -4,7 +4,7 @@ using System.Security.Cryptography.X509Certificates;
 
 record Settings(Config director, Scenario? rules=null, bool hosted=false, string address="", int port=5443, int requestsPerMinute=120, bool allowGuests=false, bool telemetryEnabled=false, int telemetryMinutes=30, string minimumClientVersion="0.91.2");
 sealed class Setup(string root,string state){
-    public const string Release="0.91.3";
+    public const string Release="0.92.0";
     public static Version? ParseRelease(string? text)=>text is {Length:<=17} && Regex.IsMatch(text,@"\A[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}\z") ? Version.Parse(text) : null;
     string FileName=>Path.Combine(state,"settings.json");
     public string Certificate=>Path.Combine(state,"hosted.pfx");
@@ -19,6 +19,11 @@ sealed class Setup(string root,string state){
                 minutes_per_day=120,grace_minutes=90,final_minutes=90,restart_minutes=30,
                 timeout_outcome="discard",reclaim=true,repeat_waves=true,victory_on_clear=false,
                 defeat_on_base_loss=false,defeat_on_exhaustion=false}};
+    }
+    Settings Expanded(Settings current){
+        var preset=Online(current,Template("Japan1998Front"));
+        return preset with{director=preset.director with{scenario="Japan1998Front",campaign="Front92"},
+            minimumClientVersion=Release};
     }
     public Settings Read(){
         Settings settings=File.Exists(FileName)?Json.Load<Settings>(FileName):new(Json.Load<Config>(Path.Combine(root,"director.json")));
@@ -85,7 +90,7 @@ sealed class Setup(string root,string state){
         foreach(var (path,file,type) in new[]{("/","index.html","text/html"),("/app.js","app.js","text/javascript"),("/app.css","app.css","text/css")})
             app.MapGet(path,()=>Results.File(Path.Combine(root,"Setup",file),type+"; charset=utf-8"));
         app.MapGet("/manage",()=>{
-            lock(gate)return Results.Json(new{current,online=Online(current,Template("Japan1998")),templates=Ids("scenarios").ToDictionary(id=>id,Template),
+            lock(gate)return Results.Json(new{current,online=Online(current,Template("Japan1998")),expanded=Expanded(current),templates=Ids("scenarios").ToDictionary(id=>id,Template),
                 languages=Ids("lang"),players=players.Keys.ToArray(),certificate=File.Exists(Certificate)},Json.Opt);
         });
         app.MapPost("/manage/save",async (HttpRequest request)=>{

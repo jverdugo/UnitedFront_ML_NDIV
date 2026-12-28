@@ -45,14 +45,14 @@ const admin=(path='',body,source=origin)=>fetch(origin+'/manage'+path,{
   method:body?'POST':'GET',body:JSON.stringify(body)
 })
 function board(token,version){
-  if(typeof version!=='string')version='0.91.2'
+  if(typeof version!=='string')version='0.92.0'
   return new Promise((resolve,reject)=>{
     https.get('https://127.0.0.1:15443/v1/board',{
       ca:readFileSync(file('cert.pem')),headers:{Authorization:'Bearer '+token,...(version?{'X-UF-Client':version}:{})}
     },res=>{
       if(version && [200,409].includes(res.statusCode)){
-        assert.equal(res.headers['x-uf-director'],'0.91.3')
-        assert.equal(res.headers['x-uf-min-client'],'0.91.2')
+        assert.equal(res.headers['x-uf-director'],'0.92.0')
+        assert.equal(res.headers['x-uf-min-client'],'0.92.0')
       }
       res.resume();resolve(res.statusCode)}).on('error',reject)
   })
@@ -61,7 +61,7 @@ function request(token,path,body,compress=false){
   return new Promise((resolve,reject)=>{
     const req=https.request('https://127.0.0.1:15443/v1/'+path,{
       ca:readFileSync(file('cert.pem')),method:body?'POST':'GET',
-      headers:{'X-UF-Client':'0.91.2',...(compress?{'Accept-Encoding':'gzip'}:{}),Authorization:'Bearer '+token,'Content-Type':'application/json'}
+      headers:{'X-UF-Client':'0.92.0',...(compress?{'Accept-Encoding':'gzip'}:{}),Authorization:'Bearer '+token,'Content-Type':'application/json'}
     },res=>{
       const parts=[]
       res.on('data',chunk=>parts.push(chunk))
@@ -89,7 +89,7 @@ try {
   assert.equal(online.director.mode,'multiplayer')
   assert.equal((await admin('/save',{...current,director:{...current.director,final_minutes:-1}})).status,400)
   assert.equal(current.minimumClientVersion,'0.91.2')
-  assert.equal((await admin('/save',{...current,minimumClientVersion:'0.91.10'})).status,400)
+  assert.equal((await admin('/save',{...current,minimumClientVersion:'0.92.10'})).status,400)
   assert.equal(current.telemetryEnabled,false)
   assert.equal(current.telemetryMinutes,30)
   for(const telemetryMinutes of [0,1441])
@@ -128,7 +128,7 @@ try {
   await start(false)
   assert.equal(await board(two,''),409)
   assert.equal(await board(two,'0.91.1'),409)
-  assert.equal(await board(two,'0.91.10'),200)
+  assert.equal(await board(two,'0.92.10'),200)
   assert.equal(await board(two,'broken'),409)
   assert.equal(await board('guest.short'),401)
   assert.equal((await fetch('http://127.0.0.1:15088/v1/board',{headers:{Authorization:'Bearer '+guest}})).status,401)

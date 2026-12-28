@@ -3,6 +3,20 @@ static class Checks {
     static void Reject(Action act){try{act();}catch(InvalidOperationException){return;}throw new Exception("Should reject");}
     static void TestGraph(string dir,Config cfg,Scenario original,Dictionary<string,Terrain> maps,Dictionary<string,string> lang,DateTimeOffset start){
         if(original.detachments.Count==0)return;
+        if(original.nodes.Values.Any(n=>n.facility!=null)){
+            var sim=new World{nodes=Json.Clone(original.nodes),stock=Json.Clone(original.stock)};
+            foreach(var (k,node) in sim.nodes){
+                var units=Formations.At(original,k,node);
+                Assert(units.ContainsKey("aircraft")== (node.aircraft>0)&&units.ContainsKey("mbt")== (node.mbt>0),"branch presence");
+            }
+            new Director(original).Reconcile(sim,new Front());
+            var raid=sim.nodes.First(x=>x.Value.defending!=null);
+            var parent=raid.Value.defending!;
+            var orders=new Generator(original,maps,lang,System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)).Orders(sim);
+            Assert(orders[raid.Key].kind=="Defense"&&orders[raid.Key].priority==2,"raid defense");
+            Assert(Formations.At(original,raid.Key,raid.Value)["mbt"]==Formations.At(original,parent,sim.nodes[parent])["mbt"],"parent command");
+            Console.WriteLine("PASS formations, raid inheritance and P1 defense");
+        }
         var s=Json.Clone(original);
         var (id,rule)=s.detachments.First();
         s.detachments=new(){[id]=rule with{days=1,open_beta=8000,close_beta=500,icon="hive"}};
@@ -197,6 +211,14 @@ static class Checks {
         foreach(string path in Directory.GetFiles(Path.Combine(root,"scenarios"),"*.json")){
             var s=Json.Load<Scenario>(path);
             var cfg=new Config(Path.GetFileNameWithoutExtension(path),10);
+            if(cfg.scenario=="Japan1998Front"){
+                Assert(s.nodes.Values.Sum(x=>x.Personnel)==100000&&s.nodes.Values.Sum(x=>x.beta)==1000000,"opening forces");
+                var idle=new World{nodes=Json.Clone(s.nodes),stock=Json.Clone(s.stock)};
+                var ai=new Director(s,false,cfg);
+                while(idle.day<s.days&&idle.outcome=="")ai.Advance(idle);
+                Assert(idle.day==s.days&&idle.held<s.hold,"unattended front needs player intervention");
+                Console.WriteLine($"PASS opening forces. Unattended day {idle.day} held {idle.held}");
+            }
             if(cfg.scenario=="Japan1998"){
                 var preset=Setup.Online(new Settings(cfg),s);
                 var scenario=preset.rules!;

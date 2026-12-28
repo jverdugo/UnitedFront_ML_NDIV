@@ -10,7 +10,7 @@ Stop the service before editing [Engine/director.json](../Engine/director.json).
 
 | Key | Default | Meaning |
 |---|---|---|
-| scenario | Japan1998 | Filename without the extension in [scenarios](../Engine/scenarios/) |
+| scenario | Japan1998Front | Filename without the extension in [scenarios](../Engine/scenarios/) |
 | campaign | solo | Save slot under that scenario. Use a new ID to start over. |
 | minutes_per_day | 10 | Real minutes per day, from 0.05 to 1440. An existing deadline remains in effect. |
 | mode | singleplayer | Select singleplayer or multiplayer. Network exposure is configured separately. |
@@ -109,7 +109,7 @@ Set scenario days to 0 for unlimited play. Optional early endings include loss o
 
 ## Mission visibility
 
-Use the matching 0.91.3 client and server. The server issues each operation with a director identity, war ID, node, mission ID and deadline. The game client keeps only the current authorized board, including the host's shared operation when following a team. All generated files are local copies. Servers cannot erase files from a disconnected computer.
+Use the matching 0.92.0 client and server. The server issues each operation with a director identity, war ID, node, mission ID and deadline. The game client keeps only the current authorized board, including the host's shared operation when following a team. All generated files are local copies. Servers cannot erase files from a disconnected computer.
 
 At startup, on changes, at expiry and during periodic checks the client reconciles the operations directory. Stale tracked copies with matching hashes are removed. Recognizable UnitedFront operations with missing index records or modified content go to `user://uf_review/` outside the board. Ordinary custom missions are left alone. An active battle is protected until control returns to headquarters. If the game's native list is cached, close and reopen it.
 
@@ -117,7 +117,7 @@ At startup, on changes, at expiry and during periodic checks the client reconcil
 
 Use matching client and director builds. Keep the current ID for an unchanged alpha.7 campaign. When moving from earlier rules, start with a new campaign ID or a separate `UF_STATE` directory. The saved rules fingerprint includes the maps, language and scenario. Keep the previous build and save together to resume an older war.
 
-The two supplied scenarios use regional inventories. Their numbers are balance estimates based on squadron and battalion sizes and massed BETA assaults. For example, Moji starts with 27,000 BETA against 120 tanks, 18 rocket launchers and 24 TSFs. The director resolves daily combat across the whole region. Sectors below 1,000 BETA leave the board for the daily simulation.
+The supplied scenarios use regional inventories. Their numbers are balance estimates based on squadron and battalion sizes and massed BETA assaults. For example, Moji starts with 27,000 BETA against 120 tanks, 18 rocket launchers and 24 TSFs. The director resolves daily combat across the whole region. Sectors below 1,000 BETA leave the board for the daily simulation.
 
 - Defense uses Seawall or Culling Operation with a 10, 15 or 20 minute hold by priority.
 - On Seawall, all supply missions become timed defenses. Winning one still earns the delivery resource shown on F9.
@@ -198,3 +198,50 @@ The UI language selector is independent of objective language. Press L to cycle 
 ### Interface language
 
 Choose **Interface language** in **F7**, even while disconnected. The **F9** map shares this preference. Changing languages there also updates the connection menu. Mission objectives use the host's campaign language.
+
+## Expanded supply front
+
+**0.92.0 preview scenario, simulation tested.** Select Japan1998Front and use a new campaign ID. The multiplayer shortcut loads Front92 with 90 two-hour days. The older online preset still selects Japan1998. Setup does not convert a running war.
+
+The director derives a supply tree from Saga. The base must retain 40 control. Each node uses the shortest reachable path, with alphabetical tie breaks. Positive-control locations can receive stock. Only sectors meeting relay_control can supply further nodes. A broken route blocks normal reserve assignments, ammunition support, artillery and NPC flights. Existing local ground forces can fight at reduced strength. Isolated contested sectors prioritize relief, with delayed mission supply drops. Winning restores reconnaissance and can improve control. The route reopens when the graph permits it.
+
+### Reconnaissance rules
+
+Configure the intelligence section of the scenario in Setup. Omitting this section retains legacy behavior.
+
+| Setting | Default | Effect |
+|---|---:|---|
+| relay_control | 50 | Minimum control to pass supplies onward |
+| radar_tsf | 4 | Regional TSFs needed for patrol coverage on a connected sector |
+| storm_penalty | 1 | Confidence levels lost during the opening storm, except secure posts |
+| sortie_days | 2 | Days of confirmed intel from a successful sortie, including the current day |
+| warning_seconds | 45 | Maximum advance warning for a confirmed flank |
+| ambush_seconds | 35 | How much earlier an unseen flank may strike |
+
+Supplied garrisons at 75 control or higher and patrols can confirm contacts. Nearby scouts and troops in contact provide estimates. Winning gives the entire campaign a temporary report. A successful bonus objective extends a full victory by one day. A pyrrhic victory reveals the sector for the current day. Reports provide neighboring sectors with at least an estimate. Unseen enemy movements disappear from the forecast.
+
+Confirmed intelligence shows expected wave composition, enabled specialist classes, weather, tunnel positions and flank timing where applicable. Times are relative to the mission combat stage. Estimates round nonzero contacts to thousands and use approximate formation sizes. Unknown sectors still advertise available sorties and mission priorities. Mission files necessarily contain the instructions NDIV needs to play them. Fog of war limits the briefing and board data, not access to the downloaded operation.
+
+### Doctrine adaptations
+
+Massed forces can push along two links. Large concentrations suppress air support and increase Destroyer pressure. Temporary sectors and concentrations of 10,000 or more can receive a delayed rear attack representing a tunnel breakout. Confirmed reports provide extra warning and separate it from the flank. The generator uses NDIV's four supported wave shares. The starting mix combines light infantry roles into Warrior-class and handles specialists through native unit switches. This approximates the supplied doctrine without introducing unsupported strains or changing player aircraft.
+
+## Installation warfare
+
+Start a fresh Japan1998Front campaign for the new inventories. The 25 permanent sectors have eight field positions and seven possible installation battles. Existing saves keep their own rules.
+
+* Configure infantry, logistics and aircraft as counts in nodes, stock and income. Set facility to base, post, outpost or airfield and integrity to 100. Enable intelligence for routing. Connected sectors receive reserve replacements. Threatened sectors and installations can also draw up to two spare trucks from their upstream neighbor per day. Unscreened losses reduce local inventories. A sector without transport loses firepower, receives late supply drops and cannot call regional rocket support.
+* Set raid to true on a detachment with an installation source and adjacent link. At most one new raid opens per day. The stronger local BETA concentration supplies the attack. The source detaches its own defenders. The included rules split 30% at 4,000 BETA and use a two-day window. Deployed missions pin the position. Remaining opposition above 500 on closure damages the installation by 25 points, or 50 below half control. Surviving units return to the installation. Secure, supplied sites repair 10 points daily.
+* Below 50 integrity a site cannot relay supplies or launch aircraft. Three aircraft at a connected operational airfield provide reconnaissance locally and one link away below 10,000 BETA. Eligible assault and corridor missions may buy a bomber strike for three ammunition. A hundred infantry add a pillbox on defensive and corridor missions. Raids generate P1 defenses using the terrain's command post or wall. The installation is a strategic objective represented by existing map features. Transport movements are simulated on the campaign board.
+
+### Parallel solo campaign
+
+Stop the running director first. Start-Front92.bat or the --front92 command selects the Japan1998Front template and the Front92 solo save for this process. It disables hosting and leaves saved settings alone. Start-singleplayer.bat resumes your normally configured campaign. F7 Local uses the configured loopback port.
+
+### Northern front opening strength
+
+Japan1998Front starts with 1,000,000 BETA and 100,000 deployed personnel across 25 sectors. The separate replacement stock is excluded. F9 sums reconnaissance estimates, so unobserved BETA do not count toward the displayed total.
+
+The starting personnel model assigns 33,920 infantry, 53,207 support personnel and 12,873 crew members. Support covers engineering, communications, maintenance, medical, transport coordination and headquarters personnel. For gameplay, crew counts are four per MBT, three per rocket launcher, one per TSF, two per fixed-wing aircraft and two per transport. The model counts attached personnel once. Equipment totals are separate. A destroyed vehicle removes the corresponding crew from field strength without asserting individual fatalities.
+
+The intelligence.contact_limit setting limits simultaneous daily pressure and combat losses per sector to a contact force of 14,500. The balance remains in the sector. Transfer limits each conventional push to 2,000. A zero contact limit keeps legacy rules. Actual sortie kills count individually before multiplayer weighting.

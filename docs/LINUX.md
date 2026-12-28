@@ -63,7 +63,7 @@ read -rp "SSH destination (your account and hostname): " destination
 ssh -N -L 5090:127.0.0.1:5090 "$destination"
 ~~~
 
-Open http://127.0.0.1:5090 locally and enter the temporary console key. Choose multiplayer, Japan1998 and a fresh campaign ID. For the 0.91 community test choose **Load online test** before saving. The Online91 preset uses 90 two-hour days, a 90-minute mission timeout and a 30-minute reset delay. The war advances even with no participants. Enable hosted HTTPS using the DNS name without a scheme and port 5443. Disable guest access, create one invite per tester and send each token privately. Save and stop setup with Ctrl+C. Close the tunnel. Reconnect over SSH if necessary.
+Open http://127.0.0.1:5090 locally and enter the temporary console key. Choose **Load 25-sector front**, confirm multiplayer and a fresh campaign ID, then save. The expanded preset uses 90 two-hour days, a 90-minute mission timeout and a 30-minute reset delay. The war advances even with no participants. Enable hosted HTTPS using the DNS name without a scheme and port 5443. Disable guest access, create one invite per tester and send each token privately. Save and stop setup with Ctrl+C. Close the tunnel. Reconnect over SSH if necessary.
 
 ## Start the director
 
@@ -92,11 +92,11 @@ journalctl -u unitedfront -n 30 --no-pager
 
 From outside the VPS, set `HOST` to your public DNS name and run `curl -i "https://$HOST:5443/v1/board"`. Expect HTTP 401 without an invite. A certificate error or timeout needs investigation before inviting players. Verify renewal with `certbot renew --dry-run`.
 
-## Upgrading an existing service to 0.91.3
+## Upgrading an existing service to 0.92.0
 
 - Wait for active flights to finish. Download the matching Linux archive and verify its checksum as above. Extract into a separate directory, set the executable bit and keep the old application folder.
 - Stop the service and back up the state directory privately, including settings, keys and campaigns. Replace only the application files. Keep the existing service unit and state location.
-- To resume the existing campaign, start the service without changing the settings. For the separate Online91 trial run the following once while stopped. It updates settings, preserves network and guest options, enables telemetry every ten minutes and leaves the previous campaign on disk.
+- To resume the existing campaign, start the service without changing the settings. For the new front, open the loopback setup interface through the SSH tunnel, select **Load 25-sector front**, review the campaign ID, hosting and TLS settings, save and exit setup. The previous save remains separate. For the legacy Online91 trial run the following once while stopped. It updates settings, preserves network and guest options, enables telemetry every ten minutes and leaves the previous campaign on disk.
 
 ~~~bash
 cd /opt/unitedfront/Engine

@@ -1,0 +1,214 @@
+{
+  "tsf": [
+    {
+      "flag": "IJA",
+      "name": "IJA 1st TSF Wing",
+      "alias": "White Herons"
+    },
+    {
+      "flag": "IJA",
+      "name": "IJA 3rd Tactical Armored Regiment",
+      "alias": "Crimson Chrysanthemum"
+    },
+    {
+      "flag": "US",
+      "name": "US 11th Tactical Surface Wing",
+      "alias": "Blackjacks"
+    },
+    {
+      "flag": "US",
+      "name": "US 42nd Strike Regiment",
+      "alias": "Steel Talons"
+    },
+    {
+      "flag": "EU",
+      "name": "EU 2nd multinational TSF Brigade",
+      "alias": "Iron Valkyries"
+    },
+    {
+      "flag": "UN",
+      "name": "UN 9th Independent Surface Group",
+      "alias": "Pale Riders"
+    },
+    {
+      "flag": "IJA",
+      "name": "101st TSF Battalion",
+      "alias": "Tempest Guard"
+    },
+    {
+      "flag": "IJA",
+      "name": "204th Surface Strike Squadron",
+      "alias": "Night Owls"
+    },
+    {
+      "flag": "IJA",
+      "name": "307th Intercept Squadron",
+      "alias": "Laser-Breakers"
+    },
+    {
+      "flag": "IJA",
+      "name": "412th Heavy Assault Squadron",
+      "alias": "Anvil"
+    },
+    {
+      "flag": "IJA",
+      "name": "666th Penal / Attrition Squadron",
+      "alias": "Cerberus"
+    },
+    {
+      "flag": "IJA",
+      "name": "Alpha Flight",
+      "alias": "Razor"
+    },
+    {
+      "flag": "IJA",
+      "name": "Bravo Flight",
+      "alias": "Spectre"
+    },
+    {
+      "flag": "IJA",
+      "name": "Charlie Flight",
+      "alias": "Kestrel"
+    },
+    {
+      "flag": "IJA",
+      "name": "Delta Flight",
+      "alias": "Warden"
+    }
+  ],
+  "mbt": [
+    {
+      "flag": "IJA",
+      "name": "1st Heavy Armored Division",
+      "alias": "Ironclad"
+    },
+    {
+      "flag": "IJA",
+      "name": "4th Mechanized Brigade",
+      "alias": "Bulwark"
+    },
+    {
+      "flag": "UN",
+      "name": "14th Tank Regiment",
+      "alias": "Mammoth"
+    },
+    {
+      "flag": "IJA",
+      "name": "28th Armored Battalion",
+      "alias": "Granite Fist"
+    },
+    {
+      "flag": "IJA",
+      "name": "55th Cavalry Squadron",
+      "alias": "Sand Viper"
+    },
+    {
+      "flag": "UN",
+      "name": "82nd Tank Destroyer Battalion",
+      "alias": "Breaker"
+    }
+  ],
+  "infantry": [
+    {
+      "flag": "IJA",
+      "name": "1st Fortress Defense Division",
+      "alias": "Tombstone"
+    },
+    {
+      "flag": "IJA",
+      "name": "9th Urban Defense Regiment",
+      "alias": "Rubble Kings"
+    },
+    {
+      "flag": "UN",
+      "name": "17th Combat Engineer Battalion",
+      "alias": "Sappers"
+    },
+    {
+      "flag": "IJA",
+      "name": "23rd Subterranean Warfare Battalion",
+      "alias": "Mole Rats"
+    },
+    {
+      "flag": "IJA",
+      "name": "31st Forward Observation Company",
+      "alias": "Long Eyes"
+    },
+    {
+      "flag": "UN",
+      "name": "77th Airborne/Air-Mobile Infantry",
+      "alias": "Screamers"
+    }
+  ],
+  "mlrs": [
+    {
+      "flag": "IJA",
+      "name": "1st Strategic Siege Artillery Group",
+      "alias": "Thunderhead"
+    },
+    {
+      "flag": "IJA",
+      "name": "6th Heavy Rocket Brigade (MLRS)",
+      "alias": "Red Rain"
+    },
+    {
+      "flag": "UN",
+      "name": "12th Self-Propelled Artillery Battalion",
+      "alias": "Rolling Thunder"
+    },
+    {
+      "flag": "IJA",
+      "name": "19th Counter-Battery Battalion",
+      "alias": "Silent Watch"
+    },
+    {
+      "flag": "IJA",
+      "name": "301st Railgun / Experimental Siege Battery",
+      "alias": "Godhammer"
+    }
+  ],
+  "aircraft": [
+    {
+      "flag": "US",
+      "name": "5th Strategic Bomber Wing",
+      "alias": "Ashbringers"
+    },
+    {
+      "flag": "UN",
+      "name": "8th Electronic Warfare & SEAD Wing",
+      "alias": "Static Ghosts"
+    },
+    {
+      "flag": "IJA",
+      "name": "18th Tactical Fighter Wing",
+      "alias": "Sky Wardens"
+    },
+    {
+      "flag": "UN",
+      "name": "52nd AWACS & Recon Group",
+      "alias": "All-Seeing"
+    },
+    {
+      "flag": "US",
+      "name": "99th Combat Airlift Squadron",
+      "alias": "Lifeline"
+    }
+  ],
+  "logistics": [
+    {
+      "flag": "IJA",
+      "name": "1st Theater Logistics Command",
+      "alias": "Quartermaster’s Shield"
+    },
+    {
+      "flag": "IJA",
+      "name": "4th Field Repair & Salvage Battalion",
+      "alias": "Wrench Rats"
+    },
+    {
+      "flag": "UN",
+      "name": "10th Ammunition Supply Column",
+      "alias": "Brass Train"
+    }
+  ]
+}

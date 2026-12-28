@@ -26,11 +26,20 @@ record Config(string scenario,double minutes_per_day,string campaign="solo",stri
 record Terrain(string id,string @base,string zone,string beat,int[] allies,int[] enemy,string[] attacks,string[] defenses);
 record Calendar(string start_date,int first_war_day);
 class Units {
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public int infantry,aircraft,logistics,support;
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int Personnel=>infantry+support+4*mbt+3*mlrs+tsf+2*aircraft+2*logistics;
     public int mbt,mlrs,tsf,ammo,beta;
 }
 record Detachment(string name,string source,string link,double[] pos,int open_beta,int close_beta,
-    int share_percent=25,int days=2,string icon="field",string map_id="");
+    int share_percent=25,int days=2,string icon="field",string map_id="",
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool raid=false);
 class Node:Units {
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public string? facility,defending;
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public int integrity;
     public string icon="city";
     public bool objective=true;
     public int opened_day;
@@ -52,14 +61,19 @@ class Scenario {
     public required Dictionary<string,Node> nodes;
     public Dictionary<string,Extension> extensions=new();
     public Dictionary<string,Detachment> detachments=new();
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Intelligence? intelligence;
     public bool npc_flights=true;
     public void Validate(Dictionary<string,Terrain> maps){
         if(!DateOnly.TryParseExact(calendar.start_date,"yyyy-MM-dd",out _)||calendar.first_war_day<1||
-            nodes.Count<2||nodes.Count+detachments.Count>24||!nodes.ContainsKey(@base)||!nodes.ContainsKey(beach)||days<0||hold<1||hold>nodes.Values.Count(n=>n.objective)||
+            intelligence?.contact_limit is <0 or >1000000||nodes.Count<2||nodes.Count+detachments.Count>40||!nodes.ContainsKey(@base)||!nodes.ContainsKey(beach)||days<0||hold<1||hold>nodes.Values.Count(n=>n.objective)||
             transfer<10||flight is <2 or >4||costs.Length!=3||priorities.Length!=3||
             costs.Concat(priorities).Concat(enemy_waves).Any(x=>x<0)||storm_days<0||delivery<0||reinforce<0||
-            new[]{stock,income}.Any(x=>x.mbt<0||x.mlrs<0||x.ammo<0||x.tsf<0))
+            new[]{stock,income}.Any(x=>x.support<0||x.infantry<0||x.logistics<0||x.aircraft<0||x.mbt<0||x.mlrs<0||x.ammo<0||x.tsf<0))
             throw new InvalidDataException("Invalid scenario settings");
+        if(intelligence is {} intel && (intel.relay_control is <1 or >100||intel.storm_penalty is <0 or >2||
+            intel.sortie_days is <1 or >14||intel.radar_tsf is <1 or >100||intel.warning_seconds is <5 or >90||
+            intel.ambush_seconds is <0 or >120))throw new InvalidDataException("Invalid reconnaissance rules");
         if(!mix.Keys.ToHashSet().SetEquals(["tank","warrior","destroyer","grappler"])||Math.Abs(mix.Values.Sum()-1)>0.00001||
             mix.Any(p=>p.Value<0||p.Value>(p.Key=="tank"?1:.6))) throw new InvalidDataException("Invalid BETA composition");
         foreach(var m in maps.Values)
@@ -79,13 +93,16 @@ class Scenario {
             if(!Key(id)||nodes.ContainsKey(id)||!Key(d.icon)||!Position(d.pos)||
                !System.Text.RegularExpressions.Regex.IsMatch(d.name,@"^[\p{L}0-9 -]{1,16}$")||
                !nodes.ContainsKey(d.source)||!nodes.ContainsKey(d.link)||d.source==d.link||
+               d.raid&&(nodes[d.source].facility==null||!nodes[d.source].links.Contains(d.link))||
                d.open_beta<=0||d.close_beta<0||d.share_percent is <1 or >75||d.days<1||
                (long)d.open_beta*d.share_percent/100<=d.close_beta||
                d.map_id!=""&&(!maps.ContainsKey(d.map_id)||maps[d.map_id].attacks.Length==0))
                 throw new InvalidDataException("Invalid detachment "+id);
         }
         foreach(var (id,n) in nodes){
-            if(!Key(id)||!Key(n.icon)||n.opened_day!=0||!Position(n.pos))
+            if(n.facility is not (null or "base" or "post" or "outpost" or "airfield")||
+               n.integrity is <0 or >100||n.defending!=null||n.support<0||n.infantry<0||n.aircraft<0||n.logistics<0||
+               !Key(id)||!Key(n.icon)||n.opened_day!=0||!Position(n.pos))
                 throw new InvalidDataException("Invalid node id, icon or position "+id);
             if(!System.Text.RegularExpressions.Regex.IsMatch(n.name,@"^[\p{L}0-9 -]{1,16}$")||
                 n.control is <0 or >100||n.weight is <1 or >3||n.beta<0||n.mbt<0||n.mlrs<0||n.tsf<0||
@@ -100,7 +117,9 @@ class Scenario {
 record Move(string from,string to,int mbt,int beta);
 record Battle(string node,int mbt,int mlrs,int tsf,int beta,int change,bool air,bool supplied);
 record Reserve(string node,int mbt,int mlrs,int tsf);
+record Delivery(string from,string to,int infantry,int logistics,int aircraft);
 class Front {
+    public List<Delivery> deliveries=[];
     public int day,wave;
     public List<string> opened=[],closed=[];
     public List<Move> moves=[];
@@ -122,6 +141,7 @@ class World {
     public required Dictionary<string,Node> nodes;
     public required Units stock;
     public Units totals=new();
+    public Dictionary<string,int> recon_until=new();
     public Dictionary<string,int> contributions=new();
     public Dictionary<string,double> control_fraction=new(),resource_fraction=new();
     public List<string> played=[];

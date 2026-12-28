@@ -1,0 +1,996 @@
+{
+  "title": "JAPAN 1998  /  NORTHERN SUPPLY FRONT",
+  "chart": "Japan1998.json",
+  "era": "1998",
+  "formation": "IJMDF Western Group",
+  "airframe": "Type-77 Gekishin",
+  "calendar": {
+    "start_date": "1998-07-07",
+    "first_war_day": 1
+  },
+  "days": 90,
+  "hold": 7,
+  "base": "saga",
+  "beach": "moji",
+  "stock": {
+    "ammo": 112,
+    "tsf": 36,
+    "mbt": 90,
+    "mlrs": 18,
+    "infantry": 1600,
+    "logistics": 48,
+    "aircraft": 12
+  },
+  "income": {
+    "ammo": 25,
+    "tsf": 12,
+    "mbt": 30,
+    "mlrs": 6,
+    "infantry": 160,
+    "logistics": 6,
+    "aircraft": 2
+  },
+  "storm_days": 2,
+  "enemy_waves": [
+    17500,
+    15000,
+    11000,
+    8000,
+    7000,
+    5500
+  ],
+  "transfer": 2000,
+  "priorities": [
+    6,
+    12,
+    23
+  ],
+  "costs": [
+    6,
+    10,
+    15
+  ],
+  "flight": 4,
+  "delivery": 22,
+  "reinforce": 30,
+  "mix": {
+    "tank": 0.45,
+    "warrior": 0.3,
+    "grappler": 0.15,
+    "destroyer": 0.1
+  },
+  "nodes": {
+    "hakata": {
+      "name": "Hakata",
+      "map_id": "shiomi",
+      "control": 62,
+      "mbt": 80,
+      "mlrs": 12,
+      "beta": 85000,
+      "weight": 2,
+      "links": [
+        "moji",
+        "saga",
+        "kurume",
+        "karatsu",
+        "itoshima",
+        "munakata",
+        "iizuka",
+        "tosu"
+      ],
+      "pos": [
+        444,
+        378
+      ],
+      "tsf": 12,
+      "icon": "city",
+      "infantry": 2360,
+      "logistics": 390,
+      "aircraft": 12,
+      "facility": "airfield",
+      "integrity": 100,
+      "support": 5652
+    },
+    "moji": {
+      "name": "Moji",
+      "map_id": "shiomi",
+      "control": 27,
+      "mbt": 120,
+      "mlrs": 18,
+      "beta": 520000,
+      "weight": 3,
+      "links": [
+        "hakata",
+        "oita",
+        "nakatsu",
+        "munakata",
+        "nogata",
+        "yukuhashi"
+      ],
+      "pos": [
+        660,
+        210
+      ],
+      "tsf": 24,
+      "icon": "city",
+      "infantry": 3240,
+      "logistics": 410,
+      "aircraft": 0,
+      "support": 5490
+    },
+    "saga": {
+      "name": "Saga",
+      "map_id": "shiomi",
+      "control": 94,
+      "mbt": 90,
+      "mlrs": 6,
+      "beta": 0,
+      "weight": 2,
+      "links": [
+        "hakata",
+        "kurume",
+        "karatsu",
+        "sasebo",
+        "tosu",
+        "takeo",
+        "omuta"
+      ],
+      "pos": [
+        396,
+        536
+      ],
+      "tsf": 12,
+      "icon": "city",
+      "infantry": 2580,
+      "logistics": 420,
+      "aircraft": 0,
+      "facility": "base",
+      "integrity": 100,
+      "support": 4879
+    },
+    "kurume": {
+      "name": "Kurume",
+      "map_id": "basin",
+      "control": 81,
+      "mbt": 70,
+      "mlrs": 6,
+      "beta": 0,
+      "weight": 1,
+      "links": [
+        "saga",
+        "hakata",
+        "oita",
+        "hita",
+        "kumamoto",
+        "tosu",
+        "omuta",
+        "yamaga"
+      ],
+      "pos": [
+        484,
+        512
+      ],
+      "tsf": 12,
+      "icon": "town",
+      "infantry": 2140,
+      "logistics": 360,
+      "aircraft": 0,
+      "facility": "base",
+      "integrity": 100,
+      "support": 4254
+    },
+    "oita": {
+      "name": "Oita",
+      "map_id": "basin",
+      "control": 51,
+      "mbt": 70,
+      "mlrs": 12,
+      "beta": 125000,
+      "weight": 2,
+      "links": [
+        "moji",
+        "kurume",
+        "hita",
+        "nakatsu",
+        "aso",
+        "kusu",
+        "usa",
+        "beppu"
+      ],
+      "pos": [
+        920,
+        546
+      ],
+      "tsf": 12,
+      "icon": "city",
+      "infantry": 2140,
+      "logistics": 360,
+      "aircraft": 0,
+      "facility": "post",
+      "integrity": 100,
+      "support": 4376
+    },
+    "karatsu": {
+      "name": "Karatsu",
+      "icon": "town",
+      "objective": false,
+      "pos": [
+        265,
+        458
+      ],
+      "links": [
+        "hakata",
+        "saga",
+        "sasebo",
+        "itoshima",
+        "imari"
+      ],
+      "map_id": "shiomi",
+      "control": 75,
+      "mbt": 8,
+      "mlrs": 1,
+      "tsf": 0,
+      "beta": 0,
+      "weight": 1,
+      "infantry": 776,
+      "logistics": 74,
+      "aircraft": 0,
+      "support": 769
+    },
+    "sasebo": {
+      "name": "Sasebo",
+      "icon": "city",
+      "objective": false,
+      "pos": [
+        190,
+        561
+      ],
+      "links": [
+        "karatsu",
+        "saga",
+        "imari",
+        "takeo"
+      ],
+      "map_id": "shiomi",
+      "control": 75,
+      "mbt": 8,
+      "mlrs": 1,
+      "tsf": 0,
+      "beta": 0,
+      "weight": 1,
+      "infantry": 776,
+      "logistics": 74,
+      "aircraft": 0,
+      "support": 769
+    },
+    "hita": {
+      "name": "Hita",
+      "icon": "town",
+      "objective": false,
+      "pos": [
+        654,
+        525
+      ],
+      "links": [
+        "oita",
+        "kurume",
+        "nakatsu",
+        "kumamoto",
+        "iizuka",
+        "yamaga",
+        "aso",
+        "kusu"
+      ],
+      "map_id": "basin",
+      "control": 75,
+      "mbt": 8,
+      "mlrs": 1,
+      "tsf": 0,
+      "beta": 0,
+      "weight": 1,
+      "infantry": 776,
+      "logistics": 174,
+      "aircraft": 12,
+      "facility": "airfield",
+      "integrity": 100,
+      "support": 2755
+    },
+    "nakatsu": {
+      "name": "Nakatsu",
+      "icon": "town",
+      "objective": false,
+      "pos": [
+        779,
+        418
+      ],
+      "links": [
+        "moji",
+        "hita",
+        "oita",
+        "tagawa",
+        "yukuhashi",
+        "kusu",
+        "usa"
+      ],
+      "map_id": "shiomi",
+      "control": 75,
+      "mbt": 8,
+      "mlrs": 1,
+      "tsf": 0,
+      "beta": 0,
+      "weight": 1,
+      "infantry": 776,
+      "logistics": 174,
+      "aircraft": 0,
+      "facility": "outpost",
+      "integrity": 100,
+      "support": 1783
+    },
+    "kumamoto": {
+      "name": "Kumamoto",
+      "icon": "city",
+      "objective": false,
+      "pos": [
+        527,
+        696
+      ],
+      "links": [
+        "kurume",
+        "hita",
+        "omuta",
+        "yamaga",
+        "aso"
+      ],
+      "map_id": "basin",
+      "control": 75,
+      "mbt": 8,
+      "mlrs": 1,
+      "tsf": 0,
+      "beta": 0,
+      "weight": 1,
+      "infantry": 776,
+      "logistics": 74,
+      "aircraft": 0,
+      "support": 769
+    },
+    "itoshima": {
+      "name": "Itoshima",
+      "map_id": "shiomi",
+      "control": 68,
+      "mbt": 18,
+      "mlrs": 0,
+      "tsf": 0,
+      "beta": 0,
+      "weight": 1,
+      "links": [
+        "karatsu",
+        "hakata"
+      ],
+      "pos": [
+        348,
+        374
+      ],
+      "icon": "town",
+      "objective": false,
+      "infantry": 996,
+      "logistics": 104,
+      "aircraft": 0,
+      "support": 1053
+    },
+    "munakata": {
+      "name": "Munakata",
+      "map_id": "shiomi",
+      "control": 54,
+      "mbt": 34,
+      "mlrs": 0,
+      "tsf": 4,
+      "beta": 65000,
+      "weight": 1,
+      "links": [
+        "hakata",
+        "moji",
+        "nogata"
+      ],
+      "pos": [
+        486,
+        278
+      ],
+      "icon": "town",
+      "objective": false,
+      "infantry": 1348,
+      "logistics": 152,
+      "aircraft": 0,
+      "support": 1701
+    },
+    "nogata": {
+      "name": "Nogata",
+      "map_id": "basin",
+      "control": 37,
+      "mbt": 26,
+      "mlrs": 0,
+      "tsf": 0,
+      "beta": 115000,
+      "weight": 1,
+      "links": [
+        "munakata",
+        "moji",
+        "iizuka",
+        "tagawa"
+      ],
+      "pos": [
+        578,
+        269
+      ],
+      "icon": "town",
+      "objective": false,
+      "infantry": 1172,
+      "logistics": 128,
+      "aircraft": 0,
+      "support": 1296
+    },
+    "iizuka": {
+      "name": "Iizuka",
+      "map_id": "basin",
+      "control": 68,
+      "mbt": 18,
+      "mlrs": 0,
+      "tsf": 0,
+      "beta": 0,
+      "weight": 1,
+      "links": [
+        "hakata",
+        "nogata",
+        "hita",
+        "tagawa",
+        "tosu"
+      ],
+      "pos": [
+        508,
+        365
+      ],
+      "icon": "town",
+      "objective": false,
+      "infantry": 996,
+      "logistics": 104,
+      "aircraft": 0,
+      "support": 1053
+    },
+    "tagawa": {
+      "name": "Tagawa",
+      "map_id": "basin",
+      "control": 68,
+      "mbt": 18,
+      "mlrs": 0,
+      "tsf": 0,
+      "beta": 0,
+      "weight": 1,
+      "links": [
+        "iizuka",
+        "nogata",
+        "nakatsu",
+        "yukuhashi"
+      ],
+      "pos": [
+        619,
+        392
+      ],
+      "icon": "town",
+      "objective": false,
+      "infantry": 996,
+      "logistics": 204,
+      "aircraft": 0,
+      "facility": "outpost",
+      "integrity": 100,
+      "support": 2066
+    },
+    "yukuhashi": {
+      "name": "Yukuhashi",
+      "map_id": "shiomi",
+      "control": 48,
+      "mbt": 36,
+      "mlrs": 0,
+      "tsf": 0,
+      "beta": 90000,
+      "weight": 1,
+      "links": [
+        "moji",
+        "tagawa",
+        "nakatsu"
+      ],
+      "pos": [
+        712,
+        295
+      ],
+      "icon": "town",
+      "objective": false,
+      "infantry": 1392,
+      "logistics": 158,
+      "aircraft": 0,
+      "support": 1600
+    },
+    "tosu": {
+      "name": "Tosu",
+      "map_id": "basin",
+      "control": 84,
+      "mbt": 44,
+      "mlrs": 6,
+      "tsf": 6,
+      "beta": 0,
+      "weight": 2,
+      "links": [
+        "saga",
+        "hakata",
+        "kurume",
+        "iizuka"
+      ],
+      "pos": [
+        461,
+        453
+      ],
+      "icon": "city",
+      "objective": true,
+      "infantry": 1568,
+      "logistics": 182,
+      "aircraft": 0,
+      "support": 2208
+    },
+    "imari": {
+      "name": "Imari",
+      "map_id": "shiomi",
+      "control": 68,
+      "mbt": 18,
+      "mlrs": 0,
+      "tsf": 0,
+      "beta": 0,
+      "weight": 1,
+      "links": [
+        "karatsu",
+        "sasebo",
+        "takeo"
+      ],
+      "pos": [
+        218,
+        508
+      ],
+      "icon": "town",
+      "objective": false,
+      "infantry": 996,
+      "logistics": 104,
+      "aircraft": 0,
+      "support": 1053
+    },
+    "takeo": {
+      "name": "Takeo",
+      "map_id": "basin",
+      "control": 68,
+      "mbt": 18,
+      "mlrs": 0,
+      "tsf": 0,
+      "beta": 0,
+      "weight": 1,
+      "links": [
+        "imari",
+        "saga",
+        "sasebo"
+      ],
+      "pos": [
+        305,
+        557
+      ],
+      "icon": "town",
+      "objective": false,
+      "infantry": 996,
+      "logistics": 104,
+      "aircraft": 0,
+      "support": 1053
+    },
+    "omuta": {
+      "name": "Omuta",
+      "map_id": "shiomi",
+      "control": 84,
+      "mbt": 44,
+      "mlrs": 6,
+      "tsf": 6,
+      "beta": 0,
+      "weight": 2,
+      "links": [
+        "saga",
+        "kurume",
+        "kumamoto"
+      ],
+      "pos": [
+        427,
+        611
+      ],
+      "icon": "city",
+      "objective": true,
+      "infantry": 1568,
+      "logistics": 182,
+      "aircraft": 0,
+      "support": 2208
+    },
+    "yamaga": {
+      "name": "Yamaga",
+      "map_id": "basin",
+      "control": 68,
+      "mbt": 18,
+      "mlrs": 0,
+      "tsf": 0,
+      "beta": 0,
+      "weight": 1,
+      "links": [
+        "kurume",
+        "kumamoto",
+        "hita",
+        "aso"
+      ],
+      "pos": [
+        543,
+        622
+      ],
+      "icon": "town",
+      "objective": false,
+      "infantry": 996,
+      "logistics": 104,
+      "aircraft": 0,
+      "support": 1053
+    },
+    "aso": {
+      "name": "Aso",
+      "map_id": "basin",
+      "control": 68,
+      "mbt": 18,
+      "mlrs": 0,
+      "tsf": 0,
+      "beta": 0,
+      "weight": 1,
+      "links": [
+        "kumamoto",
+        "yamaga",
+        "hita",
+        "oita",
+        "kusu"
+      ],
+      "pos": [
+        690,
+        672
+      ],
+      "icon": "town",
+      "objective": false,
+      "infantry": 996,
+      "logistics": 104,
+      "aircraft": 0,
+      "support": 1053
+    },
+    "kusu": {
+      "name": "Kusu",
+      "map_id": "basin",
+      "control": 68,
+      "mbt": 18,
+      "mlrs": 0,
+      "tsf": 0,
+      "beta": 0,
+      "weight": 1,
+      "links": [
+        "hita",
+        "aso",
+        "oita",
+        "nakatsu",
+        "usa",
+        "beppu"
+      ],
+      "pos": [
+        743,
+        554
+      ],
+      "icon": "town",
+      "objective": false,
+      "infantry": 996,
+      "logistics": 104,
+      "aircraft": 0,
+      "support": 1053
+    },
+    "usa": {
+      "name": "Usa",
+      "map_id": "shiomi",
+      "control": 68,
+      "mbt": 18,
+      "mlrs": 0,
+      "tsf": 0,
+      "beta": 0,
+      "weight": 1,
+      "links": [
+        "nakatsu",
+        "kusu",
+        "oita",
+        "beppu"
+      ],
+      "pos": [
+        849,
+        455
+      ],
+      "icon": "town",
+      "objective": false,
+      "infantry": 996,
+      "logistics": 104,
+      "aircraft": 0,
+      "support": 1053
+    },
+    "beppu": {
+      "name": "Beppu",
+      "map_id": "shiomi",
+      "control": 84,
+      "mbt": 44,
+      "mlrs": 6,
+      "tsf": 6,
+      "beta": 0,
+      "weight": 2,
+      "links": [
+        "usa",
+        "oita",
+        "kusu"
+      ],
+      "pos": [
+        856,
+        525
+      ],
+      "icon": "city",
+      "objective": true,
+      "infantry": 1568,
+      "logistics": 182,
+      "aircraft": 0,
+      "support": 2208
+    }
+  },
+  "npc_flights": true,
+  "extensions": {
+    "ndiv_research": {
+      "marker": "res://data/research/xb_10_tsf.json",
+      "enabled": false,
+      "required": false
+    }
+  },
+  "detachments": {
+    "chikuho": {
+      "name": "Chikuho Gap",
+      "source": "moji",
+      "link": "hakata",
+      "pos": [
+        564,
+        355
+      ],
+      "open_beta": 8500,
+      "close_beta": 600,
+      "share_percent": 25,
+      "days": 2,
+      "icon": "field",
+      "map_id": "basin"
+    },
+    "buzen": {
+      "name": "Buzen Road",
+      "source": "nakatsu",
+      "link": "moji",
+      "pos": [
+        665,
+        330
+      ],
+      "open_beta": 4000,
+      "close_beta": 600,
+      "share_percent": 25,
+      "days": 2,
+      "icon": "field",
+      "map_id": "basin"
+    },
+    "asakura": {
+      "name": "Asakura Plain",
+      "source": "hakata",
+      "link": "hita",
+      "pos": [
+        555,
+        465
+      ],
+      "open_beta": 5000,
+      "close_beta": 600,
+      "share_percent": 25,
+      "days": 2,
+      "icon": "field",
+      "map_id": "basin"
+    },
+    "onga": {
+      "name": "Onga Crossing",
+      "source": "nogata",
+      "link": "iizuka",
+      "pos": [
+        534,
+        313
+      ],
+      "open_beta": 5000,
+      "close_beta": 500,
+      "share_percent": 25,
+      "days": 3,
+      "icon": "field",
+      "map_id": "basin"
+    },
+    "kanda": {
+      "name": "Kanda Gap",
+      "source": "yukuhashi",
+      "link": "nakatsu",
+      "pos": [
+        743,
+        356
+      ],
+      "open_beta": 5000,
+      "close_beta": 500,
+      "share_percent": 25,
+      "days": 3,
+      "icon": "field",
+      "map_id": "basin"
+    },
+    "yufu": {
+      "name": "Yufu Pass",
+      "source": "beppu",
+      "link": "kusu",
+      "pos": [
+        801,
+        568
+      ],
+      "open_beta": 5000,
+      "close_beta": 500,
+      "share_percent": 25,
+      "days": 3,
+      "icon": "field",
+      "map_id": "basin"
+    },
+    "chikugo": {
+      "name": "Chikugo Bank",
+      "source": "kurume",
+      "link": "omuta",
+      "pos": [
+        458,
+        565
+      ],
+      "open_beta": 5000,
+      "close_beta": 500,
+      "share_percent": 25,
+      "days": 3,
+      "icon": "field",
+      "map_id": "basin"
+    },
+    "matsura": {
+      "name": "Matsura Road",
+      "source": "karatsu",
+      "link": "imari",
+      "pos": [
+        295,
+        502
+      ],
+      "open_beta": 5000,
+      "close_beta": 500,
+      "share_percent": 25,
+      "days": 3,
+      "icon": "field",
+      "map_id": "basin"
+    },
+    "saga_raid": {
+      "name": "Saga Base",
+      "source": "saga",
+      "link": "hakata",
+      "pos": [
+        370,
+        470
+      ],
+      "open_beta": 4000,
+      "close_beta": 500,
+      "share_percent": 30,
+      "days": 2,
+      "icon": "field",
+      "map_id": "",
+      "raid": true
+    },
+    "hakata_raid": {
+      "name": "Hakata Airfield",
+      "source": "hakata",
+      "link": "moji",
+      "pos": [
+        407,
+        325
+      ],
+      "open_beta": 4000,
+      "close_beta": 500,
+      "share_percent": 30,
+      "days": 2,
+      "icon": "field",
+      "map_id": "",
+      "raid": true
+    },
+    "oita_raid": {
+      "name": "Oita Post",
+      "source": "oita",
+      "link": "moji",
+      "pos": [
+        928,
+        475
+      ],
+      "open_beta": 4000,
+      "close_beta": 500,
+      "share_percent": 30,
+      "days": 2,
+      "icon": "field",
+      "map_id": "",
+      "raid": true
+    },
+    "nakatsu_raid": {
+      "name": "Nakatsu OP",
+      "source": "nakatsu",
+      "link": "moji",
+      "pos": [
+        811,
+        363
+      ],
+      "open_beta": 4000,
+      "close_beta": 500,
+      "share_percent": 30,
+      "days": 2,
+      "icon": "field",
+      "map_id": "",
+      "raid": true
+    },
+    "kurume_raid": {
+      "name": "Kurume Base",
+      "source": "kurume",
+      "link": "oita",
+      "pos": [
+        610,
+        464
+      ],
+      "open_beta": 4000,
+      "close_beta": 500,
+      "share_percent": 30,
+      "days": 2,
+      "icon": "field",
+      "map_id": "",
+      "raid": true
+    },
+    "hita_raid": {
+      "name": "Hita Airfield",
+      "source": "hita",
+      "link": "oita",
+      "pos": [
+        674,
+        588
+      ],
+      "open_beta": 4000,
+      "close_beta": 500,
+      "share_percent": 30,
+      "days": 2,
+      "icon": "field",
+      "map_id": "",
+      "raid": true
+    },
+    "tagawa_raid": {
+      "name": "Tagawa OP",
+      "source": "tagawa",
+      "link": "nogata",
+      "pos": [
+        609,
+        327
+      ],
+      "open_beta": 4000,
+      "close_beta": 500,
+      "share_percent": 30,
+      "days": 2,
+      "icon": "field",
+      "map_id": "",
+      "raid": true
+    }
+  },
+  "intelligence": {
+    "relay_control": 50,
+    "storm_penalty": 1,
+    "sortie_days": 2,
+    "radar_tsf": 4,
+    "warning_seconds": 45,
+    "ambush_seconds": 35,
+    "contact_limit": 14500
+  }
+}
