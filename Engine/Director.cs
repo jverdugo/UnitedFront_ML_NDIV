@@ -1,7 +1,22 @@
-sealed class Director(Scenario s,bool multiplayer=false){
+sealed class Director(Scenario s,bool multiplayer=false,Config? cfg=null){
+    bool Limit(World w)=>s.days>0&&w.day>=s.days;
+    public void Decide(World w){
+        bool baseHeld=w.nodes[s.@base].control>=50;
+        bool secured=w.held>=s.hold&&baseHeld;
+        bool cleared=w.nodes.Values.All(n=>n.beta<10)&&
+            (! (cfg?.repeat_waves==true&&s.enemy_waves.Any(v=>v>0)))&&!s.enemy_waves.Skip(w.day).Any(v=>v>0);
+        bool exhausted=w.stock.mbt+w.stock.mlrs+w.stock.tsf==0&&
+            w.nodes.Values.All(n=>n.mbt+n.mlrs+n.tsf==0);
+        (w.outcome,w.reason)=w.held==0?("loss","objectives_lost"):
+            cfg?.defeat_on_base_loss==true&&!baseHeld?("loss","base_lost"):
+            cfg?.defeat_on_exhaustion==true&&exhausted?("loss","forces_exhausted"):
+            (cfg?.victory_on_clear==true||s.days==0)&&cleared&&secured?("win","front_cleared"):
+            Limit(w)?secured?("win","objectives_held"):("loss",baseHeld?"insufficient_objectives":"base_lost"):
+            ("","");
+    }
     public List<Move> Intentions(World w){
         List<Move> moves=[];
-        if(w.outcome!="")return moves;
+        if(w.phase!="active")return moves;
         foreach(var (id,n) in w.nodes){
             if(n.level==4&&n.beta>=4000){
                 var destinations=n.links.OrderByDescending(k=>w.nodes[k].control).Take(id==s.beach&&n.beta>=10000?2:1).ToArray();
@@ -9,6 +24,7 @@ sealed class Director(Scenario s,bool multiplayer=false){
                 foreach(var b in destinations)if(push>=10)moves.Add(new(id,b,0,push));
             }else if(n.control>=60&&n.mbt>=50){
                 var dest=n.links.Where(k=>w.nodes[k].beta>=10&&w.nodes[k].control>0).MinBy(k=>w.nodes[k].control);
+                if(dest==null&&cfg?.reclaim==true)dest=n.links.Where(k=>w.nodes[k].beta<10&&w.nodes[k].control<50&&w.nodes[k].mbt==0).MinBy(k=>w.nodes[k].control);
                 if(dest!=null)moves.Add(new(id,dest,10,0));
             }
         }
@@ -52,8 +68,8 @@ sealed class Director(Scenario s,bool multiplayer=false){
         var f=new Front{day=w.day,moves=Intentions(w)};
         var stock=w.stock;
         var coast=w.nodes[s.beach];
-        if(w.day<=s.enemy_waves.Length){
-            f.wave=s.enemy_waves[w.day-1]/(coast.control>=65?4:1);
+        if(s.enemy_waves.Length>0&&(w.day<=s.enemy_waves.Length||cfg?.repeat_waves==true)){
+            f.wave=s.enemy_waves[(w.day-1)%s.enemy_waves.Length]/(coast.control>=65?4:1);
             coast.beta+=f.wave;
         }
         foreach(var m in f.moves){
@@ -76,7 +92,13 @@ sealed class Director(Scenario s,bool multiplayer=false){
         }
         foreach(var k in ordered){
             var n=w.nodes[k];
-            if(n.beta<10){if(n.mbt>0)n.control=Math.Min(100,n.control+4);continue;}
+            if(n.beta<10){
+                if(n.mbt>0){
+                    int support=cfg?.reclaim==true&&stock.ammo>0?n.links.Count(k=>w.nodes[k].mbt>=10&&w.nodes[k].control>=50):0;
+                    n.control=Math.Min(100,n.control+4+2*support);
+                }
+                continue;
+            }
             int cost=2+n.mlrs/6;
             bool supplied=stock.ammo>=cost&&n.mbt>0;
             if(supplied)stock.ammo-=cost;
@@ -98,12 +120,11 @@ sealed class Director(Scenario s,bool multiplayer=false){
                 u.mbt+=lost;u.mlrs+=guns;u.tsf+=tsf;u.beta+=dead;
             }
         }
-        if(w.day<s.days&&w.held>0)Reconcile(w,f,deployed);
+        if(!Limit(w)&&w.held>0)Reconcile(w,f,deployed);
         w.front=f;w.history.Add(f);if(w.history.Count>7)w.history.RemoveAt(0);
         w.contributions.Clear();w.discarded.Clear();w.played.Clear();w.turn++;
-        if(w.held==0)w.outcome="loss";
-        else if(w.day>=s.days)w.outcome=w.held>=s.hold&&w.nodes[s.@base].control>=50?"win":"loss";
-        else w.day++;
+        Decide(w);
+        if(w.outcome=="")w.day++;
     }
     public Report Settle(World w,Plan p,Result r,Impact? impact=null){
         var n=w.nodes[p.node];

@@ -101,3 +101,7 @@ HTTPS clients stagger board checks every 60–90 seconds while idle and every 20
 Combat suspends board checks. Deployed pilots send an empty presence POST every 60–75 seconds. Presence expires after three minutes. Hosted board requests support gzip and the known revision shortcut. A separate pilot claiming a mission no longer invalidates your multiplayer board.
 
 These intervals reduce bursts. Size hosting limits for concurrent players, including guests sharing a public IP. Monitor HTTP 429 responses and your provider’s traffic policies.
+
+## F7 troubleshooting
+
+Enter a domain or IPv4 address without a scheme, port or path, then enter the port separately. A DNS error suggests checking spelling. On timeout verify connectivity and ask the host to check the inbound rule or router forwarding if hosting behind NAT. Joining players need no inbound forwarding. For a secure connection error check the device clock, certificate and exact host name. Confirm the invite or guest mode after access denial. Wait at least a minute after a rate limit. F7 never displays a raw server response.

@@ -65,3 +65,7 @@ No Research code is bundled or modified. No balances, unlocks or pilot data are 
 ### Combined mission outcomes
 
 The result accepts three optional booleans. `bonus` records recon or cluster clearance, `setback` records the triggered counterattack, and `pyrrhic` requires `win=true` and selects reduced settlement. All default to false. The flags are retained in campaign reports. The flight client observes local events. The server validates a claim and bounds, but cannot independently prove gameplay on a remote client.
+
+### 0.91 board timing
+
+Full boards include world.phase (active, final, reset or ended), reason, final_until, pending_flights and restart_minutes. The existing remaining value counts seconds to the current phase boundary. During final the outcome is provisional, the offer list is empty and already reserved missions can submit. During reset the countdown is authoritative. Ended indicates manual rotation. A client should use the phase clock locally and refresh at the boundary.

@@ -110,6 +110,11 @@ func refresh_language():
 	show_status(status_key)
 	if is_instance_valid(game.panel): game.panel.queue_redraw()
 
+func _process(_dt):
+	if not dialog.visible or words.is_empty(): return
+	var phase=game.director.phase_text(game.world,words) if game.online else ""
+	guidance.text=phase if phase!="" else words.connectHelp
+
 func show_status(key):
 	status_key=key
 	status.text=words[key]
@@ -162,14 +167,38 @@ func availability_changed():
 	if status_key in ["pendingSync","savedLocally","directorOffline"]:
 		show_status("pendingSync" if locked else "savedLocally" if game.online else "directorOffline")
 
+func connection_error(result,http_code,profile):
+	if result==HTTPRequest.RESULT_CANT_RESOLVE: return "dnsError"
+	if result==HTTPRequest.RESULT_TLS_HANDSHAKE_ERROR: return "secureError"
+	if result!=HTTPRequest.RESULT_SUCCESS:
+		if profile.url.begins_with("http://"): return "localOffline"
+		if result==HTTPRequest.RESULT_TIMEOUT: return "connectTimeout"
+		if result in [HTTPRequest.RESULT_CANT_CONNECT,HTTPRequest.RESULT_CONNECTION_ERROR]: return "unreachable"
+		return "badReply"
+	if http_code==429: return "slowDown"
+	if http_code in [401,403]:
+		if profile.url.begins_with("http://"): return "localOffline"
+		return "guestDenied" if profile.get("guest",false) else "inviteDenied"
+	if http_code>=500: return "serviceDown"
+	return "badReply"
+
 func test():
 	if not allowed() or dialog.get_ok_button().disabled: return
 	var remote=mode.selected!=0
 	var host=address.text.strip_edges()
-	var url=("https://" if remote else "http://")+host+":"+port.text.strip_edges()
-	if not game.valid_url(url) or not port.text.is_valid_int() or port.text.strip_edges()=="":
-		show_status("badConnection")
+	var number=port.text.strip_edges()
+	if not number.is_valid_int() or number.length()>5 or int(number)<1 or int(number)>65535 or number.begins_with("+"):
+		show_status("portError")
 		return
+	var url=("https://" if remote else "http://")+host+":"+str(int(number))
+	var numeric=RegEx.create_from_string("^[0-9.]+$").search(host)!=null
+	if not game.valid_url(url) or host.length()>253 or (numeric and not host.is_valid_ip_address()):
+		show_status("addressError")
+		return
+	for part in host.split("."):
+		if part.is_empty() or part.length()>63 or part.begins_with("-") or part.ends_with("-"):
+			show_status("addressError")
+			return
 	var profile={"url":url,"poll_seconds":game.config.get("poll_seconds",5)}
 	if remote:
 		profile.guest=mode.selected==2
@@ -185,10 +214,10 @@ func test():
 		show_status("localMissing")
 		return
 	if credential=="" or credential.contains("\n") or credential.contains("\r"):
-		show_status("badConnection")
+		show_status("inviteDenied" if remote else "localMissing")
 		return
 	if request.request(url+"/v1/board",["Authorization: Bearer "+credential])!=OK:
-		show_status("badConnection")
+		show_status("addressError")
 		return
 	candidate=profile
 	team_button.disabled=true
@@ -199,14 +228,22 @@ func done(result,code,_headers,body):
 	if candidate.is_empty() or not dialog.visible: return
 	var profile=candidate
 	candidate={}
-	show_status("badConnection" if result==HTTPRequest.RESULT_SUCCESS else "directorOffline")
 	availability_changed()
-	if result!=HTTPRequest.RESULT_SUCCESS or code!=200 or not allowed(): return
+	if not allowed():
+		show_status("pendingSync")
+		return
+	if result!=HTTPRequest.RESULT_SUCCESS or code!=200:
+		show_status(connection_error(result,code,profile))
+		return
 	var data=game.decode_board(body)
-	if not game.valid_board(data): return
+	if not game.valid_board(data):
+		show_status("badReply")
+		return
 	if game.switch_host(profile,credential,data):
 		game.director.end_ms=Time.get_ticks_msec()+int(data.remaining*1000)
 		dialog.hide()
+	else:
+		show_status("profileError")
 
 func multiplayer_base():
 	var net=get_node_or_null("/root/Net")

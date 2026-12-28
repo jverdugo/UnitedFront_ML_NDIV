@@ -1,12 +1,12 @@
 # UnitedFront
 
-**Early prototype · 0.9.0-alpha.13.preview · Unofficial campaign mod for Never Die in Vain**
+**Early prototype · 0.91.0-preview.1 · Unofficial campaign mod for Never Die in Vain**
 
 UnitedFront gives individual sorties a place in a persistent war. A separate C# director advances the front, assigns reinforcements and generates operations for the game's existing mission board. The Godot client displays the war on an F9 map and reports completed sorties back to the director.
 
 In the opening Japan1998 scenario, Moji faces a critical defense while Hakata needs an escort. Holding Moji protects territory. Delivering the convoy replenishes ammunition for later operations. The director keeps fighting in sectors you leave unattended.
 
-**[Published builds](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases) · Choose the matching Mod and Server-Windows-x64 archives · [Install the client](docs/INSTALLATION.md) · [Host a campaign](docs/HOSTING.md) · [Campaign rules](docs/CONFIGURATION.md)**
+**[Published builds](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases) · Players download Mod. Hosts choose Windows or Linux x64 · [Install the client](docs/INSTALLATION.md) · [Host a campaign](docs/HOSTING.md) · [Campaign rules](docs/CONFIGURATION.md)**
 
 ## Select the war mode
 
@@ -14,15 +14,19 @@ In **Setup → Campaign → Mode**, choose **singleplayer** for one-to-one impac
 
 ## War lifecycle
 
-Use **alpha.13 on both ends**. The client reconciles mission files with the active director and war. In the server console type `save` for a checkpoint or `stop` to save and exit. After victory or defeat the server starts a new war after 15 minutes by default. [Recovery, rotation and cleanup](docs/CONFIGURATION.md#saving-and-restarting)
+Use **0.91 on both ends**. The client reconciles mission files with the active director and war. In the server console type `save` for a checkpoint or `stop` to save and exit. After victory or defeat the server starts a new war after 15 minutes by default. [Recovery, rotation and cleanup](docs/CONFIGURATION.md#saving-and-restarting)
 
 ## F9 customization
 
-[Configure cities, hives, field markers and temporary sectors](docs/ATLAS.md). Existing alpha.7 scenarios carry forward.
+[Configure cities, hives, field markers and temporary sectors](docs/ATLAS.md). Keep existing custom artwork backed up during upgrades.
+
+## Online91 playtest
+
+In **Setup → Campaign**, select **Load online test**, review the rules and save. This selects a separate Japan1998 campaign with 90 two-hour days. It preserves the existing network settings. [Grace periods and campaign rules](docs/CONFIGURATION.md#end-of-a-war) · [Flight events](docs/TELEMETRY.md#flight-events)
 
 ## Community playtests
 
-[Run an invite-only Linux server](docs/LINUX.md) or [host on Windows](docs/HOSTING.md). Alpha.12 compresses hosted board downloads and staggers checks. See [network timing](docs/HOSTING.md#hosted-traffic) and [release notes](CHANGELOG.md).
+[Run an invite-only Linux server](docs/LINUX.md) or [host on Windows](docs/HOSTING.md). The director compresses hosted board downloads and staggers checks. See [network timing](docs/HOSTING.md#hosted-traffic) and [release notes](CHANGELOG.md).
 
 ## Server launch and monitoring
 
@@ -30,7 +34,7 @@ On Windows run **Start-singleplayer.bat** or **Start-multiplayer.bat** in the se
 
 ## Get started
 
-Use matching versions. **Joining a host** requires only the player mod. **Dedicated hosting** requires only the server. **Solo and hosts who play** need both. The server includes the .NET 10 runtime. Keep your alpha.7 or alpha.8 campaign ID and rules. [Upgrade instructions](docs/INSTALLATION.md#upgrading-and-disabling)
+Use matching versions. **Joining a host** requires only the player mod. **Dedicated hosting** requires only the server. **Solo and hosts who play** need both. The server includes the .NET 10 runtime. Keep the campaign ID and rules to resume, or select Online91 for a separate trial. [Upgrade instructions](docs/INSTALLATION.md#upgrading-and-disabling)
 
 | What you want to do | Steps |
 |---|---|

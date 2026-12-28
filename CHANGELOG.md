@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.91.0-preview.1 — Final operations
+
+- Keep active flights through a provisional outcome and recalculate control after the last flight. F7 and F9 show the final deadline and reset countdown.
+- Add the Online91 preset, flexible end conditions, recurring waves and reclamation of cleared sectors.
+- Preserve individual war archives. Optional event logs include accepted flights, rejected reports and end reasons.
+- F7 gives localized connection advice without showing server responses or credentials.
+
 ## 0.9.0-alpha.13.preview — Server monitoring
 
 - Make the Linux guide portable across forks and generate temporary HTTPS test secrets at runtime.

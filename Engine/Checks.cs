@@ -152,12 +152,68 @@ static class Checks {
         Assert(supply.World.stock.ammo>0,"supply restored");
         Console.WriteLine("PASS overlapping operations, repeated delta, co-op, continuous clock, supply and restart "+cfg.scenario);
     }
+    static void TestGrace(string dir,Config cfg,Scenario template,Dictionary<string,Terrain> maps,Dictionary<string,string> lang,DateTimeOffset start){
+        var s=Json.Clone(template);
+        s.days=1;
+        cfg=cfg with{mode="multiplayer",final_minutes=20,restart_minutes=5};
+        var end=start.AddMinutes(10);
+        Plan p;
+        var sortie=Json.Random();
+        string war;
+        using(var c=new Campaign(dir,cfg,s,maps,lang,start)){
+            war=c.World.campaign;
+            p=c.OffersFor("pilot")[s.beach];
+            c.Reserve("pilot",new(p.mission_id,p.file_hash,sortie),start);
+            // Reproduce a single contested objective just below the required threshold.
+            foreach(var n in c.World.nodes.Values.Where(n=>n.objective))n.control=100;
+            c.World.nodes[s.beach].control=60;
+            c.Tick(end);
+            Assert(c.World.phase=="final"&&c.World.reason=="insufficient_objectives"&&c.World.final_until==end.AddMinutes(20),"provisional defeat");
+            Assert(c.OffersFor("other").Count==0,"no offers during grace");
+            Reject(()=>c.Reserve("other",new(p.mission_id,p.file_hash,Json.Random()),end));
+        }
+        using(var c=new Campaign(dir,cfg,s,maps,lang,end)){
+            Assert(c.World.phase=="final","resume grace");
+            var result=new Result(p.mission_id,p.file_hash,sortie,true,10,0,0,10);
+            var now=end.AddMinutes(3);
+            c.Submit("pilot",result,now);
+            c.Submit("pilot",result,now);
+            Assert(c.World.phase=="reset"&&c.World.outcome=="win"&&c.World.reports.Count==1&&c.World.restart_at==now.AddMinutes(5),"final sortie reverses defeat once");
+            c.Tick(now.AddMinutes(5));
+            Assert(c.World.campaign!=war&&File.Exists(Path.Combine(dir,"archive",war+".json")),"retained archive");
+        }
+        foreach(string policy in new[]{"discard","failed"}){
+            using var c=new Campaign(dir+policy,cfg with{timeout_outcome=policy},s,maps,lang,start);
+            var a=c.OffersFor("pilot")[s.beach];
+            c.Reserve("pilot",new(a.mission_id,a.file_hash,sortie),start);
+            c.Tick(end);
+            c.Tick(end.AddMinutes(20));
+            Assert(c.World.phase=="reset"&&c.World.reports.Count==(policy=="failed"?1:0),"final timeout "+policy);
+            Reject(()=>c.Submit("pilot",new(a.mission_id,a.file_hash,sortie,true,10,0,0,10),end.AddMinutes(21)));
+        }
+        Console.WriteLine("PASS final grace, reversal, recovery, replay, expiry and archive");
+    }
     public static void Run(string root,Dictionary<string,Terrain> maps,Dictionary<string,string> lang){
         foreach(string path in Directory.GetFiles(Path.Combine(root,"scenarios"),"*.json")){
             var s=Json.Load<Scenario>(path);
             var cfg=new Config(Path.GetFileNameWithoutExtension(path),10);
+            if(cfg.scenario=="Japan1998"){
+                var preset=Setup.Online(new Settings(cfg),s);
+                var scenario=preset.rules!;
+                var simulation=new Director(scenario,true,preset.director);
+                var w=new World{nodes=Json.Clone(scenario.nodes),stock=Json.Clone(scenario.stock)};
+                var g=new Generator(scenario,maps,lang,new byte[32]);
+                int empty=0;
+                for(int d=1;d<=90&&w.outcome=="";d++){
+                    if(!g.Orders(w,"test").Any())empty++;
+                    simulation.Advance(w);
+                }
+                Assert(w.day==90&&w.outcome=="loss"&&empty==0&&preset.director.minutes_per_day==120,"online campaign duration and offers");
+                Console.WriteLine($"PASS Online91 day {w.day} objectives {w.held} empty boards {empty}");
+            }
             string dir=Path.Combine(Environment.GetEnvironmentVariable("UF_STATE")??Path.GetTempPath(),"checks-"+Json.Random());
             var start=DateTimeOffset.UtcNow;
+            if(cfg.scenario=="Japan1998")TestGrace(dir+"-final",cfg,s,maps,lang,start);
             TestMultiplayer(dir+"-multiplayer",cfg,s,maps,lang,start);
             TestRecovery(dir+"-rotation",cfg,s,maps,lang,start);
             TestGraph(dir+"-graph",cfg,s,maps,lang,start);

@@ -344,6 +344,9 @@ func build_rows():
 	var stock=w.stock
 	var f=w.front
 	forecasts=g.director.intentions(w) if w.outcome=="" else []
+	if w.get("phase")=="final":
+		section("finalOps")
+		row("pendingFlights",str(int(w.pending_flights)),BRIGHT[2])
 	if w.outcome!="": section(w.outcome)
 	if selected!="":
 		section("focus")
@@ -387,7 +390,7 @@ func build_rows():
 		row("leader" if g.team.leader else "wing",name_of(g.team.node),GREEN)
 		row("team","%d / 8"%int(g.team.members),GREEN)
 	row("warMode",t(w.mode))
-	row("line","%d / %d"%[w.day,spec.days],BRIGHT[2])
+	row("line",("%d / %d"%[w.day,spec.days] if spec.days>0 else "%d / ∞"%w.day),BRIGHT[2])
 	if not g.online: row("offline","",BRIGHT[4])
 	row("objective","%d / %d"%[g.director.held(w),spec.hold],BRIGHT[1])
 	row("base",name_of(spec.base),GREEN if w.nodes[spec.base].control>=50 else BRIGHT[4])
@@ -629,8 +632,12 @@ func render():
 	rule(16,944,1584,944)
 	var clock=t("next")+"  "+g.director.remaining()
 	if g.world.outcome!="": clock=t("nextWar")+"  "+g.director.remaining() if g.world.get("restart_at")!=null else t(g.world.outcome)
-	label(31,967,clock,20,BRIGHT[2],205)
-	label(243,967,t("hint")+"   "+g.catalog.lang.to_upper(),18,IVORY,681)
+	var phase=g.director.phase_text(g.world,g.connections.words)
+	if phase!="":
+		label(31,967,phase,19,BRIGHT[2],890)
+	else:
+		label(31,967,clock,20,BRIGHT[2],205)
+		label(243,967,t("hint")+"   "+g.catalog.lang.to_upper(),18,IVORY,681)
 	label(935,967,status(),18,BRIGHT[2],472,1)
 	label(1415,967,"F9    "+t("close"),18,IVORY,145,2)
 	panel.draw_rect(Rect2(16,16,1568,960),IVORY,false,3)

@@ -18,6 +18,17 @@ foreach(var id in new[]{cfg.scenario,cfg.campaign,cfg.language})
 var maps=Directory.GetFiles(Path.Combine(root,"maps"),"*.json").Order().Select(Json.Load<Terrain>).ToDictionary(m=>m.id);
 if(args.Contains("--self-test")){Checks.Run(root,maps,setup.Language(cfg.language));return;}
 using var hostLock=File.Open(Path.Combine(stateRoot,"host.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);
+if(args.Contains("--apply-online91")){
+    if(modeArg>=0||args.Contains("--setup"))throw new ArgumentException("Run the preset command separately.");
+    var previous=Path.Combine(cfg.Folder(stateRoot),"world.json");
+    if(File.Exists(previous)&&Json.Parse<Snapshot>(Json.Load<Envelope>(previous).body).leases.Count>0)
+        throw new InvalidOperationException("Finish outstanding operations before switching campaigns.");
+    var updated=Setup.Online(settings,setup.Template("Japan1998"));
+    setup.Validate(updated,maps);
+    Json.Store(Path.Combine(stateRoot,"settings.json"),Json.Encode(updated));
+    Console.WriteLine("Online91 configured. Start the director to play.");
+    return;
+}
 var folder=cfg.Folder(stateRoot);
 Directory.CreateDirectory(stateRoot);
 var tokensPath=Path.Combine(stateRoot,"players.json");
@@ -97,7 +108,15 @@ app.MapPost("/v1/presence",(HttpContext ctx)=>{
     return Results.NoContent();
 });
 app.MapPost("/v1/claim",(HttpContext ctx,Claim claim)=>{
-    lock(gate){var l=service.Reserve(Pilot(ctx),claim,DateTimeOffset.UtcNow);return Results.Ok(new{l.sortie,l.expires});}
+    lock(gate){
+        try{var l=service.Reserve(Pilot(ctx),claim,DateTimeOffset.UtcNow);return Results.Ok(new{l.sortie,l.expires});}
+        catch(InvalidOperationException ex){
+            metrics?.Event(service.World,"claim_rejected",detail:ex.Message switch{
+                "Board closed"=>"board_closed","Pilot already deployed"=>"already_deployed",
+                "Offer unavailable"=>"offer_unavailable",_=>"claim_denied"});
+            throw;
+        }
+    }
 });
 app.MapPost("/v1/result",(HttpContext ctx,Result result)=>{
     lock(gate)return Results.Json(service.Submit(Pilot(ctx),result,DateTimeOffset.UtcNow),Json.Opt);

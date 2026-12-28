@@ -19,7 +19,8 @@ static class Json {
         File.Move(file+".tmp",file,true);
     }
 }
-record Config(string scenario,double minutes_per_day,string campaign="solo",string listen="http://127.0.0.1:5088",string language="en",int grace_minutes=90,string timeout_outcome="discard",int restart_minutes=15,string mode="singleplayer"){
+record Config(string scenario,double minutes_per_day,string campaign="solo",string listen="http://127.0.0.1:5088",string language="en",int grace_minutes=90,string timeout_outcome="discard",int restart_minutes=15,string mode="singleplayer",int final_minutes=90,bool reclaim=false,bool victory_on_clear=false,
+    bool defeat_on_exhaustion=false,bool defeat_on_base_loss=false,bool repeat_waves=false){
     public string Folder(string root)=>mode=="multiplayer"?Path.Combine(root,"multiplayer",scenario,campaign):Path.Combine(root,scenario,campaign);
 }
 record Terrain(string id,string @base,string zone,string beat,int[] allies,int[] enemy,string[] attacks,string[] defenses);
@@ -54,7 +55,7 @@ class Scenario {
     public bool npc_flights=true;
     public void Validate(Dictionary<string,Terrain> maps){
         if(!DateOnly.TryParseExact(calendar.start_date,"yyyy-MM-dd",out _)||calendar.first_war_day<1||
-            nodes.Count<2||nodes.Count+detachments.Count>24||!nodes.ContainsKey(@base)||!nodes.ContainsKey(beach)||days<1||hold<1||hold>nodes.Values.Count(n=>n.objective)||
+            nodes.Count<2||nodes.Count+detachments.Count>24||!nodes.ContainsKey(@base)||!nodes.ContainsKey(beach)||days<0||hold<1||hold>nodes.Values.Count(n=>n.objective)||
             transfer<10||flight is <2 or >4||costs.Length!=3||priorities.Length!=3||
             costs.Concat(priorities).Concat(enemy_waves).Any(x=>x<0)||storm_days<0||delivery<0||reinforce<0||
             new[]{stock,income}.Any(x=>x.mbt<0||x.mlrs<0||x.ammo<0||x.tsf<0))
@@ -115,7 +116,9 @@ class World {
     public string campaign=Json.Random(),player_node="",outcome="";
     public int day=1,turn=1;
     public DateTimeOffset deadline;
-    public DateTimeOffset? restart_at;
+    public DateTimeOffset? restart_at,final_until;
+    public string reason="";
+    public string phase=>final_until!=null?"final":outcome==""?"active":restart_at!=null?"reset":"ended";
     public required Dictionary<string,Node> nodes;
     public required Units stock;
     public Units totals=new();

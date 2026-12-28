@@ -3,7 +3,7 @@ using System.Diagnostics;
 // Aggregate only. Client identifiers stay in memory for the current interval.
 sealed class ServerTelemetry(string root,string mode,int minutes) {
     sealed class Sample {
-        public int requests,errors,limited,unauthorized,boards,pulses,peak_slots,claims,generated,results,wins,normalized;
+        public int rejected_results,rejected_claims,aborted,expired,final_expired,requests,errors,limited,unauthorized,boards,pulses,peak_slots,claims,generated,results,wins,normalized;
         public long request_body_bytes,response_body_bytes,raw_kills,credited_kills,control_change;
         public double weight_sum,latency_ms;
     }
@@ -17,10 +17,53 @@ sealed class ServerTelemetry(string root,string mode,int minutes) {
         using var proc=Process.GetCurrentProcess();
         return proc.TotalProcessorTime;
     }
+    readonly object eventLock=new();
+    string war="";
+    void HttpRejection(HttpContext ctx){
+        int code=ctx.Response.StatusCode;
+        if(code<400||code==409||ctx.Request.Path!="/v1/result"&&ctx.Request.Path!="/v1/claim")return;
+        lock(sync){
+            var kind=ctx.Request.Path=="/v1/result"?"result_rejected":"claim_rejected";
+            if(kind=="result_rejected")sample.rejected_results++;else sample.rejected_claims++;
+            // Keep untrusted traffic bounded even if a client floods the endpoint.
+            if(sample.rejected_results+sample.rejected_claims<=100)
+                WriteEvent(new{utc=DateTimeOffset.UtcNow,mode,war,day,kind,detail="http_"+code});
+        }
+    }
+    void WriteEvent(object row){
+        try{
+            var utc=DateTimeOffset.UtcNow;
+            lock(eventLock){
+                var dir=Directory.CreateDirectory(Path.Combine(root,"telemetry","events"));
+                File.AppendAllText(Path.Combine(dir.FullName,$"{mode}-{utc:yyyy-MM-dd}.jsonl"),Json.Encode(row)+"\n");
+            }
+        }catch(Exception ex){Console.Error.WriteLine($"Event log skipped ({ex.GetType().Name}).");}
+    }
+    public void Event(World w,string kind,Lease? lease=null,string? detail=null,string? attempted=null){
+        lock(sync){
+            switch(kind){
+                case "result_rejected": sample.rejected_results++;break;
+                case "claim_rejected": sample.rejected_claims++;break;
+                case "timeout": sample.expired++;break;
+                case "final_timeout": sample.final_expired++;break;
+                case "aborted": sample.aborted++;break;
+            }
+            if(kind.EndsWith("_rejected")&&sample.rejected_results+sample.rejected_claims>100)return;
+        }
+        WriteEvent(new{utc=DateTimeOffset.UtcNow,mode,war=w.campaign,w.day,w.phase,kind,detail,w.outcome,w.reason,w.held,
+            w.final_until,w.restart_at,node=lease?.plan.node,operation=lease?.plan.kind,
+            flight=lease!=null?Json.Digest(lease.sortie)[..12]:Guid.TryParseExact(attempted,"N",out _)?Json.Digest(attempted!)[..12]:null,expires=lease?.expires});
+    }
     public void Generated(int count){lock(sync)sample.generated+=count;}
     public void Observe(Snapshot current,Snapshot? previous=null){
         lock(sync){
             day=current.world.day;
+            war=current.world.campaign;
+            if(previous==null)Event(current.world,"service_open");
+            else if(previous.world.campaign!=current.world.campaign)Event(current.world,"war_started",detail:previous.world.campaign);
+            else if(previous.world.phase!=current.world.phase)Event(current.world,current.world.phase switch{
+                "final"=>"final_operations","active"=>"war_resumed",_=>"war_ended"});
+            if(previous!=null&&current.leases.Count>previous.leases.Count)Event(current.world,"claimed",current.leases[^1]);
             if(previous!=null)sample.claims+=Math.Max(0,current.leases.Count-previous.leases.Count);
             flights=current.leases.Count;
             slots=current.leases.Sum(l=>l.pilots?.Length??1);
@@ -29,6 +72,8 @@ sealed class ServerTelemetry(string root,string mode,int minutes) {
             var reports=current.world.reports;
             for(int i=previous.world.reports.Count;i<reports.Count;i++){
                 var r=reports[i];
+                var flight=previous.leases.Find(l=>l.sortie==r.sortie_id);
+                Event(current.world,r.reason==null?"completed":"penalty",flight,r.reason??(r.win?"win":"loss"));
                 sample.results++;
                 if(r.win)sample.wins++;
                 sample.raw_kills+=r.beta;
@@ -50,6 +95,7 @@ sealed class ServerTelemetry(string root,string mode,int minutes) {
         try{await next(ctx);}
         finally{
             ctx.Response.Body=original;
+            HttpRejection(ctx);
             lock(sync){
                 if(ctx.Items["pilot"] is string id)clients.Add(id);
                 sample.requests++;

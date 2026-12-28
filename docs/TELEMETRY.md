@@ -27,3 +27,11 @@ Get-Content "$root\telemetry\*.jsonl" | ForEach-Object { $_ | ConvertFrom-Json }
   Select-Object utc,mode,day,seconds,clients,slots,flights,working_set_bytes,cpu_cores,avg_ms,generated_per_min,results_per_min,normalized_per_min,mean_weight,@{Name='peak_slots';Expression={$_.counts.peak_slots}},@{Name='out_bytes';Expression={$_.counts.response_body_bytes}} |
   Export-Csv "$root\telemetry\summary.csv" -NoTypeInformation
 ~~~
+
+## Flight events
+
+With telemetry enabled, the server also writes immediate JSON Lines under `telemetry/events/<mode>-YYYY-MM-DD.jsonl`. Match `war` and the short hashed `flight` reference across claim, first observed combat heartbeat, completion, abort, timeout, penalty and rejected result. A first heartbeat is evidence of presence and may repeat after restart. Missing heartbeats do not prove that a mission never started.
+
+Look for `final_operations`, `war_ended`, `war_resumed` and `war_started`. The final decision records the reason and held count. A new war event references its predecessor in detail. Compare with the signed archive before attributing a loss to a rejected mission.
+
+Claim and result rejection events use reason codes, including unavailable offers, invalid results, expired or missing reservations, ended wars and HTTP failures. HTTP-level failures may have no flight reference. Per interval the first 100 combined rejections receive individual entries. Aggregate counters continue after that limit. Logs omit addresses, pilot IDs, request bodies and credentials. Keep them private.

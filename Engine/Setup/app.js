@@ -31,7 +31,7 @@ function tab(id) {
 for(const b of document.querySelectorAll('nav button')) b.onclick=()=>tab(b.dataset.tab)
 function field(parent,obj,name,options,changed) {
   const val=obj[name]
-  const title=name==='restart_minutes'?'New war delay (minutes, 0 = manual)':name==='grace_minutes'?'Mission timeout (minutes)':name.replaceAll('_',' ')
+  const title=name==='final_minutes'?'Final operations (minutes, 0 = immediate)':name==='restart_minutes'?'New war delay (minutes, 0 = manual)':name==='grace_minutes'?'Mission timeout (minutes)':name.replaceAll('_',' ')
   const label=add(parent,'label',title[0].toUpperCase()+title.slice(1))
   const input=add(label,options?'select':'input')
   if(options) for(const id of options) add(input,'option',id)
@@ -103,16 +103,32 @@ $('unlock').onclick=run(async()=>{
   data=await api()
   $('key').value=''
   settings=data.current
+  campaignFields()
+  $('telemetry').checked=settings.telemetryEnabled
+  $('interval').value=settings.telemetryMinutes
+  networkFields()
+})
+function campaignFields(){
+  $('fields').replaceChildren()
   const c=settings.director
   field($('fields'),c,'mode',['singleplayer','multiplayer'])
   field($('fields'),c,'scenario',Object.keys(data.templates),()=>rules(true))
-  for(const id of ['campaign','minutes_per_day','grace_minutes','restart_minutes']) field($('fields'),c,id)
+  for(const id of ['campaign','minutes_per_day','grace_minutes','final_minutes','restart_minutes','reclaim','repeat_waves','victory_on_clear','defeat_on_base_loss','defeat_on_exhaustion']) field($('fields'),c,id)
   field($('fields'),c,'timeout_outcome',['discard','failed'])
   field($('fields'),c,'language',data.languages)
-  $('telemetry').checked=settings.telemetryEnabled
-  $('interval').value=settings.telemetryMinutes
+}
+$('online').onclick=()=>{
+  settings.director={...data.online.director,language:settings.director.language}
+  settings.rules=structuredClone(data.online.rules)
+  $('telemetry').checked=data.online.telemetryEnabled
+  $('interval').value=data.online.telemetryMinutes
+  campaignFields()
+  rules(false)
+  $('message').textContent='Online91 loaded. Review settings and save to apply.'
+}
+function networkFields(){
   $('rate').value=settings.requestsPerMinute
-  $('local').value=new URL(c.listen).port||80
+  $('local').value=new URL(settings.director.listen).port||80
   $('address').value=settings.address
   $('port').value=settings.port
   $('hosted').checked=settings.hosted
@@ -125,7 +141,7 @@ $('unlock').onclick=run(async()=>{
   tab('campaign')
   $('login').hidden=true
   $('dashboard').hidden=false
-})
+}
 $('save').onclick=run(async()=>{
   const invalid=document.querySelector('#dashboard input:invalid')
   if(invalid) throw Error('Check '+invalid.parentElement.textContent+' before saving.')

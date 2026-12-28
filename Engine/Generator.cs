@@ -11,7 +11,7 @@ sealed class Generator(Scenario s, Dictionary<string,Terrain> maps, Dictionary<s
     }
     public Dictionary<string,Plan> Orders(World w,string? stream=null){
         Dictionary<string,Plan> offers=[];
-        if(w.outcome!="")return offers;
+        if(w.phase!="active")return offers;
         foreach(var (id,n) in w.nodes){
             // Smaller remnants are resolved by the daily sector battle.
             if(n.beta<1000||stream==null&&(w.discarded.Contains(id)||w.played.Contains(id)))continue;

@@ -4,7 +4,7 @@
 
 ## Windows release
 
-[Published builds](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases) · Choose the matching Mod and Server-Windows-x64 archives
+[Published builds](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases) · Players download Mod. Hosts choose the matching Windows or Linux x64 archive
 
 | Role | Mod | Server |
 |---|---|---|
@@ -77,7 +77,7 @@ Use the Ready Room board or **Custom Missions → Yours**. Select **Fly**. Watch
 1. Close NDIV and the director. Back up your game profile, override.cfg, client and private director state. Keep the old release folder until you have verified the upgrade.
 2. Extract the new director into a fresh folder. Install the matching client on every participating computer. For alpha.3 and alpha.4, the two autoload names above are unchanged. For older versions, replace the previous campaign autoloads and move the previous mod entry outside the active mods folder. Leave unrelated mods intact.
 3. For default storage, use the **UnitedFront** folder in the service account’s local application data. If migrating from a differently named folder, copy the complete saved state only to an unused destination. Keep the world, signing key, settings and player registry together. Preserve UF_STATE if configured.
-4. **Upgrading from alpha.7 or alpha.8** — Keep your campaign ID, settings and rules. There is no reset or migration. **From earlier scenarios** — Run **Setup-UnitedFront.cmd**, select a new campaign ID and restore the expanded scenario defaults. Saved settings take precedence over package defaults. Keep the old build and rules together to resume earlier campaigns.
+4. **0.91 upgrade** — Keep the campaign ID, settings and rules to resume. To start the 90-day test separately, select **Setup → Campaign → Load online test**, review and save. Keep the prior release and its state backup together for rollback.
 5. Start the director and check the board on F9. A matching scenario and campaign ID resume that world. Choose a new ID for a clean test. Confirm F7 and the lobby handshake before a shared sortie.
 
 Disable the entry in MODS and restart NDIV to stop the client. Stop the director separately with Ctrl+C. To revert a manual install, restore the backed-up folders and the matching configuration. Never overwrite another mod's changes to the same configuration file.
@@ -90,6 +90,7 @@ Disable the entry in MODS and restart NDIV to stop the client. Stop the director
 | Hosted connection fails | Verify the address without a scheme, port, certificate trust and invite. Check that the host exited setup and started the director. |
 | Setup page unavailable | Run setup on the host and open http://127.0.0.1:5090 there. The normal director does not serve this page. |
 | F9 stays closed | Confirm the service received a valid configuration, the client URL matches, the mod is enabled and the first board arrived. F9 requires a visible character at the Sorties base or a connected multiplayer headquarters. Campaign, replay, combat and the title screen are excluded. |
+| Final operations or reset | New launches pause. Check F7 or F9 for the pending deadline or next war countdown. Finish any mission already in progress. |
 | No missions | Check the outcome, ammunition, remaining enemy formations, reservations, completed sectors and required extensions. Reopen the native board. |
 | Result missing | Check Fly mode, file edits, claim expiry and connectivity. An unsent report can be lost if the client closes. |
 | Service cannot start | Verify SDK version, port availability, campaign ID, and that another process does not hold the same campaign lock. |

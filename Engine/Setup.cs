@@ -8,6 +8,16 @@ sealed class Setup(string root,string state){
     public string Certificate=>Path.Combine(state,"hosted.pfx");
     string Data(string dir,string id)=>Path.Combine(root,dir,id+".json");
     string[] Ids(string dir)=>Directory.GetFiles(Path.Combine(root,dir),"*.json").Select(p=>Path.GetFileNameWithoutExtension(p)).ToArray();
+    internal static Settings Online(Settings current,Scenario japan){
+        var rules=Json.Clone(japan);
+        rules.days=90;
+        rules.enemy_waves=rules.enemy_waves.Select(v=>(int)(v*1.25)).ToArray();
+        return current with{rules=rules,telemetryEnabled=true,telemetryMinutes=10,
+            director=current.director with{scenario="Japan1998",campaign="Online91",mode="multiplayer",
+                minutes_per_day=120,grace_minutes=90,final_minutes=90,restart_minutes=30,
+                timeout_outcome="discard",reclaim=true,repeat_waves=true,victory_on_clear=false,
+                defeat_on_base_loss=false,defeat_on_exhaustion=false}};
+    }
     public Settings Read()=>File.Exists(FileName)?Json.Load<Settings>(FileName):new(Json.Load<Config>(Path.Combine(root,"director.json")));
     public Scenario Template(string id)=>Json.Load<Scenario>(Data("scenarios",id));
     public Dictionary<string,string> Language(string id){
@@ -18,7 +28,7 @@ sealed class Setup(string root,string state){
     public void Validate(Settings value,Dictionary<string,Terrain> maps,bool checkSave=true){
         if(value.telemetryMinutes is <1 or >1440)throw new InvalidDataException("Telemetry interval must be 1–1440 minutes.");
         var c=value.director;
-        if(c.mode is not ("singleplayer" or "multiplayer")||!Ids("scenarios").Contains(c.scenario)||!Ids("lang").Contains(c.language)||
+        if(c.final_minutes is <0 or >1440||c.mode is not ("singleplayer" or "multiplayer")||!Ids("scenarios").Contains(c.scenario)||!Ids("lang").Contains(c.language)||
            !Regex.IsMatch(c.campaign,@"\A[A-Za-z0-9_-]{1,64}\z")||
            c.restart_minutes is <0 or >10080||c.minutes_per_day is <0.05 or >1440||c.grace_minutes is <1 or >1440||c.timeout_outcome is not ("discard" or "failed")||
            !Uri.TryCreate(c.listen,UriKind.Absolute,out var uri)||uri.Port<1||c.listen!=$"http://127.0.0.1:{uri.Port}")
@@ -65,7 +75,7 @@ sealed class Setup(string root,string state){
         foreach(var (path,file,type) in new[]{("/","index.html","text/html"),("/app.js","app.js","text/javascript"),("/app.css","app.css","text/css")})
             app.MapGet(path,()=>Results.File(Path.Combine(root,"Setup",file),type+"; charset=utf-8"));
         app.MapGet("/manage",()=>{
-            lock(gate)return Results.Json(new{current,templates=Ids("scenarios").ToDictionary(id=>id,Template),
+            lock(gate)return Results.Json(new{current,online=Online(current,Template("Japan1998")),templates=Ids("scenarios").ToDictionary(id=>id,Template),
                 languages=Ids("lang"),players=players.Keys.ToArray(),certificate=File.Exists(Certificate)},Json.Opt);
         });
         app.MapPost("/manage/save",async (HttpRequest request)=>{

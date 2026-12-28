@@ -11,9 +11,22 @@ var error=""
 var crypto=Crypto.new()
 var session=crypto.generate_random_bytes(32)
 
-func remaining():
+func remaining(extra=0):
 	var seconds=ceili(maxf(0,(end_ms-Time.get_ticks_msec())/1000.0))
+	seconds+=int(extra)
+	if seconds>=3600: return "%02d:%02d:%02d"%[int(seconds/3600),int(seconds/60)%60,seconds%60]
 	return "%02d:%02d"%[int(seconds/60),seconds%60]
+
+func phase_text(w,words):
+	match w.get("phase","active"):
+		"final":
+			var line=words.finalOps+"  "+remaining()
+			if w.get("restart_minutes",0)>0:
+				line+="  ·  "+words.latestRound+" "+remaining(w.restart_minutes*60)
+			return line
+		"reset": return words.resetGrace+"  ·  "+words.nextWar+" "+remaining()
+		"ended": return words.manualReset
+	return ""
 
 func held(w): return int(w.held)
 func intentions(_w): return forecasts

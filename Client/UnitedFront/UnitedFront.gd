@@ -31,7 +31,7 @@ func hosted():
 
 func poll_delay():
 	if not hosted(): return clampf(config.get("poll_seconds",5),2,60)
-	if not team.is_empty() or (is_instance_valid(panel) and panel.visible):
+	if not team.is_empty() or world.get("phase")=="final" or (is_instance_valid(panel) and panel.visible):
 		return traffic_rng.randf_range(20,30)
 	return traffic_rng.randf_range(60,90)
 
@@ -227,7 +227,10 @@ func response(result,code,_headers,body):
 		board_limit=Time.get_ticks_msec()+int(data.offer_seconds*1000)
 		online=true
 		if not unchanged: apply_board(data)
-		if hosted() and queue.is_empty(): timer=poll_delay()
+		if hosted() and queue.is_empty():
+			timer=poll_delay()
+			if data.remaining>0 and world.get("phase") in ["reset","final"]:
+				timer=minf(timer,data.remaining+traffic_rng.randf_range(0.5,4))
 		if kind=="team": connections.team_result(true)
 	else:
 		rev=""

@@ -93,13 +93,23 @@ Reservations survive a process restart until their original expiration time. The
 
 ## End of a war
 
-After victory or defeat, the board closes and F9 shows the outcome and countdown. Set **New war delay** in Setup before the war ends. The default is 15 minutes. A running countdown survives restarts. Set zero to suspend rotation, then restore a positive delay in Setup to start a new countdown.
+During **Final operations**, launches stop and the director holds the provisional outcome. F7 and F9 show time remaining for flights and the latest expected next round if the war ends. A result may reverse the outcome. Each reservation keeps its original expiry and is also subject to the final deadline. At expiry the configured discard or failure policy applies. The director rechecks victory when the last reservation clears. A reversed early end resumes the war if no terminal condition remains.
 
-The director retains one signed final snapshot in `last-war.json` and creates day one from the configured rules with a new war ID. The previous war's offers, team codes, claims, losses and reports do not transfer. Only singleplayer delays the day boundary for active flights.
+**Final minutes** defaults to 90. Zero closes outstanding flights immediately. **Reset grace** begins after the confirmed outcome. F7 and F9 count down to the new war. The default delay is 15 minutes. Zero suspends rotation until a positive delay is configured. Both phases survive restarts. Singleplayer still waits for the flight before advancing a day.
+
+Signed snapshots stay in the campaign directory as `last-war.json` and `archive/<war-id>.json`. Archive files are private and retained until removed by the operator. A new round starts from scenario defaults with a fresh war ID.
+
+### Online91
+
+In Setup choose **Campaign → Load online test**. Review and save before restarting. The preset uses a separate multiplayer campaign ID, Japan1998, 90 days at 120 minutes each (180 hours or 7½ days before grace), a 90-minute claim timeout, a 90-minute final cap, discard on timeout, 30 minutes between wars and 10-minute aggregate telemetry. Network, guest and invite settings remain unchanged. Reusing Online91 resumes its existing compatible save. For another trial choose a fresh ID.
+
+The preset repeats the six-day BETA schedule at 125% of original strength. Nearby allied armor can move into cleared, under-controlled sectors when no active target takes precedence. Supplied neighboring garrisons accelerate recovery. Victory on day 90 requires five controlled objectives including Saga. Losing every objective can end a war early.
+
+Set scenario days to 0 for unlimited play. Optional early endings include loss of the base, no allied MBTs, MLRS or TSFs anywhere including reserves, or clearance with the required objectives, base and no future BETA waves. Unlimited games also check clearance. Repeating nonzero waves prevents a clearance victory. Use a fresh ID when changing scenario rules.
 
 ## Mission visibility
 
-Use the matching alpha.13 client and server. The server issues each operation with a director identity, war ID, node, mission ID and deadline. The game client keeps only the current authorized board, including the host's shared operation when following a team. All generated files are local copies. Servers cannot erase files from a disconnected computer.
+Use the matching 0.91 client and server. The server issues each operation with a director identity, war ID, node, mission ID and deadline. The game client keeps only the current authorized board, including the host's shared operation when following a team. All generated files are local copies. Servers cannot erase files from a disconnected computer.
 
 At startup, on changes, at expiry and during periodic checks the client reconciles the operations directory. Stale tracked copies with matching hashes are removed. Recognizable UnitedFront operations with missing index records or modified content go to `user://uf_review/` outside the board. Ordinary custom missions are left alone. An active battle is protected until control returns to headquarters. If the game's native list is cached, close and reopen it.
 
