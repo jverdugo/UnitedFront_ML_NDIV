@@ -69,3 +69,9 @@ The result accepts three optional booleans. `bonus` records recon or cluster cle
 ### 0.91 board timing
 
 Full boards include world.phase (active, final, reset or ended), reason, final_until, pending_flights and restart_minutes. The existing remaining value counts seconds to the current phase boundary. During final the outcome is provisional, the offer list is empty and already reserved missions can submit. During reset the countdown is authoritative. Ended indicates manual rotation. A client should use the phase clock locally and refresh at the boundary.
+
+## Compatibility
+
+Send X-UF-Client with three decimal release components. Authenticated requests within the rate limit receive X-UF-Director and X-UF-Min-Client. The director returns an empty HTTP 409 before campaign processing for malformed or outdated versions. Compare components numerically. Director 0.91.3 requires client 0.91.2 or later. Missing headers count as 0.91.0 and are rejected. This is a compatibility hint, never proof of client identity. Mod 0.91.3 requires director 0.91.0 or newer. Legacy directors without headers remain usable with an unverified status.
+
+Director 0.91.3 uses Defense for timed Seawall offers. The optional wall_delivery flag preserves campaign resupply on a full victory. Older plans default to false. Use the current F9 client for the Laser hunt briefing.

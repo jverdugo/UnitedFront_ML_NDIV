@@ -109,7 +109,7 @@ Set scenario days to 0 for unlimited play. Optional early endings include loss o
 
 ## Mission visibility
 
-Use the matching 0.91 client and server. The server issues each operation with a director identity, war ID, node, mission ID and deadline. The game client keeps only the current authorized board, including the host's shared operation when following a team. All generated files are local copies. Servers cannot erase files from a disconnected computer.
+Use the matching 0.91.3 client and server. The server issues each operation with a director identity, war ID, node, mission ID and deadline. The game client keeps only the current authorized board, including the host's shared operation when following a team. All generated files are local copies. Servers cannot erase files from a disconnected computer.
 
 At startup, on changes, at expiry and during periodic checks the client reconciles the operations directory. Stale tracked copies with matching hashes are removed. Recognizable UnitedFront operations with missing index records or modified content go to `user://uf_review/` outside the board. Ordinary custom missions are left alone. An active battle is protected until control returns to headquarters. If the game's native list is cached, close and reopen it.
 
@@ -119,24 +119,39 @@ Use matching client and director builds. Keep the current ID for an unchanged al
 
 The two supplied scenarios use regional inventories. Their numbers are balance estimates based on squadron and battalion sizes and massed BETA assaults. For example, Moji starts with 27,000 BETA against 120 tanks, 18 rocket launchers and 24 TSFs. The director resolves daily combat across the whole region. Sectors below 1,000 BETA leave the board for the daily simulation.
 
-- Defense and escort use Seawall or Culling Operation. Hold for 10, 15 or 20 minutes by priority, then follow the game's return orders. Escort requires a truck to reach the beacon and a successful mission. Losing the convoy opens the fallback route.
+- Defense uses Seawall or Culling Operation with a 10, 15 or 20 minute hold by priority.
+- On Seawall, all supply missions become timed defenses. Winning one still earns the delivery resource shown on F9.
+- On other maps, Escort screens an off-map supply route. Score 120 / 180 / 240 total flight kills for P3 / P2 / P1 within six minutes of the combat order to deliver supplies and trigger victory. At six minutes the cargo is lost. Half the target earns a pyrrhic extraction, including kills already scored. The native ten-minute hold remains a backstop. No generated truck or player waypoint is needed.
 - Attacks use Laserjagd on the coast or inland, or Hive Beach on the coast. Follow the native objectives. An early wave clear never completes the operation by itself.
 - Threat sets grade C through S and a requested active cap of 440 to 800 BETA. Reinforcements, a flank wave set and resupply follow mission stages. The game supplies its own formations in addition to UnitedFront support.
 - The director credits the flight's observed kills up to the sector total. A win changes control without erasing unobserved enemies. MBT and MLRS losses cover UnitedFront detachments. The game does not expose a complete allied casualty ledger.
 
+### Seawall defense
+
+The hold starts at the native town_hold stage, after launch and approach. NDIV requires an unbreakable wall for timed Seawall missions, so the player defends a destructible forward command post along the wall. Losing it ends the mission. Keep the post intact through the countdown and follow the game's return orders. No kill quota, convoy or custom navigation marker can finish the defense early.
+
+| Priority | Hold | Laser group appears | Targets | Inland attack |
+|---|---:|---:|---:|---:|
+| P3 Routine | 10 min | 02:30 | 2 | 06:40 |
+| P2 Urgent | 15 min | 03:45 | 3 | 10:00 |
+| P1 Critical | 20 min | 05:00 | 4 | 13:20 |
+
+F9 and HQ radio give the target coordinates. Some missions raise a Fort-class guard 15 seconds before the hunt. Destroy the entire designated Laser group to trigger the reward once. The Mission Kit tracks group destruction regardless of who lands the final shot. Other Laser kills and the Fort-class do not count. Supplies drop at the wall, reserve tanks deploy there if available and deployed rocket artillery fires a barrage. A depleted sector can provide only supplies. The main timer continues throughout. Losing the relay brings an additional counterattack.
+
 ### Combined objectives
 
-F9 lists the opportunity and threat separately with world coordinates. Watch HQ radio for the same positions. The additional flank arrives 4 to 5½ minutes after the battle stage starts. Native waves continue on their own clock. The active limit is a director setting, not a hard count of every awake BETA.
+F9 lists the opportunity and threat separately with world coordinates. Watch HQ radio for the same positions. The extra flank arrives 55–75 seconds into escort combat and 4 to 5½ minutes into other missions. Native waves continue on their own clock. The active limit is a director setting, not a hard count of every awake BETA.
 
 | Mission | Optional reward | Failure consequence | Fallback trigger |
 |---|---|---|---|
-| Defense | Scout within 260 m of the lookout. Relief trucks also deliver supplies on arrival. | Losing all trucks releases a counterattack. | Forward post destroyed |
-| Escort | Scout the lookout while covering the trucks. | Relay destroyed releases a counterattack. | All trucks destroyed, including after arrival |
+| Seawall | Eliminate the designated Laser group. | Relay loss releases a counterattack. | None. Defend the wall post for the full hold. |
+| Culling defense | Scout within 260 m of the lookout. | Losing the relay releases a counterattack. | Forward post destroyed |
+| Escort | Reach half the flight kill target for support. | Relay destroyed releases a counterattack. | Six-minute target missed |
 | Attack | Destroy the entire designated flank group of 30–60 BETA. | Relay destroyed releases a counterattack. | Forward post destroyed |
 
-A successful scout or hunt calls a supply drop, available reserve tanks and a 30-second barrage if the deployed MLRS can fire. The opportunity and threat can both resolve in one sortie. Neither alone ends it.
+A successful scout or hunt calls a supply drop, available reserve tanks and a 30-second barrage if the deployed MLRS can fire. The opportunity and threat can both resolve in one sortie. The escort fallback can use kills already earned.
 
-**Pyrrhic victory.** Regroup within 350 m of the rear command post. A pursuit group advances. Keep the post alive and return to the radius for three checks spaced one minute apart. Leaving delays the next check. Losing the rear post ends the defense. Completing the checks grants a quarter of normal base control credit rounded down (minimum one), before kills and losses, with one modeled support TSF loss if deployed and no escort delivery. Native mission endings still take precedence if they happen first. The mod cannot reopen a finished mission.
+**Attack and Culling defense fallback.** Keep the rear command post alive against pursuit for three minutes. HQ gives coordinates by radio. The flight leader retains native navigation and pilots can intercept anywhere. Losing the rear post ends the defense. Completing the checks grants a quarter of normal base control credit rounded down (minimum one), before kills and losses, with one modeled support TSF loss if deployed and no escort delivery. Native mission endings still take precedence if they happen first. The mod cannot reopen a finished mission.
 
 Each starting map in `Engine/maps` names a scripted defense, attack alternatives, optional defense alternatives, coordinates and a stage identifier from the installed Mission Kit. Use a nonempty `attacks` list on a node's starting map. Check generated samples with the installed kit before enabling a new base. Free-roam bases with the `open_` prefix are rejected.
 

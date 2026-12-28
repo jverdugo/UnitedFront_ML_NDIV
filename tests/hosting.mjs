@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { resolve, join } from 'node:path'
 import { once } from 'node:events'
 import { gunzipSync } from 'node:zlib'
+import net from 'node:net'
 import https from 'node:https'
 import assert from 'node:assert/strict'
 
@@ -43,18 +44,24 @@ const admin=(path='',body,source=origin)=>fetch(origin+'/manage'+path,{
   headers:{Authorization:'Bearer '+key,Origin:source,'Content-Type':'application/json'},
   method:body?'POST':'GET',body:JSON.stringify(body)
 })
-function board(token){
+function board(token,version){
+  if(typeof version!=='string')version='0.91.2'
   return new Promise((resolve,reject)=>{
     https.get('https://127.0.0.1:15443/v1/board',{
-      ca:readFileSync(file('cert.pem')),headers:{Authorization:'Bearer '+token}
-    },res=>{res.resume();resolve(res.statusCode)}).on('error',reject)
+      ca:readFileSync(file('cert.pem')),headers:{Authorization:'Bearer '+token,...(version?{'X-UF-Client':version}:{})}
+    },res=>{
+      if(version && [200,409].includes(res.statusCode)){
+        assert.equal(res.headers['x-uf-director'],'0.91.3')
+        assert.equal(res.headers['x-uf-min-client'],'0.91.2')
+      }
+      res.resume();resolve(res.statusCode)}).on('error',reject)
   })
 }
 function request(token,path,body,compress=false){
   return new Promise((resolve,reject)=>{
     const req=https.request('https://127.0.0.1:15443/v1/'+path,{
       ca:readFileSync(file('cert.pem')),method:body?'POST':'GET',
-      headers:{...(compress?{'Accept-Encoding':'gzip'}:{}),Authorization:'Bearer '+token,'Content-Type':'application/json'}
+      headers:{'X-UF-Client':'0.91.2',...(compress?{'Accept-Encoding':'gzip'}:{}),Authorization:'Bearer '+token,'Content-Type':'application/json'}
     },res=>{
       const parts=[]
       res.on('data',chunk=>parts.push(chunk))
@@ -81,6 +88,8 @@ try {
   assert.equal(online.rules.days,90)
   assert.equal(online.director.mode,'multiplayer')
   assert.equal((await admin('/save',{...current,director:{...current.director,final_minutes:-1}})).status,400)
+  assert.equal(current.minimumClientVersion,'0.91.2')
+  assert.equal((await admin('/save',{...current,minimumClientVersion:'0.91.10'})).status,400)
   assert.equal(current.telemetryEnabled,false)
   assert.equal(current.telemetryMinutes,30)
   for(const telemetryMinutes of [0,1441])
@@ -117,6 +126,10 @@ try {
   assert.equal((await admin('/save',current)).status,200)
   await stop()
   await start(false)
+  assert.equal(await board(two,''),409)
+  assert.equal(await board(two,'0.91.1'),409)
+  assert.equal(await board(two,'0.91.10'),200)
+  assert.equal(await board(two,'broken'),409)
   assert.equal(await board('guest.short'),401)
   assert.equal((await fetch('http://127.0.0.1:15088/v1/board',{headers:{Authorization:'Bearer '+guest}})).status,401)
   const plans=(await request(one,'board')).data.plans
@@ -194,6 +207,11 @@ try {
   const next=(await request(two,'board')).data
   assert.notEqual(next.plans[mission.node].mission_id,b.mission_id)
   assert.equal(next.world.report_count,1)
+  // A deliberately invalid TLS record must count without recording peer data.
+  await new Promise(resolve=>{
+    const s=net.connect(15443,'127.0.0.1',()=>s.end('invalid TLS record'))
+    s.on('error',()=>{}).on('close',resolve).resume()
+  })
   if(process.env.UF_WAIT_SAMPLE)await new Promise(resolve=>setTimeout(resolve,62000))
   const exited=once(server,'exit')
   server.stdin.end('stop\n')
@@ -206,6 +224,7 @@ try {
   assert.ok(events.some(e=>e.kind==='result_rejected'&&e.detail==='invalid_result'))
   assert.equal(events.filter(e=>e.kind==='completed').length,1)
   const sample=JSON.parse(lines[0])
+  assert.ok(sample.counts.tls_handshakes>sample.counts.tls_failed && sample.counts.tls_failed>=1,JSON.stringify(sample.counts))
   assert.equal(sample.counts.rejected_results,1)
   assert.equal(sample.shutdown,!process.env.UF_WAIT_SAMPLE)
   assert.equal(sample.clients,2)

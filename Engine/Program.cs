@@ -55,12 +55,14 @@ if(tokens.TryGetValue("solo",out var solo))Json.Store(Path.Combine(stateRoot,"so
 var url=new Uri(cfg.listen);
 var metrics=settings.telemetryEnabled?new ServerTelemetry(stateRoot,cfg.mode,settings.telemetryMinutes):null;
 using var service=new Campaign(folder,cfg,scenario,maps,lang,DateTimeOffset.UtcNow,metrics);
+using var tlsMetrics=settings.hosted && metrics!=null?HostedTls.Listen(metrics):null;
+var minimumClient=Version.Parse(settings.minimumClientVersion);
 var builder=WebApplication.CreateBuilder(args);
 builder.WebHost.ConfigureKestrel(k=>{
     k.Limits.MaxRequestBodySize=16384;
     k.Listen(IPAddress.Loopback,url.Port);
     if(settings.hosted){
-        void Tls(Microsoft.AspNetCore.Server.Kestrel.Core.ListenOptions l)=>l.UseHttps(setup.Certificate,Environment.GetEnvironmentVariable("UF_PFX_PASSWORD"));
+        void Tls(Microsoft.AspNetCore.Server.Kestrel.Core.ListenOptions l)=>l.UseHttps(o=>HostedTls.Configure(o,setup.Certificate));
         if(settings.address=="127.0.0.1")k.Listen(IPAddress.Loopback,settings.port,Tls);
         else k.ListenAnyIP(settings.port,Tls);
     }
@@ -94,6 +96,17 @@ app.Use(async (ctx,next)=>{
     }
 });
 app.UseRateLimiter();
+app.Use(async (ctx,next)=>{
+    ctx.Response.Headers["X-UF-Director"]=Setup.Release;
+    ctx.Response.Headers["X-UF-Min-Client"]=settings.minimumClientVersion;
+    var client=ctx.Request.Headers["X-UF-Client"].ToString();
+    // Headerless 0.91 preview builds predate version negotiation.
+    if(Setup.ParseRelease(client==""?"0.91.0":client) is not Version release || release<minimumClient){
+        ctx.Response.StatusCode=409;
+        return;
+    }
+    await next();
+});
 app.UseWhen(ctx=>ctx.Request.IsHttps && ctx.Request.Path=="/v1/board",
     branch=>branch.UseResponseCompression());
 string Pilot(HttpContext ctx)=>(string)ctx.Items["pilot"]!;

@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.91.3 — Seawall defense
+
+- Hold the wall command post for 10, 15 or 20 minutes. Seawall supply operations now use the full defense timer and retain their campaign delivery reward.
+- Hunt a designated Laser group for wall reinforcements. A Fort-class can guard the target. A late ground attack threatens the command post.
+- F9 shows the hunt location, group size, timing and support. Native flight navigation stays active.
+- The director recognizes prior 0.91.0 and 0.91.2 radio catalogs when the rest of the saved rules match.
+
+## 0.91.2 — Supply routes and flight navigation
+
+- Removed custom flight waypoints from escorts and attack/defense fallbacks. Optional scouting never redirects the flight.
+- Replaced generated truck routes with combat resupply. Protect the relay and intercept the flank. F9 shows the flight kill target and reward threshold.
+- Updated the minimum client to 0.91.2 because older maps require convoy coordinates. Upgrade the player mod first.
+
+## 0.91.1 — Connection diagnostics
+
+- F7 displays version compatibility and offers a consent-based local report in English and Spanish.
+- Hosts can set the minimum mod in API & TLS. The default still accepts the 0.91 preview.
+- Linux hosting prefers an available X1 cross-signed path. Optional telemetry counts TLS handshakes and failures.
+
 ## 0.91.0-preview.1 — Final operations
 
 - Keep active flights through a provisional outcome and recalculate control after the last flight. F7 and F9 show the final deadline and reset countdown.

@@ -1,12 +1,20 @@
 # UnitedFront
 
-**Early prototype · 0.91.0-preview.1 · Unofficial campaign mod for Never Die in Vain**
+**Early prototype · 0.91.3 · Unofficial campaign mod for Never Die in Vain**
 
 UnitedFront gives individual sorties a place in a persistent war. A separate C# director advances the front, assigns reinforcements and generates operations for the game's existing mission board. The Godot client displays the war on an F9 map and reports completed sorties back to the director.
 
-In the opening Japan1998 scenario, Moji faces a critical defense while Hakata needs an escort. Holding Moji protects territory. Delivering the convoy replenishes ammunition for later operations. The director keeps fighting in sectors you leave unattended.
+In the opening Japan1998 scenario, Moji faces a critical defense and Hakata needs a supply defense. Hold the Seawall command post and hunt the designated Laser group for reserve tanks. Holding Hakata replenishes ammunition for later operations. The director keeps fighting in sectors you leave unattended.
 
 **[Published builds](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases) · Players download Mod. Hosts choose Windows or Linux x64 · [Install the client](docs/INSTALLATION.md) · [Host a campaign](docs/HOSTING.md) · [Campaign rules](docs/CONFIGURATION.md)**
+
+## Upgrading to 0.91.3
+
+Install the **0.91.3 Mod** before joining. Directors reject versions below 0.91.2, and 0.91.2 can show the wrong hunt instructions. F7 reports compatibility after a successful handshake. You can preview and copy a local diagnostic report without sharing your address or credentials.
+
+On Seawall, hold the forward post for **10, 15 or 20 minutes**. F9 shows the designated Laser group, its arrival time and the available support. Destroying the group calls reinforcements while the hold continues. A Fort-class may guard the target.
+
+A host can [start a fresh war](docs/LINUX.md#starting-a-fresh-war) while retaining access settings. Reconnect after a reset and reopen Custom Missions to see the new board.
 
 ## Select the war mode
 
@@ -14,7 +22,7 @@ In **Setup → Campaign → Mode**, choose **singleplayer** for one-to-one impac
 
 ## War lifecycle
 
-Use **0.91 on both ends**. The client reconciles mission files with the active director and war. In the server console type `save` for a checkpoint or `stop` to save and exit. After victory or defeat the server starts a new war after 15 minutes by default. [Recovery, rotation and cleanup](docs/CONFIGURATION.md#saving-and-restarting)
+Use **0.91.3 on both ends**. The client reconciles mission files with the active director and war. In the server console type `save` for a checkpoint or `stop` to save and exit. After victory or defeat the server starts a new war after 15 minutes by default. [Recovery, rotation and cleanup](docs/CONFIGURATION.md#saving-and-restarting)
 
 ## F9 customization
 
@@ -117,3 +125,7 @@ See the repository's [GNU GPL version 3 license](LICENSE).
 ### Interface language
 
 Choose **Interface language** in **F7**, even while disconnected. The **F9** map shares this preference. Changing languages there also updates the connection menu. Mission objectives use the host's campaign language.
+
+### Connection help
+
+Try **F7 → Connect**. If it fails, choose **Connection report → Generate**, review the preview and choose **Copy report** if you want to share it. No upload takes place. See [connection diagnostics](docs/HOSTING.md#connection-diagnostics) for the fields and version policy.

@@ -136,7 +136,7 @@ sealed class Director(Scenario s,bool multiplayer=false,Config? cfg=null){
         int effect=s.priorities[p.priority];
         if(r.pyrrhic)effect=Math.Max(1,effect/4);
         int delta=(r.win?effect:-effect)+(int)Math.Round(8.0*Math.Min(r.beta,1000)/Math.Min(p.beta,1000))-3*r.mbt;
-        int ammo=(p.kind=="Escort"&&r.win&&!r.pyrrhic?s.delivery:0)-p.cost;
+        int ammo=((p.kind=="Escort"||p.wall_delivery)&&r.win&&!r.pyrrhic?s.delivery:0)-p.cost;
         // The kit reports no reliable per-NPC pilot losses. Model attrition of this AI flight only.
         int aiLoss=r.pyrrhic?Math.Min(p.npc,1):r.win?0:Math.Min(p.npc,1+p.priority);
         int kills=r.beta,tanks=r.mbt,guns=r.mlrs;
@@ -165,7 +165,7 @@ sealed class Director(Scenario s,bool multiplayer=false,Config? cfg=null){
             guns=Scale(carry,p.node+"/mlrs",guns,n.mlrs);
             aiLoss=Scale(carry,p.node+"/tsf",aiLoss,n.tsf);
             int cost=Scale(carry,"cost",p.cost,w.stock.ammo);
-            int delivery=p.kind=="Escort"&&r.win&&!r.pyrrhic?Scale(carry,"delivery",s.delivery):0;
+            int delivery=(p.kind=="Escort"||p.wall_delivery)&&r.win&&!r.pyrrhic?Scale(carry,"delivery",s.delivery):0;
             ammo=delivery-cost;
         }
         n.mbt-=tanks;n.mlrs-=guns;n.beta-=kills;n.tsf-=aiLoss;

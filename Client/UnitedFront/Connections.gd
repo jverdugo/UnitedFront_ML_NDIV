@@ -1,5 +1,64 @@
 extends Node
 var game
+const RELEASE="0.91.3"
+const MIN_DIRECTOR="0.91.0"
+const VERSION_HEADER="X-UF-Client: "+RELEASE
+var report_button=Button.new()
+var consent=ConfirmationDialog.new()
+var preview=AcceptDialog.new()
+var report=TextEdit.new()
+var copy_report=Button.new()
+var compatibility=Label.new()
+var automatic={}
+var manual={}
+
+func version_number(value):
+	if value.length()>17 or not RegEx.create_from_string("^[0-9]{1,5}\\.[0-9]{1,5}\\.[0-9]{1,5}$").search(value): return -1
+	var parts=value.split(".")
+	return (int(parts[0])*100000+int(parts[1]))*100000+int(parts[2])
+
+func outcome(result,http_code,headers,profile):
+	var hosted=profile.url.begins_with("https://")
+	var received=result==HTTPRequest.RESULT_SUCCESS and http_code>=100 and http_code<=599
+	var info={"mode":"guest" if profile.get("guest",false) else "invite" if hosted else "local",
+		"tls":"local" if not hosted else "passed" if received else "failed" if result==HTTPRequest.RESULT_TLS_HANDSHAKE_ERROR else "unknown",
+		"http":http_code if received else 0,"director":"?","minimum":"?","check":"unverified",
+		"outcome":"connected" if received and http_code>=200 and http_code<300 else connection_error(result,http_code,profile)}
+	if not received: return info
+	for line in headers:
+		var key=line.get_slice(":",0).to_lower()
+		if key not in ["x-uf-director","x-uf-min-client"]: continue
+		var value=line.substr(key.length()+1).strip_edges()
+		if version_number(value)<0: continue
+		if key=="x-uf-director": info.director=value
+		else: info.minimum=value
+	if version_number(info.minimum)>version_number(RELEASE): info.check="updateMod"
+	elif info.director!="?" and version_number(info.director)<version_number(MIN_DIRECTOR): info.check="updateDirector"
+	elif info.director!="?" and info.minimum!="?": info.check="compatible"
+	if blocked(info): info.outcome=info.check
+	return info
+
+func blocked(info):
+	return info.get("check","") in ["updateMod","updateDirector"]
+
+func refresh_check():
+	var info=manual if not manual.is_empty() else automatic
+	report_button.disabled=info.is_empty() or not candidate.is_empty()
+	compatibility.text="Mod "+RELEASE+"  /  Director ≥ "+MIN_DIRECTOR
+	if not info.is_empty():
+		compatibility.text=("F7  ·  " if not manual.is_empty() else "")+words[info.check]+"  ·  Mod "+RELEASE+" (≥ "+info.minimum+")  /  Director "+info.director+" (≥ "+MIN_DIRECTOR+")"
+
+func generate_report():
+	var info=manual if not manual.is_empty() else automatic
+	if info.is_empty(): return
+	var engine=Engine.get_version_info()
+	report.text="UnitedFront / "+("F7" if not manual.is_empty() else "automatic")+" / UTC "+Time.get_datetime_string_from_system(true)+"Z"
+	report.text+="\nOS: "+OS.get_name()+"  Godot: %d.%d.%d"%[engine.major,engine.minor,engine.patch]
+	report.text+="\nMod: "+RELEASE+"  Minimum director: "+MIN_DIRECTOR
+	for key in ["mode","tls","http","director","minimum","check","outcome"]:
+		report.text+="\n"+key+": "+str(info[key])
+	preview.popup_centered_clamped(Vector2i(465,365),0.94)
+
 var dialog=AcceptDialog.new()
 var mode=OptionButton.new()
 var address=LineEdit.new()
@@ -34,6 +93,19 @@ func setup(g):
 	request.body_size_limit=4000000
 	request.request_completed.connect(done)
 	add_child(dialog)
+	dialog.add_child(consent)
+	dialog.add_child(preview)
+	report.editable=false
+	report.wrap_mode=TextEdit.LINE_WRAPPING_BOUNDARY
+	preview.add_child(report)
+	preview.visibility_changed.connect(func():
+		if not preview.visible: report.clear())
+	copy_report=preview.add_button("",true,"copy")
+	preview.custom_action.connect(func(_id): DisplayServer.clipboard_set(report.text))
+	consent.confirmed.connect(generate_report)
+	report_button.pressed.connect(func():
+		consent.popup_centered_clamped(Vector2i(440,310),0.94)
+		consent.get_cancel_button().grab_focus())
 	dialog.dialog_hide_on_ok=false
 	cancel_button=dialog.add_cancel_button("")
 	team_button=dialog.add_button("",true,"team")
@@ -63,7 +135,11 @@ func setup(g):
 			credential=""
 			candidate={})
 	var box=VBoxContainer.new()
-	dialog.add_child(box)
+	var scroll=ScrollContainer.new()
+	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	dialog.add_child(scroll)
+	box.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	scroll.add_child(box)
 	mode.add_item("")
 	mode.add_item("")
 	for code in game.catalog.languages:
@@ -83,6 +159,9 @@ func setup(g):
 	guidance.custom_minimum_size=Vector2(280,88)
 	box.add_child(guidance)
 	box.add_child(status)
+	compatibility.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(compatibility)
+	box.add_child(report_button)
 	game.catalog.language_changed.connect(refresh_language)
 	refresh_language()
 
@@ -97,6 +176,15 @@ func refresh_language():
 	mode.set_item_text(1,words.remoteHost)
 	mode.set_item_text(2,words.guestHost)
 	guidance.text=words.connectHelp
+	report_button.text=words.reportButton
+	consent.title=words.reportButton
+	consent.dialog_text=words.reportConsent
+	consent.dialog_autowrap=true
+	consent.get_ok_button().text=words.generate
+	consent.get_cancel_button().text=words.cancelReport
+	preview.title=words.reportButton
+	copy_report.text=words.copyReport
+	refresh_check()
 	team_button.text=words.team
 	squad.title="UnitedFront  /  "+words.team
 	auto_follow.text=words.autoFollow
@@ -117,7 +205,8 @@ func _process(_dt):
 
 func show_status(key):
 	status_key=key
-	status.text=words[key]
+	status.text=words[automatic.check] if key=="directorOffline" and blocked(automatic) else words[key]
+	refresh_check()
 
 func change(index):
 	address.editable=index!=0
@@ -156,7 +245,7 @@ func open_connection():
 	team_button.disabled=locked or not game.online
 	dialog.get_ok_button().disabled=locked
 	show_status("pendingSync" if locked else "savedLocally" if game.online else "directorOffline")
-	dialog.popup_centered(Vector2i(475,570))
+	dialog.popup_centered_clamped(Vector2i(510,635),0.94)
 
 func availability_changed():
 	if squad.visible and not game.online: squad.hide()
@@ -184,6 +273,7 @@ func connection_error(result,http_code,profile):
 
 func test():
 	if not allowed() or dialog.get_ok_button().disabled: return
+	manual={}
 	var remote=mode.selected!=0
 	var host=address.text.strip_edges()
 	var number=port.text.strip_edges()
@@ -216,7 +306,7 @@ func test():
 	if credential=="" or credential.contains("\n") or credential.contains("\r"):
 		show_status("inviteDenied" if remote else "localMissing")
 		return
-	if request.request(url+"/v1/board",["Authorization: Bearer "+credential])!=OK:
+	if request.request(url+"/v1/board",[VERSION_HEADER,"Authorization: Bearer "+credential])!=OK:
 		show_status("addressError")
 		return
 	candidate=profile
@@ -227,19 +317,27 @@ func test():
 func done(result,code,_headers,body):
 	if candidate.is_empty() or not dialog.visible: return
 	var profile=candidate
+	manual=outcome(result,code,_headers,profile)
 	candidate={}
 	availability_changed()
 	if not allowed():
 		show_status("pendingSync")
+		return
+	if blocked(manual):
+		show_status(manual.check)
 		return
 	if result!=HTTPRequest.RESULT_SUCCESS or code!=200:
 		show_status(connection_error(result,code,profile))
 		return
 	var data=game.decode_board(body)
 	if not game.valid_board(data):
+		manual.outcome="badReply"
 		show_status("badReply")
 		return
 	if game.switch_host(profile,credential,data):
+		automatic=manual.duplicate()
+		manual={}
+		refresh_check()
 		game.director.end_ms=Time.get_ticks_msec()+int(data.remaining*1000)
 		dialog.hide()
 	else:

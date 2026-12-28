@@ -145,7 +145,7 @@ static class Checks {
         empty.stock.ammo=0;
         using var supply=new Campaign(dir+"-supply",cfg,empty,maps,lang,start);
         var relief=supply.OffersFor("one")[s.beach];
-        Assert(relief.kind=="Escort"&&relief.cost==0&&relief.npc==0,"emergency resupply");
+        Assert((relief.kind=="Escort"||relief.wall_delivery)&&relief.cost==0&&relief.npc==0,"emergency resupply");
         var ticket=Pick(relief);
         supply.Reserve("one",ticket,start);
         supply.Submit("one",Win(relief,ticket),start);
@@ -214,6 +214,13 @@ static class Checks {
             string dir=Path.Combine(Environment.GetEnvironmentVariable("UF_STATE")??Path.GetTempPath(),"checks-"+Json.Random());
             var start=DateTimeOffset.UtcNow;
             if(cfg.scenario=="Japan1998")TestGrace(dir+"-final",cfg,s,maps,lang,start);
+            var previous=lang.Where(k=>!k.Key.StartsWith("wall",StringComparison.Ordinal)).ToDictionary();
+            using(var before=new Campaign(dir+"-upgrade",cfg with{mode="multiplayer"},s,maps,previous,start))before.Checkpoint();
+            using(var after=new Campaign(dir+"-upgrade",cfg with{mode="multiplayer"},s,maps,lang,start)){
+                Assert(after.World.day==1,"preserve previous radio catalog save");
+                after.Checkpoint();
+            }
+            using(var restored=new Campaign(dir+"-upgrade",cfg with{mode="multiplayer"},s,maps,lang,start))Assert(restored.World.day==1,"persist catalog upgrade");
             TestMultiplayer(dir+"-multiplayer",cfg,s,maps,lang,start);
             TestRecovery(dir+"-rotation",cfg,s,maps,lang,start);
             TestGraph(dir+"-graph",cfg,s,maps,lang,start);
@@ -233,7 +240,49 @@ static class Checks {
                         w.day=i+1;
                         var kind=i<m.attacks.Length?"Attack":i==m.attacks.Length?"Escort":"Defense";
                         var test=gen.Build(w,id,w.nodes[id],m,kind,1,s.costs[1]);
-                        Assert(!test.body.Contains("open_")&&test.body.Contains("\"salvaged\""),"native objectives");
+                        bool wall=maps[test.map_id].@base=="seawall";
+                        Assert(!test.body.Contains("open_")&&(wall||test.body.Contains("\"salvaged\"")),"native objectives");
+                        Assert(!test.body.Contains("op_convoy")&&!test.body.Contains("\"truck\""),"no unverified truck routes");
+                        foreach(var ev in Json.Parse<System.Text.Json.JsonElement>(test.body).GetProperty("changes").GetProperty("events").EnumerateArray()){
+                            foreach(var action in ev.GetProperty("do").EnumerateArray()){
+                                var verb=action[0].GetString();
+                                Assert(verb!="mark" && (verb!="objective" || action.GetArrayLength()==2 && action[1].ValueKind==System.Text.Json.JsonValueKind.String),
+                                    "custom waypoint redirects native flight lead");
+                            }
+                            if(ev.GetProperty("when").TryGetProperty("enter",out _))
+                                Assert(kind=="Defense" && ev.GetProperty("id").GetString()=="bonus","mandatory proximity check");
+                        }
+                        Console.WriteLine($"PASS native flight navigation {test.map_id} {test.kind}");
+                        if(wall){
+                            for(int tier=0;tier<3;tier++){
+                                var line=gen.Build(w,id,w.nodes[id],m,kind,tier,s.costs[tier]);
+                                var changes=Json.Parse<System.Text.Json.JsonElement>(line.body).GetProperty("changes");
+                                var events=changes.GetProperty("events").EnumerateArray().ToDictionary(ev=>ev.GetProperty("id").GetString()!);
+                                var hold=600+300*tier;
+                                var units=changes.GetProperty("place").GetProperty("add");
+                                Assert(changes.GetProperty("hold_s").GetInt32()==hold && line.seconds==hold &&
+                                    events["hunt_in"].GetProperty("when").GetProperty("t").GetInt32()==hold/4 &&
+                                    events["wall_in"].GetProperty("when").GetProperty("t").GetInt32()==hold*2/3 &&
+                                    units.GetProperty("lookout").GetProperty("kind").GetString()=="laser" &&
+                                    units.GetProperty("lookout").GetProperty("count").GetInt32()==tier+2 &&
+                                    events["bonus"].GetProperty("after")[0].GetString()=="hunt_in" &&
+                                    events["bonus"].GetProperty("when").GetProperty("loss").GetProperty("of").GetString()=="group:op_lookout" &&
+                                    events["overrun"].GetProperty("do")[1][0].GetString()=="lose" &&
+                                    !line.body.Contains("\"win\"")&&!line.body.Contains("\"op_convoy\""),"wall hold and hunt timing");
+                                File.WriteAllText(Path.Combine(dir,$"wall-{tier}-{i}.json"),line.body);
+                            }
+                            Assert(test.kind=="Defense" && test.wall_delivery==(kind=="Escort") && test.seconds==900 &&
+                                !test.body.Contains("\"win\"") && !test.body.Contains("\"kills\"") &&
+                                test.body.Contains("group:op_lookout") && test.body.Contains("post:op_front") &&
+                                (test.mbt==0||test.body.Contains("ally_spawn")),"timed wall defense");
+                        }else if(kind=="Escort"){
+                            var events=Json.Parse<System.Text.Json.JsonElement>(test.body).GetProperty("changes").GetProperty("events")
+                                .EnumerateArray().ToDictionary(x=>x.GetProperty("id").GetString()!);
+                            Assert(!test.body.Contains("\"enter\"")&&!test.body.Contains("\"mark\"") &&
+                                events["arrived"].GetProperty("when").GetProperty("kills").GetInt32()==180 &&
+                                events["fallback"].GetProperty("when").GetProperty("t").GetInt32()==360 &&
+                                events["salvaged"].GetProperty("when").GetProperty("kills").GetInt32()==90,"mobile resupply");
+                        }
                         var director=new Director(s);
                         var recovery=new Result(test.mission_id,test.file_hash,"check",true,0,0,pyrrhic:true,bonus:true,setback:true);
                         Reject(()=>director.Settle(w,test,recovery with{win=false}));

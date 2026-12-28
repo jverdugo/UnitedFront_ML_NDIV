@@ -15,7 +15,7 @@ async function api(path='board',payload){
   const token=readFileSync(join(root,'solo.token'),'utf8').trim()
   const response=await fetch(listen+'/v1/'+path,{
     method:payload?'POST':'GET',
-    headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+    headers:{'X-UF-Client':'0.91.2',Authorization:'Bearer '+token,'Content-Type':'application/json'},
     body:JSON.stringify(payload)
   })
   assert.equal(response.status,200)

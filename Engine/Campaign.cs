@@ -38,6 +38,21 @@ sealed class Campaign:IDisposable {
     }
     public World World=>state.world;
     public IReadOnlyDictionary<string,Plan> Offers=>plans;
+    // Prior releases included radio text in the rule fingerprint. Match only the two
+    // shipped layouts with identical scenario, terrain and all shared translations.
+    internal static bool PriorRadioCatalog(string saved,Scenario spec,Dictionary<string,Terrain> maps,Dictionary<string,string> current,string locale){
+        var language=new Dictionary<string,string>(current);
+        foreach(var key in new[]{"wallHold","wallFort","wallLaser","wallArmor","wallSupply","wallReinforced","wallSupplied","wallAlarm"})
+            if(!language.Remove(key))return false;
+        if(saved==Json.Digest(Json.Encode(new{spec,maps,language})))return true;
+        if(locale is not ("en" or "es"))return false;
+        var previous=new Dictionary<string,string>();
+        foreach(var pair in language){
+            if(pair.Key=="corridor")previous.Add("trucks",locale=="es"?"ESCOLTA LOS CAMIONES A LA BALIZA":"ESCORT TRUCKS TO THE BEACON");
+            else if(pair.Key is not ("escortBonus" or "salvageRoute"))previous.Add(pair.Key,pair.Value);
+        }
+        return saved==Json.Digest(Json.Encode(new{spec,maps,language=previous}));
+    }
     public Campaign(string folder,Config cfg,Scenario scenario,Dictionary<string,Terrain> terrain,Dictionary<string,string> language,DateTimeOffset now,ServerTelemetry? metrics=null){
         this.metrics=metrics;
         config=cfg;spec=scenario;maps=terrain;
@@ -59,7 +74,11 @@ sealed class Campaign:IDisposable {
                     state=ReadSnapshot(file+".bak");
                     recovered=true;
                 }
-                if(state.rules!=ruleHash)throw new InvalidDataException("Scenario, map or language changed. Use a new campaign ID or restore its configuration.");
+                if(state.rules!=ruleHash){
+                    if(!PriorRadioCatalog(state.rules,spec,maps,language,cfg.language))
+                        throw new InvalidDataException("Scenario, map or language changed. Use a new campaign ID or restore its configuration.");
+                    state=state with{rules=ruleHash};
+                }
                 if(recovered){
                     if(File.Exists(file))File.Copy(file,file+".damaged",true);
                     Json.Store(file,File.ReadAllText(file+".bak"));

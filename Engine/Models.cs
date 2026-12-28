@@ -131,7 +131,7 @@ class World {
     public Front? front;
     public int held=>nodes.Values.Count(x=>x.objective&&x.control>=50);
 }
-record Plan(string node,string kind,int level,int priority,int cost,int guns,int npc,int mbt,int beta,int groups,int seconds,int seed,int turn,string title,string mission_id,string file_hash,string body,string map_id,int day=0,long deadline=0,int engaged=0);
+record Plan(string node,string kind,int level,int priority,int cost,int guns,int npc,int mbt,int beta,int groups,int seconds,int seed,int turn,string title,string mission_id,string file_hash,string body,string map_id,int day=0,long deadline=0,int engaged=0,bool wall_delivery=false);
 record Lease(string owner,Plan plan,DateTimeOffset expires,string sortie,string[]? pilots=null){
     public string[] Roster()=>pilots??[owner];
 }

@@ -2,8 +2,10 @@ using System.Net;
 using System.Text.RegularExpressions;
 using System.Security.Cryptography.X509Certificates;
 
-record Settings(Config director, Scenario? rules=null, bool hosted=false, string address="", int port=5443, int requestsPerMinute=120, bool allowGuests=false, bool telemetryEnabled=false, int telemetryMinutes=30);
+record Settings(Config director, Scenario? rules=null, bool hosted=false, string address="", int port=5443, int requestsPerMinute=120, bool allowGuests=false, bool telemetryEnabled=false, int telemetryMinutes=30, string minimumClientVersion="0.91.2");
 sealed class Setup(string root,string state){
+    public const string Release="0.91.3";
+    public static Version? ParseRelease(string? text)=>text is {Length:<=17} && Regex.IsMatch(text,@"\A[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}\z") ? Version.Parse(text) : null;
     string FileName=>Path.Combine(state,"settings.json");
     public string Certificate=>Path.Combine(state,"hosted.pfx");
     string Data(string dir,string id)=>Path.Combine(root,dir,id+".json");
@@ -18,7 +20,12 @@ sealed class Setup(string root,string state){
                 timeout_outcome="discard",reclaim=true,repeat_waves=true,victory_on_clear=false,
                 defeat_on_base_loss=false,defeat_on_exhaustion=false}};
     }
-    public Settings Read()=>File.Exists(FileName)?Json.Load<Settings>(FileName):new(Json.Load<Config>(Path.Combine(root,"director.json")));
+    public Settings Read(){
+        Settings settings=File.Exists(FileName)?Json.Load<Settings>(FileName):new(Json.Load<Config>(Path.Combine(root,"director.json")));
+        // Older F9 builds dereference convoy coordinates even on missions without trucks.
+        return ParseRelease(settings.minimumClientVersion) is Version old && old<new Version(0,91,2)
+            ?settings with{minimumClientVersion="0.91.2"}:settings;
+    }
     public Scenario Template(string id)=>Json.Load<Scenario>(Data("scenarios",id));
     public Dictionary<string,string> Language(string id){
         var lang=Json.Load<Dictionary<string,string>>(Data("lang","en"));
@@ -26,6 +33,8 @@ sealed class Setup(string root,string state){
         return lang;
     }
     public void Validate(Settings value,Dictionary<string,Terrain> maps,bool checkSave=true){
+        if(ParseRelease(value.minimumClientVersion) is not Version minimum || minimum<new Version(0,91,2) || minimum>Version.Parse(Release))
+            throw new InvalidDataException($"Minimum mod must be between 0.91.2 and {Release}.");
         if(value.telemetryMinutes is <1 or >1440)throw new InvalidDataException("Telemetry interval must be 1–1440 minutes.");
         var c=value.director;
         if(c.final_minutes is <0 or >1440||c.mode is not ("singleplayer" or "multiplayer")||!Ids("scenarios").Contains(c.scenario)||!Ids("lang").Contains(c.language)||
@@ -41,7 +50,8 @@ sealed class Setup(string root,string state){
         if(checkSave&&File.Exists(world)){
             var language=Language(c.language);
             var hash=Json.Digest(Json.Encode(new{spec,maps,language}));
-            if(Json.Parse<Snapshot>(Json.Load<Envelope>(world).body).rules!=hash)
+            var saved=Json.Parse<Snapshot>(Json.Load<Envelope>(world).body).rules;
+            if(saved!=hash&&!Campaign.PriorRadioCatalog(saved,spec,maps,language,c.language))
                 throw new InvalidDataException("Rules differ from this save. Choose a new campaign ID.");
         }
         if(value.requestsPerMinute is <30 or >3600)throw new InvalidDataException("Use 30–3600 requests per minute.");

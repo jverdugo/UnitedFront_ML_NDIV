@@ -1,5 +1,9 @@
 UnitedFront player mod for Never Die in Vain
 
+Version 0.91.3 adds Seawall defenses and F9 Laser hunt details.
+Update both client folders. F7 shows version compatibility. A connection report
+requires confirmation and stays local until you copy and share it.
+
 Close the game. Back up the old mod and override.cfg.
 Copy both UnitedFront and mods into the directory beside NDIV.exe.
 Merge the mods directory and preserve unrelated mods.

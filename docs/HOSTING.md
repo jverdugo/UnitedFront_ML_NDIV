@@ -105,3 +105,13 @@ These intervals reduce bursts. Size hosting limits for concurrent players, inclu
 ## F7 troubleshooting
 
 Enter a domain or IPv4 address without a scheme, port or path, then enter the port separately. A DNS error suggests checking spelling. On timeout verify connectivity and ask the host to check the inbound rule or router forwarding if hosting behind NAT. Joining players need no inbound forwarding. For a secure connection error check the device clock, certificate and exact host name. Confirm the invite or guest mode after access denial. Wait at least a minute after a rate limit. F7 never displays a raw server response.
+
+## Connection diagnostics
+
+After a connection attempt, F7 shows the mod and director versions with their respective minimums. A failed manual test takes precedence over background checks until you retry. **Unverified** means compatibility could not be confirmed. A failed handshake prevents any version exchange. Check the server address and port, device time and system updates, then ask the host to verify the certificate chain.
+
+Choose **Connection report** and read the disclosure. Cancel leaves the preview empty. Generate builds a local preview using the last F7 result or automatic board check. It makes no new network request. The report includes the attempt source, UTC generation time, OS family, numeric Godot and mod versions, reported director version and minimums, connection mode, compatibility, TLS result, HTTP status and a fixed outcome category. A question mark means unavailable. HTTP 0 means no usable status. TLS unknown means there was no conclusive handshake result.
+
+The report omits addresses, names, paths, tokens, player IDs, raw headers, response bodies and certificate contents. It cannot identify the exact certificate error. Closing clears the preview. Copying places text on the system clipboard, which may retain history. Sharing is manual.
+
+Install mod 0.91.3 for the Seawall hunt briefing. Director 0.91.3 accepts 0.91.2 by default, but that map can mislabel the hunt as scouting. Older clients expect truck coordinates. The director raises older configured minimums on load. Clients before 0.91.1 may show a generic connection failure. Finish active sorties before the upgrade.

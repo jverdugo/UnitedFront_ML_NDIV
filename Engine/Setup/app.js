@@ -105,6 +105,7 @@ $('unlock').onclick=run(async()=>{
   settings=data.current
   campaignFields()
   $('telemetry').checked=settings.telemetryEnabled
+  $('minimumMod').value=settings.minimumClientVersion
   $('interval').value=settings.telemetryMinutes
   networkFields()
 })
@@ -147,6 +148,7 @@ $('save').onclick=run(async()=>{
   if(invalid) throw Error('Check '+invalid.parentElement.textContent+' before saving.')
   settings.director.listen='http://127.0.0.1:'+$('local').value
   settings.telemetryEnabled=$('telemetry').checked
+  settings.minimumClientVersion=$('minimumMod').value.trim()
   settings.telemetryMinutes=Number($('interval').value)
   settings.requestsPerMinute=Number($('rate').value)
   settings.hosted=$('hosted').checked

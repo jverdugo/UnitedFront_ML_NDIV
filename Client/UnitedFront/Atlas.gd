@@ -318,7 +318,7 @@ func bearing(k):
 	var p=g.plans[k]
 	var units=p.op.changes.place.add
 	var a=g.maps[p.map_id].allies
-	var end=units.convoy.from if p.kind=="Escort" else units.flank_gate.at
+	var end=units.convoy.from if p.kind=="Escort" and units.has("convoy") else units.flank_gate.at
 	var v=Vector2(end[0]-a[0],end[1]-a[1])
 	return ("E" if v.x>0 else "W") if abs(v.x)>abs(v.y) else ("S" if v.y>0 else "N")
 
@@ -366,21 +366,35 @@ func build_rows():
 			row("deploy","%d MLRS"%p.guns)
 			row("activeCap",p.op.changes.active_cap)
 			var assets=p.op.changes.place.add
-			var aim=assets.cluster if p.kind=="Attack" else assets.lookout
+			var wall=assets.has("infiltrators") and p.op.base=="seawall"
+			var corridor=p.kind=="Escort" and assets.has("raiders")
 			if assets.has("front"): row("postHold","%d, %d"%assets.front.at)
-			row("secondary",t("hunt" if p.kind=="Attack" else "scout"),Color("62e7ad"))
-			row("targetPos","%d, %d"%aim.at)
-			row("reward","%d MBT"%p.mbt)
+			if wall:
+				var hunt=assets.lookout
+				row("secondary",t("laserHunt")+" x%d"%hunt.count,Color("62e7ad"))
+				row("targetPos","%d, %d"%hunt.at)
+				row("huntStart","%02d:%02d"%[int(p.seconds/240),int(p.seconds/4)%60])
+				if assets.has("guard_fort"): row("fortCover","1",Color("ff9472"))
+			elif corridor:
+				var quota=120+60*int(p.priority)
+				row("routeKills","%d / 6 min"%quota)
+				row("routeBonus",str(int(quota/2)),Color("62e7ad"))
+			else:
+				var aim=assets.cluster if p.kind=="Attack" else assets.lookout
+				row("secondary",t("hunt" if p.kind=="Attack" else "scout"),Color("62e7ad"))
+				row("targetPos","%d, %d"%aim.at)
+			row("reward",("%d MBT + "%p.mbt if p.mbt>0 else "")+t("wallDrop") if wall else "%d MBT"%p.mbt)
 			if p.guns>0: row("fireMission","30 s")
-			row("danger",t("guard" if p.kind=="Defense" else "screen"),Color("ff9472"))
-			row("targetPos","%d, %d"%(assets.convoy.at if p.kind=="Defense" else assets.relay.at))
+			var trucks=p.kind=="Defense" and assets.has("convoy")
+			row("danger",t("guard" if trucks else "screen"),Color("ff9472"))
+			row("targetPos","%d, %d"%(assets.convoy.at if trucks else assets.relay.at))
 			row("warning")
-			row("rear","%d, %d"%assets.rear.at+" / 180 s")
+			if not corridor and not wall: row("rear","%d, %d"%assets.rear.at+" / 180 s")
 			row("incoming" if p.kind=="Defense" else "Bearing",t(bearing(selected)))
 			row("npc",p.npc)
 			row("cost","≤ %d"%p.cost if w.mode=="multiplayer" else p.cost)
 			row("impact",t("weighted") if w.mode=="multiplayer" else "±%d"%spec.priorities[p.priority])
-			if p.kind=="Escort": row("delivery","≤ %d"%spec.delivery if w.mode=="multiplayer" else "+%d"%spec.delivery)
+			if p.kind=="Escort" or p.get("wall_delivery",false): row("delivery","≤ %d"%spec.delivery if w.mode=="multiplayer" else "+%d"%spec.delivery)
 			row("ID",p.mission_id.left(12))
 			section("mix")
 			for u in spec.mix: row(u,"%d%%"%roundi(spec.mix[u]*100))

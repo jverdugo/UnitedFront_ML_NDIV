@@ -35,3 +35,5 @@ With telemetry enabled, the server also writes immediate JSON Lines under `telem
 Look for `final_operations`, `war_ended`, `war_resumed` and `war_started`. The final decision records the reason and held count. A new war event references its predecessor in detail. Compare with the signed archive before attributing a loss to a rejected mission.
 
 Claim and result rejection events use reason codes, including unavailable offers, invalid results, expired or missing reservations, ended wars and HTTP failures. HTTP-level failures may have no flight reference. Per interval the first 100 combined rejections receive individual entries. Aggregate counters continue after that limit. Logs omit addresses, pilot IDs, request bodies and credentials. Keep them private.
+
+With aggregate telemetry enabled on a hosted director, counts.tls_handshakes includes completed handshake attempts observed by Kestrel. counts.tls_failed counts those with an error tag. These are connections, not unique players. A failure may come from unrelated traffic. No peer identity or TLS error text is written by these counters.

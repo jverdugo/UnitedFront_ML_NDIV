@@ -3,7 +3,7 @@ using System.Diagnostics;
 // Aggregate only. Client identifiers stay in memory for the current interval.
 sealed class ServerTelemetry(string root,string mode,int minutes) {
     sealed class Sample {
-        public int rejected_results,rejected_claims,aborted,expired,final_expired,requests,errors,limited,unauthorized,boards,pulses,peak_slots,claims,generated,results,wins,normalized;
+        public int tls_handshakes,tls_failed,rejected_results,rejected_claims,aborted,expired,final_expired,requests,errors,limited,unauthorized,boards,pulses,peak_slots,claims,generated,results,wins,normalized;
         public long request_body_bytes,response_body_bytes,raw_kills,credited_kills,control_change;
         public double weight_sum,latency_ms;
     }
@@ -54,6 +54,7 @@ sealed class ServerTelemetry(string root,string mode,int minutes) {
             w.final_until,w.restart_at,node=lease?.plan.node,operation=lease?.plan.kind,
             flight=lease!=null?Json.Digest(lease.sortie)[..12]:Guid.TryParseExact(attempted,"N",out _)?Json.Digest(attempted!)[..12]:null,expires=lease?.expires});
     }
+    public void Handshake(bool failed){lock(sync){sample.tls_handshakes++;if(failed)sample.tls_failed++;}}
     public void Generated(int count){lock(sync)sample.generated+=count;}
     public void Observe(Snapshot current,Snapshot? previous=null){
         lock(sync){

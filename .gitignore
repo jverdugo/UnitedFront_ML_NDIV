@@ -58,3 +58,23 @@ telemetry/
 *.local.config
 *.dmp
 *.trace
+# Private operational data and local deployment records
+last-war.json
+*.pub
+*.p8.key
+*.secrets
+*.kdbx
+*.ssh
+*.csr
+*.der
+*.p7b
+*.jwk
+*.age
+*.backup
+*.tar.gz
+*.7z
+*.local.sh
+**/backups/
+**/private/
+**/secrets/
+known_hosts

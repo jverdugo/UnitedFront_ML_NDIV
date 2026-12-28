@@ -183,13 +183,23 @@ func disconnected():
 
 func send(kind,path,method,payload=""):
 	action=kind
-	if http.request(config.url+path,["Authorization: Bearer "+token,"Content-Type: application/json"],method,payload)!=OK:
+	if http.request(config.url+path,[connections.VERSION_HEADER,"Authorization: Bearer "+token,"Content-Type: application/json"],method,payload)!=OK:
 		action=""
 		disconnected()
 
 func response(result,code,_headers,body):
 	var kind=action
 	action=""
+	var info=connections.outcome(result,code,_headers,config)
+	if kind=="board" or connections.blocked(info):
+		connections.automatic=info
+		if connections.dialog.visible: connections.refresh_check()
+	if connections.blocked(info):
+		if not in_battle and pending=="" and trace.report.is_empty(): sync_files({})
+		disconnected()
+		retry_at=Time.get_ticks_msec()+120000
+		timer=120
+		return
 	if result!=HTTPRequest.RESULT_SUCCESS or code>=500 or code==429:
 		disconnected()
 		if hosted() and code==429:
@@ -218,9 +228,11 @@ func response(result,code,_headers,body):
 		var data=decode_board(body)
 		var unchanged=kind=="board" and online and atlas!=null and rev!="" and data.get("rev")==rev and not data.has("world") and typeof(data.get("remaining")) in [TYPE_INT,TYPE_FLOAT]
 		if unchanged and (data.get("server_id")!=director.server_id or data.get("war_id")!=director.campaign or typeof(data.get("offer_seconds")) not in [TYPE_INT,TYPE_FLOAT]):
+			info.outcome="badReply"
 			disconnected()
 			return
 		if not unchanged and not valid_board(data):
+			info.outcome="badReply"
 			disconnected()
 			return
 		director.end_ms=Time.get_ticks_msec()+int(data.remaining*1000)
@@ -380,7 +392,7 @@ func _process(dt):
 		var deployed=(pending!="" and pending!=rejected) or (not team.is_empty() and not team.leader)
 		if deployed and now>=retry_at and now>=next_pulse and token!="" and world.get("mode","")=="multiplayer":
 			next_pulse=now+(traffic_rng.randi_range(60000,75000) if hosted() else 30000)
-			pulse.request(config.url+"/v1/presence",["Authorization: Bearer "+token],HTTPClient.METHOD_POST)
+			pulse.request(config.url+"/v1/presence",[connections.VERSION_HEADER,"Authorization: Bearer "+token],HTTPClient.METHOD_POST)
 		var net=get_node_or_null("/root/Net")
 		var remote=net!=null and net.has_method("online") and net.online()
 		var can_claim=team.get("leader",true) and (not remote or (net.has_method("is_host") and net.is_host()))

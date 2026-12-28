@@ -92,7 +92,7 @@ journalctl -u unitedfront -n 30 --no-pager
 
 From outside the VPS, set `HOST` to your public DNS name and run `curl -i "https://$HOST:5443/v1/board"`. Expect HTTP 401 without an invite. A certificate error or timeout needs investigation before inviting players. Verify renewal with `certbot renew --dry-run`.
 
-## Upgrading an existing service to 0.91
+## Upgrading an existing service to 0.91.3
 
 - Wait for active flights to finish. Download the matching Linux archive and verify its checksum as above. Extract into a separate directory, set the executable bit and keep the old application folder.
 - Stop the service and back up the state directory privately, including settings, keys and campaigns. Replace only the application files. Keep the existing service unit and state location.
@@ -106,6 +106,12 @@ runuser -u unitedfront -- env UF_STATE=/var/lib/unitedfront ./UnitedFront --appl
 - Check that the command succeeded before starting the service. It refuses outstanding reservations. Start with `systemctl start unitedfront`. Verify HTTPS, then check the active campaign in F7 and F9. For rollback, stop the service and restore the prior application and matching settings before restarting.
 - Keep setup private. Share only sanitized symptoms and timings. Never attach raw event streams, campaign snapshots, server settings or certificates to an issue.
 
+## Starting a fresh war
+
+A service restart resumes the current war. To start from day one, close outstanding flights and stop the director. Back up the entire private state and application. Choose a new, unused campaign ID in Setup, leaving mode, scenario, rules, access, certificate, telemetry and player settings intact. Loading the preset again with a previously used ID can resume the old war.
+
+Start the service and verify that the board has a new war ID, day one, zero prior results and no active reservations. Check HTTPS using a matching client. Players should reconnect through F7 and reopen Custom Missions. An old operation cannot be carried into the new war. For rollback stop the service and restore the previous application and matching state together.
+
 ## Test and collect feedback
 
 1. Install the matching Mod zip on each PC. In F7 select remote, enter the domain, port 5443 and personal invite. Check the same F9 campaign and date on two PCs.
@@ -116,3 +122,17 @@ runuser -u unitedfront -- env UF_STATE=/var/lib/unitedfront ./UnitedFront --appl
 Before changes run `systemctl stop unitedfront`. Back up all of /var/lib/unitedfront privately, including signing keys. Run the setup command again to manage invites, then use `systemctl start unitedfront`. Stop the service between sessions if you want to suspend live simulation. Keep a protected off-server backup before destroying the VPS. Check provider billing for retained resources.
 
 [Certbot renewal hooks](https://eff-certbot.readthedocs.io/en/stable/using.html#renewing-certificates)
+
+### Certificate compatibility after renewal
+
+Keep the full ordered issuer chain in the PFX on every renewal and restart the service after replacing it. For the [Let's Encrypt YE1 default chain](https://letsencrypt.org/certificates/), include the X2 intermediate signed by X1. Linux 0.91.1 and later prefer this path when the bridge is present and the system trusts X1. Other bundles retain platform selection. Check the startup journal for the selected path. A successful local connection alone does not verify the chain sent to players.
+
+For an IPv4 endpoint set HOST to the public address and PORT to the HTTPS port. On Ubuntu with the corresponding CA files, run both checks after deployment and renewal. For DNS use -verify_hostname and -servername instead of -verify_ip and -noservername.
+
+```sh
+for root in X1 X2; do
+  openssl s_client -connect "$HOST:$PORT" -noservername -verify_ip "$HOST" -verify_return_error -no-CApath -no-CAstore -CAfile "/etc/ssl/certs/ISRG_Root_$root.pem" -brief </dev/null
+done
+```
+
+Expect both checks to verify for the cross-signed YE1 chain. If either fails, compare the issuer bundle with the chain served using openssl s_client -showcerts. Keep certificate verification enabled.
