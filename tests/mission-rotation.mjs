@@ -10,7 +10,7 @@ const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])
 const files=fs.readdirSync(dir).filter(f=>/^route-.*-[012]\.json$/.test(f))
 for(const file of files){
  const {changes:c,zone,base,grade}=JSON.parse(fs.readFileSync(path.join(dir,file)))
- const tier=Number(file.at(-6)),seconds=900+tier*360
+ const tier=Number(file.at(-6)),seconds=600+tier*300
  const units=c.place.add,events=new Map(c.events.map(e=>[e.id,e]))
  const scripted=base.startsWith('open_')||['ashfall_city','sado_island'].includes(base)
  assert.equal(events.size,c.events.length)
@@ -27,6 +27,12 @@ for(const file of files){
    assert.ok(e.when.t>=seconds||e.after?.includes('extract'),file+' premature win '+e.id)
   }
  }
+ if(base!=='seawall'){
+  assert.equal(units.battery.kind,'laser')
+  assert.equal(units.battery.count,tier+2)
+  assert.ok(events.get('battery_in').when.t<events.get('phase1').when.t)
+  assert.equal(events.get('battery_down').when.loss.of,'group:op_battery')
+ }
  if(/^route-(inland|valley|coast)-Attack/.test(file)){
   assert.equal(units.battery.kind,'laser')
   assert.equal(units.battery.count,tier+2)
@@ -39,10 +45,63 @@ for(const file of files){
   assert.equal(events.get('withdraw').when.t,seconds+90)
   assert.deepEqual(events.get('withdraw').do,[['lose']])
  }
+ const {flank,vanguard,...sectors}=c.director.sets
+ const sets=Object.values(c.director.sets)
+ const pool=sets.reduce((sum,s)=>sum+s.size*Math.min(s.waves,5,Math.ceil(s.max_alive/s.size)+1),0)
+ assert.ok(sets.length<=6&&pool<=4000,file+' formation budget '+pool)
+ assert.ok(sets.every(s=>s.max_total>0&&s.max_total<=6000))
+ assert.equal(c.lasers??true,true)
+ assert.equal(flank.lasers,2+tier)
+ assert.equal(flank.toward,'flight')
+ assert.deepEqual(units.flank_gate.at,units.screen_gate.at)
+ assert.equal(vanguard.mix,'heavy')
+ assert.ok(vanguard.speed>=flank.speed)
+ const parity=(flank.first-vanguard.first-8)/vanguard.every
+ assert.ok(parity===0||parity===1)
+ assert.equal(flank.every,2*vanguard.every)
+ assert.equal(flank.waves,Math.ceil((vanguard.waves-parity)/2))
+ assert.ok(flank.waves>0)
+ assert.ok(vanguard.waves-flank.waves-Number(!!units.spearhead)>=1)
+ assert.equal(vanguard.lasers??0,0)
+ if(units.spearhead){
+  const strike=events.get('spearhead_in'),rear=events.get('rearguard_in')
+  const slot=(strike.when.t-events.get('flank_on').when.t-8)/vanguard.every
+  assert.ok(Number.isInteger(slot)&&slot>0&&slot<vanguard.waves-1&&slot%2!==parity)
+  assert.ok([6,7,8].includes(units.spearhead.lasers))
+  for(const group of [units.spearhead,units.rearguard]){
+   assert.equal(group.kind,'herd')
+   assert.ok(group.reserve)
+   assert.equal(group.orders,'advance')
+   assert.deepEqual(group.at,units.screen_gate.at)
+  }
+  assert.equal(units.rearguard.mix,'heavy')
+  assert.equal(units.rearguard.lasers??0,0)
+  assert.deepEqual(units.rearguard.route,units.spearhead.route)
+  assert.deepEqual(strike.do[0],['release','op_spearhead'])
+  assert.deepEqual(rear.after,['spearhead_in'])
+  assert.equal(rear.when.t,10)
+  assert.deepEqual(rear.do[0],['release','op_rearguard'])
+ }
+ for(const name of ['vanguard','flank']){
+  assert.ok(events.get('flank_on').do.some(a=>a.join('/')==='waves/'+name+'/on'))
+ }
+ const wall=base==='seawall'
+ assert.deepEqual(units.bodyguard.at,units[wall?'lookout':'battery'].at)
+ assert.equal(units.bodyguard.orders,'hold')
+ assert.equal(events.get('guard_in').when.t+8,events.get(wall?'hunt_in':'battery_in').when.t)
+ assert.equal(Object.keys(sectors).length,3)
  const points=[]
  for(let i=0;i<3;i++){
   let event=events.get('phase'+i),set=c.director.sets['sector'+i]
   assert.equal(event.when.t,12+i*seconds/3)
+  assert.ok(set.every>=10&&set.every<=30)
+  assert.ok(set.waves*set.every>=seconds/3)
+  assert.ok(event.do.length<=4)
+  if(i){
+   const retire=events.get('retire'+i)
+   assert.equal(retire.when.t,event.when.t-1)
+   assert.deepEqual(retire.do,[['waves','sector'+(i-1),'off']])
+  }
   assert.equal(units['sector'+i].pace,'sector'+i)
   assert.ok(event.do.some(a=>a[0]==='waves'&&a[1]==='sector'+i))
   const mark=event.do.find(a=>a[0]==='mark')

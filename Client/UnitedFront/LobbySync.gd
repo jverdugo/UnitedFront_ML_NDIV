@@ -98,7 +98,7 @@ func reply(nonce:String,code:String,key:String,mission:String):
 	if code.length()!=12 or key.length()!=64 or mission.length()!=32: return
 	accepted=code
 	proof=key
-	game.enqueue("team","/v1/team",HTTPClient.METHOD_POST,{"action":"join","code":code,"proof":key,"mission_id":mission})
+	game.enqueue("team","/v1/team",HTTPClient.METHOD_POST,{"action":"join","peer":multiplayer.get_unique_id(),"code":code,"proof":key,"mission_id":mission})
 
 func observe_board():
 	if game.team.is_empty():

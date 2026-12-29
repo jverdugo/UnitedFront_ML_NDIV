@@ -1,5 +1,17 @@
 # Architecture and API
 
+## Squadron roster
+
+Full `GET /v1/board` responses include `squadrons` with the caller’s nickname, squadron index, revision, eight units and a separate `squadronless` member list. Each unit has aggregate stats, members and the last crew. Send `roster` with the cached roster revision alongside `known` to receive roster changes without downloading unchanged mission plans.
+
+Authenticated `POST /v1/squadron` accepts the current `war` ID and exactly one of `nickname` or `squadron`. Use indices 0–7 to join or transfer and −1 to leave. The first active board request assigns an `Anon-` alias and index −1. An empty or whitespace-only nickname restores anonymous display without resetting scores. The response is the updated roster. Stale wars, active flight reservations and duplicate nicknames block edits. Up to 512 pilot profiles including anonymous pilots can register per war.
+
+The director derives a private HMAC-SHA256 key per authenticated identity using its secret and the random war ID as salt. The roster API omits these keys. The active snapshot persists the roster across restarts. The director excludes it from the last-war archive.
+
+For shared sorties the guest sends its temporary Godot peer ID in `peer` when joining the team. The director snapshots the association at reservation. Only the host submits `/v1/result`, optionally including `pilot_rows` with peer, slot and kills. Only uniquely matched player rows count toward personal and unit scores. A result without rows can settle the war but earns no player-board credit. Members expose `last_kills`, cumulative `kills` and `measured` (matched flights). Missing last kills mean unavailable. Personal scores are host-reported and cosmetic. They have no effect on settlement or participation weighting.
+
+## Overview
+
 The C# director owns the clock and the authoritative campaign state. The Godot client caches current offers as operation files for the native board and reports observed results. NDIV still runs each battle.
 
 ~~~mermaid
@@ -81,3 +93,13 @@ Director 0.91.3 uses Defense for timed Seawall offers. The optional wall_deliver
 Expanded boards require client 0.93.0. The director advertises this effective minimum even when the configured floor is lower. Nodes can carry `recon` with upstream, connected, confidence (0 unknown, 1 estimate, 2 confirmed), source, until (last day of sortie coverage), estimate and formation. Missing recon means legacy visibility. Unknown numeric counts use zero as a placeholder. A plan with beta zero has no disclosed sector cap. Report observed flight kills normally. The director limits settlement to the reserved sector strength. Debriefs omit pre- and post-sortie enemy counts for these scenarios.
 
 Each occupied branch can include a parent formation with flag, name and alias under `world.nodes[id].formations`. The `personnel` field counts deployed crews, infantry and support. Enemy counts in board responses are reconnaissance estimates.
+
+## 0.100.0 board fields
+
+Full board responses include two optional objects under `world`. Clients connected to earlier directors should treat absent fields as unknown.
+
+- `conditions` exposes the campaign switches `victory_on_clear`, `defeat_on_base_loss`, `defeat_on_exhaustion`, `reclaim` and `repeat_waves`.
+- `advance` maps each sector ID to its first readiness result. A value of `groupReady` means the force meets the requirements. Check `forecasts` for an actual destination. The director can prioritize an enemy breakout.
+- Movement records include infantry, logistics, MLRS, TSFs and combined personnel alongside the existing armor and BETA fields. The personnel total already includes crews.
+
+The existing `mine` list identifies the caller’s reservations. F7 asks for confirmation before using the existing claim deletion endpoint. A release affects the whole flight and follows the configured retirement policy.

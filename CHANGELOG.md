@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.100.0 — Squadrons and scenario rotation
+
+- F9 has an explicit Back to map button in the pilot view. Esc also returns to the map.
+- Multiplayer hosts can alternate Northern Supply Front and Kyoto after each war. The active front survives director restarts. The 25-sector multiplayer preset enables rotation.
+- Back up the previous state and use a fresh campaign ID when upgrading changed scenario rules. Use matching 0.100.0 builds for pilot scoring.
+
+- Pilots start in Squadronless with an anonymous alias. F7 allows clearing a custom nickname. Squad totals now count only matched human kills, excluding NPC seats.
+
+- F9 squadron members now show personal kills from matched multiplayer result rows. Only the host submits a campaign result.
+
+- Added optional F7 nicknames, eight configurable F9 TSF squadrons, engagement records and last-flight crew markers. A fresh war clears memberships and records. Hosts can rename units in Setup under **05 Squadrons**.
+
+- Shortened combat targets to 10, 15 and 20 minutes for P3, P2 and P1. Three phases now send progressively faster waves, with population limits to ease pressure on crowded battlefields.
+- Alternated plain heavy flanks with escorted Laser-class groups. Some missions add one 6–8 Laser formation with a rear guard. The fixed optional battery has its own defenders. [Wave timing and probabilities](docs/TERRAIN.md#wave-pacing-and-laser-screens)
+- Split F9 into six views. Sector shows the 50% control threshold, reconnaissance quality and what a formation needs to advance. The Guide explains map symbols and war rules.
+- Replaced tank-only pushes with combined detachments. Expanded Kyoto to 25 permanent sectors, 15 possible temporary sites and a geographic atlas. Use a new campaign ID for Kyoto.
+- Added F7 disconnect, automatic retry notices, local sign-in diagnostics and owner-only recovery of abandoned flights.
+- Kept multiplayer orders available against smaller remaining groups and adjusted repeat sortie weighting. Solo still limits each sector to one attempt per day.
+- Verified generated operations across 11 zones. The Mission Kit accepted representative six-, seven- and eight-Laser groups. Actual encounter timing and difficulty still need player feedback.
+
 ## 0.93.1 — Private multiplayer preview
 
 - Added optional private LAN or VPN hosting with a specific adapter address and a list of allowed peers. Default TCP port 5089. Public hosting still requires HTTPS.

@@ -114,7 +114,17 @@ class Scenario {
                 throw new InvalidDataException("Unsupported extension or policy "+id);
     }
 }
-record Move(string from,string to,int mbt,int beta);
+record Move(string from,string to,int mbt,int beta,int infantry=0,int logistics=0,int mlrs=0,int tsf=0){
+    public int personnel=>infantry+2*logistics+4*mbt+3*mlrs+tsf;
+    public void Transfer(Node a,Node b){
+        a.beta-=beta;b.beta+=beta;
+        a.mbt-=mbt;b.mbt+=mbt;
+        a.infantry-=infantry;b.infantry+=infantry;
+        a.logistics-=logistics;b.logistics+=logistics;
+        a.mlrs-=mlrs;b.mlrs+=mlrs;
+        a.tsf-=tsf;b.tsf+=tsf;
+    }
+}
 record Battle(string node,int mbt,int mlrs,int tsf,int beta,int change,bool air,bool supplied);
 record Reserve(string node,int mbt,int mlrs,int tsf);
 record Delivery(string from,string to,int infantry,int logistics,int aircraft);
@@ -128,7 +138,8 @@ class Front {
     public Units? supply;
     public Reserve? reserve;
 }
-record Result(string mission_id,string file_hash,string sortie_id,bool win,int beta,int mbt,int mlrs=0,int flight_kills=0,bool pyrrhic=false,bool bonus=false,bool setback=false);
+record PilotRow(int peer,int slot,int kills);
+record Result(string mission_id,string file_hash,string sortie_id,bool win,int beta,int mbt,int mlrs=0,int flight_kills=0,bool pyrrhic=false,bool bonus=false,bool setback=false,PilotRow?[]? pilot_rows=null);
 record WarDelta(int launch_day,int operation,double weight,int control,int kills,int tanks,int guns,int aircraft,int ammo,int active_pilots=0,int sector_pilots=0,int flight_pilots=0);
 record Report(int day,string node,string kind,int priority,bool win,int beta,int mbt,int mlrs,int tsf,int ammo,Node before,Node after,string mission_id,string sortie_id,string? reason=null,bool pyrrhic=false,bool bonus=false,bool setback=false,WarDelta? delta=null);
 class World {
@@ -152,6 +163,6 @@ class World {
     public int held=>nodes.Values.Count(x=>x.objective&&x.control>=50);
 }
 record Plan(string node,string kind,int level,int priority,int cost,int guns,int npc,int mbt,int beta,int groups,int seconds,int seed,int turn,string title,string mission_id,string file_hash,string body,string map_id,int day=0,long deadline=0,int engaged=0,bool wall_delivery=false);
-record Lease(string owner,Plan plan,DateTimeOffset expires,string sortie,string[]? pilots=null){
+record Lease(string owner,Plan plan,DateTimeOffset expires,string sortie,string[]? pilots=null,Dictionary<string,int>? peers=null){
     public string[] Roster()=>pilots??[owner];
 }

@@ -2,9 +2,9 @@ using System.Net;
 using System.Text.RegularExpressions;
 using System.Security.Cryptography.X509Certificates;
 
-record Settings(Config director, Scenario? rules=null, bool hosted=false, string address="", int port=5443, int requestsPerMinute=120, bool allowGuests=false, bool telemetryEnabled=false, int telemetryMinutes=30, string minimumClientVersion="0.91.2", bool lan=false, string lanAddress="", int lanPort=5089, string lanPeers="");
+record Settings(Config director, Scenario? rules=null, bool hosted=false, string address="", int port=5443, int requestsPerMinute=120, bool allowGuests=false, bool telemetryEnabled=false, int telemetryMinutes=30, string minimumClientVersion="0.91.2", bool lan=false, string lanAddress="", int lanPort=5089, string lanPeers="",string[]? squadrons=null,bool rotateScenarios=false);
 sealed class Setup(string root,string state){
-    public const string Release="0.93.1";
+    public const string Release="0.100.0";
     public static Version? ParseRelease(string? text)=>text is {Length:<=17} && Regex.IsMatch(text,@"\A[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}\z") ? Version.Parse(text) : null;
     string FileName=>Path.Combine(state,"settings.json");
     public string Certificate=>Path.Combine(state,"hosted.pfx");
@@ -14,7 +14,7 @@ sealed class Setup(string root,string state){
         var rules=Json.Clone(japan);
         rules.days=90;
         rules.enemy_waves=rules.enemy_waves.Select(v=>(int)(v*1.25)).ToArray();
-        return current with{rules=rules,telemetryEnabled=true,telemetryMinutes=10,
+        return current with{rotateScenarios=false,rules=rules,telemetryEnabled=true,telemetryMinutes=10,
             director=current.director with{scenario="Japan1998",campaign="Online91",mode="multiplayer",
                 minutes_per_day=120,grace_minutes=90,final_minutes=90,restart_minutes=30,
                 timeout_outcome="discard",reclaim=true,repeat_waves=true,victory_on_clear=false,
@@ -23,7 +23,7 @@ sealed class Setup(string root,string state){
     Settings Expanded(Settings current){
         var preset=Online(current,Template("Japan1998Front"));
         return preset with{director=preset.director with{scenario="Japan1998Front",campaign="Front93"},
-            minimumClientVersion=Release};
+            minimumClientVersion=Release,rotateScenarios=true};
     }
     public Settings Read(){
         Settings settings=File.Exists(FileName)?Json.Load<Settings>(FileName):new(Json.Load<Config>(Path.Combine(root,"director.json")));
@@ -37,7 +37,16 @@ sealed class Setup(string root,string state){
         foreach(var pair in Json.Load<Dictionary<string,string>>(Data("lang",id)))lang[pair.Key]=pair.Value;
         return lang;
     }
+    public Scenario? Alternate(Settings value){
+        if(!value.rotateScenarios||value.director.mode!="multiplayer")return null;
+        return value.director.scenario switch{
+            "Japan1998Front"=>Template("kyoto98"),
+            "kyoto98"=>Template("Japan1998Front"),
+            _=>throw new InvalidDataException("Rotation requires Japan1998Front or kyoto98.")
+        };
+    }
     public void Validate(Settings value,Dictionary<string,Terrain> maps,bool checkSave=true){
+        SquadronBoard.Names(value.squadrons);
         if(ParseRelease(value.minimumClientVersion) is not Version minimum || minimum<new Version(0,91,2) || minimum>Version.Parse(Release))
             throw new InvalidDataException($"Minimum mod must be between 0.91.2 and {Release}.");
         if(value.telemetryMinutes is <1 or >1440)throw new InvalidDataException("Telemetry interval must be 1–1440 minutes.");
@@ -49,6 +58,8 @@ sealed class Setup(string root,string state){
             throw new InvalidDataException("Check campaign ID, clock and local port.");
         var spec=value.rules??Template(c.scenario);
         spec.Validate(maps);
+        var alternate=Alternate(value);
+        alternate?.Validate(maps);
         if(spec.nodes.Values.Any(n=>n.pos.Any(x=>!double.IsFinite(x)))||spec.mix.Values.Any(v=>v<0)||spec.mix.Values.Sum()<=0)
             throw new InvalidDataException("Check positions and enemy mix.");
         var world=Path.Combine(c.Folder(state),"world.json");
@@ -56,7 +67,7 @@ sealed class Setup(string root,string state){
             var language=Language(c.language);
             var hash=Json.Digest(Json.Encode(new{spec,maps,language}));
             var saved=Json.Parse<Snapshot>(Json.Load<Envelope>(world).body).rules;
-            if(saved!=hash&&!Campaign.PriorRadioCatalog(saved,spec,maps,language,c.language))
+            if(saved!=hash&&(alternate==null||saved!=Json.Digest(Json.Encode(new{spec=alternate,maps,language})))&&!Campaign.PriorRadioCatalog(saved,spec,maps,language,c.language))
                 throw new InvalidDataException("Rules differ from this save. Choose a new campaign ID.");
         }
         if(value.requestsPerMinute is <30 or >3600)throw new InvalidDataException("Use 30–3600 requests per minute.");
@@ -91,7 +102,7 @@ sealed class Setup(string root,string state){
         foreach(var (path,file,type) in new[]{("/","index.html","text/html"),("/app.js","app.js","text/javascript"),("/app.css","app.css","text/css")})
             app.MapGet(path,()=>Results.File(Path.Combine(root,"Setup",file),type+"; charset=utf-8"));
         app.MapGet("/manage",()=>{
-            lock(gate)return Results.Json(new{current,online=Online(current,Template("Japan1998")),expanded=Expanded(current),templates=Ids("scenarios").ToDictionary(id=>id,Template),
+            lock(gate)return Results.Json(new{current,squadronNames=SquadronBoard.Names(current.squadrons),online=Online(current,Template("Japan1998")),expanded=Expanded(current),templates=Ids("scenarios").ToDictionary(id=>id,Template),
                 lanAddresses=PrivateLan.Addresses(),languages=Ids("lang"),players=players.Keys.ToArray(),certificate=File.Exists(Certificate)},Json.Opt);
         });
         app.MapPost("/manage/save",async (HttpRequest request)=>{

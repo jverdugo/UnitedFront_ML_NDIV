@@ -63,6 +63,8 @@ static class Checks {
         string war,issuer;
         using(var c=new Campaign(dir,cfg,rules,maps,lang,start)){
             war=c.World.campaign;
+            c.Squadron("pilot",new(war,"Blue Finch"),start);
+            c.Squadron("pilot",new(war,squadron:2),start);
             offered=c.Offers.Values.First();
             using var doc=System.Text.Json.JsonDocument.Parse(offered.body);
             var meta=doc.RootElement.GetProperty("_uf");
@@ -79,6 +81,9 @@ static class Checks {
             c.Tick(restart);
             Assert(c.World.campaign!=war&&c.World.day==1&&c.World.outcome==""&&c.World.reports.Count==0&&
                 c.Offers.Count>0&&File.Exists(Path.Combine(dir,"last-war.json")),"new war");
+            Reject(()=>c.Squadron("pilot",new(war,"Blue Finch"),restart));
+            Assert(!Json.Encode(c.Board("pilot",restart,null)).Contains("Blue Finch")&&
+                !File.ReadAllText(Path.Combine(dir,"last-war.json")).Contains("Blue Finch"),"war clears roster");
             var fresh=c.Offers[offered.node];
             Assert(fresh.mission_id!=offered.mission_id&&fresh.body.Contains(issuer),"fresh mission, same director");
             Reject(()=>c.Reserve("pilot",new(offered.mission_id,offered.file_hash,Json.Random()),restart));
@@ -96,6 +101,18 @@ static class Checks {
         Claim delayed;
         var tomorrow=start.AddMinutes(10);
         using(var c=new Campaign(dir,cfg,s,maps,lang,start)){
+            var war=c.World.campaign;
+            var initialRoster=System.Text.Json.JsonSerializer.SerializeToElement(c.Board("slow",start,null),Json.Opt).GetProperty("squadrons");
+            var anon=initialRoster.GetProperty("nickname").GetString();
+            Assert(anon!.StartsWith("Anon-")&&initialRoster.GetProperty("squadron").GetInt32()==-1&&
+                initialRoster.GetProperty("squadronless")[0].GetProperty("nickname").GetString()==anon,"anonymous pilot in default roster");
+            var blank=System.Text.Json.JsonSerializer.SerializeToElement(c.Squadron("slow",new(war,"   "),start),Json.Opt);
+            Assert(blank.GetProperty("nickname").GetString()==anon,"stable anonymous name");
+            c.Squadron("slow",new(war,"Talon"),start);
+            Reject(()=>c.Squadron("wing",new(war,"talon"),start));
+            Reject(()=>c.Squadron("wing",new(war,"<script>"),start));
+            c.Squadron("wing",new(war,"Falcon"),start);
+            foreach(var pilot in new[]{"slow","wing"})c.Squadron(pilot,new(war,squadron:3),start);
             var a=c.OffersFor("one")[s.beach];
             var b=c.OffersFor("two")[s.beach];
             slow=c.OffersFor("slow")[s.beach];
@@ -109,9 +126,10 @@ static class Checks {
             var proof=Json.Random(32);
             var host=System.Text.Json.JsonSerializer.SerializeToElement(c.Team("slow",new("share",slow.mission_id,proof:proof),start),Json.Opt);
             var code=host.GetProperty("team").GetProperty("code").GetString();
-            c.Team("wing",new("join",code:code,proof:proof),start);
+            c.Team("wing",new("join",code:code,proof:proof,peer:42),start);
             Reject(()=>c.Reserve("wing",Pick(slow),start));
             c.Reserve("slow",delayed,start);
+            Reject(()=>c.Squadron("wing",new(war,squadron:4),start));
             foreach(int population in new[]{1,10,100}){
                 var sample=new Participation();
                 for(int j=0;j<population;j++)sample.Track(j.ToString(),j*2<population?a.node:"elsewhere",start);
@@ -144,6 +162,9 @@ static class Checks {
             }
             var abort=Pick(c.OffersFor("one")[s.beach]);
             c.Reserve("one",abort,start);
+            Assert(c.OffersFor("one").Count==0,"claim blocks duplicate sorties");
+            c.Cancel("two",abort.sortie_id,start);
+            Assert(c.OffersFor("one").Count==0,"other pilot cannot release");
             c.Cancel("one",abort.sortie_id,start);
             Assert(c.OffersFor("one")[s.beach].mission_id!=abort.mission_id,"abort replenishes");
             var board=System.Text.Json.JsonSerializer.SerializeToElement(c.Board("wing",tomorrow,null),Json.Opt);
@@ -152,7 +173,28 @@ static class Checks {
             Assert(board.GetProperty("world").GetProperty("reports").GetArrayLength()==64,"bounded board");
         }
         using(var c=new Campaign(dir,cfg,s,maps,lang,tomorrow)){
-            var r=c.Submit("slow",Win(slow,delayed),tomorrow);
+            var scored=Win(slow,delayed) with {pilot_rows=[new(1,2,3),new(42,4,6),new(99,3,1)]};
+            var r=c.Submit("slow",scored,tomorrow);
+            c.Submit("slow",Win(slow,delayed),tomorrow);
+            var board=System.Text.Json.JsonSerializer.SerializeToElement(c.Board("wing",tomorrow,null),Json.Opt);
+            var roster=board.GetProperty("squadrons");
+            var unit=roster.GetProperty("units")[3];
+            Assert(roster.GetProperty("nickname").GetString()=="Falcon"&&
+                unit.GetProperty("stats").GetProperty("wins").GetInt32()==1&&
+                unit.GetProperty("members").EnumerateArray().All(m=>m.GetProperty("engagements").GetInt32()==1)&&
+                unit.GetProperty("last_crew").GetArrayLength()==2,"shared operation credited once across restart");
+            foreach(var member in unit.GetProperty("members").EnumerateArray()){
+                int expected=member.GetProperty("nickname").GetString()=="Falcon"?6:3;
+                Assert(member.GetProperty("kills").GetInt32()==expected&&member.GetProperty("last_kills").GetInt32()==expected&&
+                    member.GetProperty("measured").GetInt32()==1,"pilot scores by peer across restart");
+            }
+            Assert(unit.GetProperty("stats").GetProperty("kills").GetInt32()==9&&r.beta==10,"unmatched kills excluded only from player board");
+            c.Squadron("wing",new(c.World.campaign,squadron:-1),tomorrow);
+            var returned=System.Text.Json.JsonSerializer.SerializeToElement(c.Squadron("wing",new(c.World.campaign,""),tomorrow),Json.Opt);
+            Assert(returned.GetProperty("squadronless").EnumerateArray().Any(p=>p.GetProperty("nickname").GetString()!.StartsWith("Anon-")&&
+                p.GetProperty("kills").GetInt32()==6),"squadronless anonymous pilot retains kills");
+            var compact=Json.Encode(c.Board("wing",tomorrow,board.GetProperty("rev").GetString(),roster.GetProperty("revision").GetInt64()));
+            Assert(compact.Contains("squadrons")&&!compact.Contains("plans"),"roster-only update");
             Assert(r.delta!.launch_day==1&&r.day==2&&c.World.stock.ammo>=0&&c.World.nodes.Values.All(n=>n.mbt>=0&&n.beta>=0&&n.tsf>=0&&n.mlrs>=0),"late delta after restart");
         }
         var empty=Json.Clone(s);
@@ -215,6 +257,19 @@ static class Checks {
                 Assert(s.nodes.Values.Sum(x=>x.Personnel)==100000&&s.nodes.Values.Sum(x=>x.beta)==1000000,"opening forces");
                 var idle=new World{nodes=Json.Clone(s.nodes),stock=Json.Clone(s.stock)};
                 var ai=new Director(s,false,cfg);
+                var unit=idle.nodes[s.@base];
+                var backup=Json.Clone(unit);
+                var picture=new Theater(s,idle);
+                unit.mbt=0;unit.tsf=8;
+                Assert(ai.Readiness(idle,picture,s.@base)=="groupReady","TSF maneuver without tanks");
+                var target=Json.Clone(unit);
+                var before=unit.Personnel+target.Personnel;
+                var column=ai.Column(s.@base,s.beach,unit);
+                column.Transfer(unit,target);
+                Assert(unit.Personnel+target.Personnel==before&&column.infantry>0&&column.logistics>0&&column.mlrs>0&&column.tsf>0,"combined force transfer");
+                unit.mbt=100;unit.logistics=0;
+                Assert(ai.Readiness(idle,picture,s.@base)=="needTransport","armor alone cannot push");
+                idle.nodes[s.@base]=backup;
                 while(idle.day<s.days&&idle.outcome=="")ai.Advance(idle);
                 Assert(idle.day==s.days&&idle.held<s.hold,"unattended front needs player intervention");
                 Console.WriteLine($"PASS opening forces. Unattended day {idle.day} held {idle.held}");
@@ -245,6 +300,25 @@ static class Checks {
             using(var restored=new Campaign(dir+"-upgrade",cfg with{mode="multiplayer"},s,maps,lang,start))Assert(restored.World.day==1,"persist catalog upgrade");
             TestMultiplayer(dir+"-multiplayer",cfg,s,maps,lang,start);
             TestRecovery(dir+"-rotation",cfg,s,maps,lang,start);
+            if(cfg.scenario=="Japan1998Front"){
+                var a=Json.Clone(s);
+                var b=Json.Load<Scenario>(Path.Combine(root,"scenarios","kyoto98.json"));
+                a.days=b.days=1;
+                var rotating=cfg with{mode="multiplayer",restart_minutes=3};
+                var path2=dir+"-alternate";
+                using(var firstWar=new Campaign(path2,rotating,a,maps,lang,start,alternate:b)){
+                    firstWar.Tick(start.AddMinutes(10));
+                    Assert(firstWar.Title==a.title&&firstWar.World.outcome!="","rotation waits for countdown");
+                    firstWar.Tick(start.AddMinutes(13));
+                    Assert(firstWar.Title==b.title&&firstWar.World.day==1&&firstWar.OffersFor("lead").Values.All(p=>b.nodes.ContainsKey(p.node)),"Kyoto rotation");
+                }
+                using var secondWar=new Campaign(path2,rotating,a,maps,lang,start.AddMinutes(14),alternate:b);
+                Assert(secondWar.Title==b.title&&secondWar.OffersFor("lead").Count>0,"resume Kyoto operations");
+                secondWar.Tick(start.AddMinutes(23));
+                secondWar.Tick(start.AddMinutes(26));
+                Assert(secondWar.Title==a.title&&secondWar.World.day==1,"return to northern front");
+                Console.WriteLine("PASS multiplayer scenario rotation and restart");
+            }
             TestGraph(dir+"-graph",cfg,s,maps,lang,start);
             using(var c=new Campaign(dir,cfg,s,maps,lang,start)){
                 var offers=c.Offers.Values.ToArray();
@@ -254,6 +328,7 @@ static class Checks {
                 var remnant=Json.Clone(c.World);
                 foreach(var sector in remnant.nodes.Values)sector.beta=999;
                 Assert(gen.Orders(remnant).Count==0,"small remnants");
+                Assert(gen.Orders(remnant,"pilot").Count==1,"multiplayer remnant sweep");
                 foreach(var m in maps.Values.Where(x=>x.attacks.Length>0)){
                     var id=c.World.nodes.Keys.First();
                     if(c.World.nodes[id].level==0)continue;
@@ -266,7 +341,7 @@ static class Checks {
                             var sample=Json.Clone(w);
                             sample.day+=(kind=="Attack"?m.attacks.Length:m.defenses.Length+1)*variant;
                             var run=gen.Build(sample,id,sample.nodes[id],m,kind,variant,s.costs[variant]);
-                            Assert(run.seconds==900+360*variant&&run.map_id==test.map_id,"rotation and duration");
+                            Assert(run.seconds==600+300*variant&&run.map_id==test.map_id,"rotation and duration");
                             File.WriteAllText(Path.Combine(dir,$"route-{run.map_id}-{kind}-{variant}.json"),run.body);
                         }
                         bool wall=maps[test.map_id].@base=="seawall";
@@ -306,7 +381,7 @@ static class Checks {
                                 var line=gen.Build(w,id,w.nodes[id],m,kind,tier,s.costs[tier]);
                                 var changes=Json.Parse<System.Text.Json.JsonElement>(line.body).GetProperty("changes");
                                 var events=changes.GetProperty("events").EnumerateArray().ToDictionary(ev=>ev.GetProperty("id").GetString()!);
-                                var hold=900+360*tier;
+                                var hold=600+300*tier;
                                 var units=changes.GetProperty("place").GetProperty("add");
                                 Assert(changes.GetProperty("hold_s").GetInt32()==hold && line.seconds==hold &&
                                     events["hunt_in"].GetProperty("when").GetProperty("t").GetInt32()==hold/4 &&
@@ -319,7 +394,7 @@ static class Checks {
                                     !line.body.Contains("\"win\"")&&!line.body.Contains("\"op_convoy\""),"wall hold and hunt timing");
                                 File.WriteAllText(Path.Combine(dir,$"wall-{tier}-{i}.json"),line.body);
                             }
-                            Assert(test.kind=="Defense" && test.wall_delivery==(kind=="Escort") && test.seconds==1260 &&
+                            Assert(test.kind=="Defense" && test.wall_delivery==(kind=="Escort") && test.seconds==900 &&
                                 !test.body.Contains("\"win\"") && !test.body.Contains("\"kills\"") &&
                                 test.body.Contains("group:op_lookout") && test.body.Contains("post:op_front") &&
                                 (test.mbt==0||test.body.Contains("ally_spawn")),"timed wall defense");
@@ -328,7 +403,7 @@ static class Checks {
                                 .EnumerateArray().ToDictionary(x=>x.GetProperty("id").GetString()!);
                             Assert(!test.body.Contains("\"enter\"")&&(terrain.beat=="deploy"||!test.body.Contains("\"mark\"")) &&
                                 events["arrived"].GetProperty("when").GetProperty("kills").GetInt32()==180 &&
-                                events["fallback"].GetProperty("when").GetProperty("t").GetInt32()==1260 &&
+                                events["fallback"].GetProperty("when").GetProperty("t").GetInt32()==900 &&
                                 events["salvaged"].GetProperty("when").GetProperty("kills").GetInt32()==90,"mobile resupply");
                         }
                         var director=new Director(s);

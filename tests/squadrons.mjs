@@ -1,0 +1,39 @@
+// Run against a Release DLL with the setup port free.
+import assert from 'node:assert/strict'
+import {spawn} from 'node:child_process'
+import {mkdtempSync,rmSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {resolve,join} from 'node:path'
+import {once} from 'node:events'
+import {setTimeout as wait} from 'node:timers/promises'
+
+const dir=mkdtempSync(join(tmpdir(),'uf-roster-'))
+const origin='http://127.0.0.1:5090'
+async function setup(check){
+  const p=spawn('dotnet',[resolve(process.argv[2]),'--setup'],{env:{...process.env,UF_STATE:dir}})
+  let output=''
+  p.stdout.on('data',chunk=>output+=chunk)
+  try{
+    for(let i=0;i<150 && !output.includes('temporary setup key: ') && p.exitCode===null;i++) await wait(100)
+    const key=output.match(/temporary setup key: (\S+)/)?.[1]
+    assert.ok(key,'Setup failed to start')
+    const headers={Origin:origin,Authorization:'Bearer '+key,'Content-Type':'application/json'}
+    const get=async()=> (await fetch(origin+'/manage',{headers})).json()
+    const save=async current=>(await fetch(origin+'/manage/save',{headers,method:'POST',body:JSON.stringify(current)})).status
+    await check(await get(),save)
+  }finally{
+    if(p.exitCode===null){const done=once(p,'exit');p.kill();await done}
+  }
+}
+try{
+  await setup(async({current,squadronNames},save)=>{
+    assert.equal(new Set(squadronNames).size,8)
+    current.squadrons=[...squadronNames]
+    current.squadrons[0]=squadronNames[1].toLowerCase()
+    assert.equal(await save(current),400)
+    current.squadrons[0]='Test Wing'
+    assert.equal(await save(current),200)
+  })
+  await setup(({squadronNames})=>assert.equal(squadronNames[0],'Test Wing'))
+  console.log('PASS squadron setup and restart')
+}finally{rmSync(dir,{recursive:true,force:true})}

@@ -92,17 +92,22 @@ func feed(line,plans):
 			report.ending=event
 	if line.begins_with("MISSION STATUS "+report.base+": "): report["status"]=line.get_slice(": ",1)
 
-func read_rows(rows,grade,slot):
+func read_rows(rows,grade,slot,peers={}):
 	if not started or report.is_empty() or report.watch or slot<=0: return
 	if not rows is Array or rows.is_empty() or not grade is Dictionary or not grade.get("completed") is bool: return
 	var kills=0
 	var seen={}
+	var individual=[]
 	for row in rows:
 		if not row is Array or row.size()<11 or not (row[0] is int or row[0] is float) or seen.has(int(row[0])): continue
 		seen[int(row[0])]=true
 		kills+=maxi(0,int(row[3]))
 		if row[0]==slot: report.personal_kills=int(row[3])
+		var peer=1 if row[0]==slot else peers.get(int(row[0]),0)
+		if peer>0 and individual.size()<8:
+			individual.append({"peer":peer,"slot":int(row[0]),"kills":maxi(0,int(row[3]))})
 	if not seen.has(slot): return
+	report.pilot_rows=individual
 	report.wing_rows=seen.size()
 	report.flight_kills=mini(report.sector_limit,maxi(report.flight_kills,kills))
 	# Native formations have no sector-wide kill counter. Credit observed flight kills only.

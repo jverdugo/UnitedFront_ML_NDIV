@@ -107,6 +107,11 @@ $('unlock').onclick=run(async()=>{
   data=await api()
   $('key').value=''
   settings=data.current
+  $('unitNames').replaceChildren()
+  data.squadronNames.forEach((name,i)=>{
+    const input=add(add($('unitNames'),'label','Squadron '+(i+1)),'input')
+    Object.assign(input,{value:name,minLength:2,maxLength:28,required:true})
+  })
   campaignFields()
   $('telemetry').checked=settings.telemetryEnabled
   $('minimumMod').value=settings.minimumClientVersion
@@ -116,6 +121,7 @@ $('unlock').onclick=run(async()=>{
 function campaignFields(){
   $('fields').replaceChildren()
   const c=settings.director
+  $('rotate').checked=!!settings.rotateScenarios
   field($('fields'),c,'mode',['singleplayer','multiplayer'])
   field($('fields'),c,'scenario',Object.keys(data.templates),()=>rules(true))
   for(const id of ['campaign','minutes_per_day','grace_minutes','final_minutes','restart_minutes','reclaim','repeat_waves','victory_on_clear','defeat_on_base_loss','defeat_on_exhaustion']) field($('fields'),c,id)
@@ -127,6 +133,7 @@ $('expanded').onclick=()=>loadPreset(data.expanded)
 function loadPreset(preset){
   settings.director={...preset.director,language:settings.director.language}
   settings.rules=structuredClone(preset.rules)
+  settings.rotateScenarios=!!preset.rotateScenarios
   $('telemetry').checked=preset.telemetryEnabled
   $('interval').value=preset.telemetryMinutes
   campaignFields()
@@ -159,6 +166,7 @@ $('save').onclick=run(async()=>{
   const invalid=document.querySelector('#dashboard input:invalid')
   if(invalid) throw Error('Check '+invalid.parentElement.textContent+' before saving.')
   settings.director.listen='http://127.0.0.1:'+$('local').value
+  settings.rotateScenarios=$('rotate').checked
   settings.telemetryEnabled=$('telemetry').checked
   settings.minimumClientVersion=$('minimumMod').value.trim()
   settings.telemetryMinutes=Number($('interval').value)
@@ -171,6 +179,7 @@ $('save').onclick=run(async()=>{
   settings.allowGuests=settings.hosted && $('guests').checked
   settings.address=$('address').value.trim()
   settings.port=Number($('port').value)
+  settings.squadrons=Array.from($('unitNames').querySelectorAll('input'),input=>input.value.trim())
   await api('/save',settings)
   $('message').textContent='Saved. Stop setup and start the director normally.'
 })

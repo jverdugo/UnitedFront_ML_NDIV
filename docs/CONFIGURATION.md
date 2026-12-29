@@ -2,6 +2,20 @@
 
 [Install the client](INSTALLATION.md) · [API and integrations](API.md)
 
+## Scenario rotation
+
+1. Open **Setup → Campaign** and select **multiplayer**. Set a fresh campaign ID when upgrading changed rules. **Load 25-sector front** enables rotation with a 30-minute break.
+2. Choose **Japan1998Front** or **kyoto98** as the starting scenario. Check **Alternate Northern Supply Front and Kyoto after each war** and set **New war delay** above zero. Save and start the director.
+3. After the outcome and countdown, the other front starts on day one. Each war gets new orders, anonymous identities and empty squadron records. The director archives the previous war and resumes the active front on restart.
+
+The setting is `rotateScenarios` in the top level of settings.json. Existing settings default to off. Single player ignores rotation. A zero delay leaves the completed war waiting for manual intervention. Scenario edits apply to the starting scenario. The other uses its bundled template. Both use the configured director clock. Keep the rotation setting and starting scenario unchanged when resuming the second front. Use a new campaign ID to switch rules mid-rotation.
+
+## Squadron names
+
+Open **05 Squadrons** in Setup. Edit the eight lore-inspired defaults, save and start the director. Choose distinct names of 2–28 characters beginning with a letter or digit. Renaming a numbered slot preserves its membership and results. Names carry into new wars.
+
+Give each pilot a separate account or guest credential. Sharing an account shares a profile. Reconnecting with the same identity restores the pilot’s record for that war. A new war clears nicknames, memberships, last deployments and scores. Protect state backups because they may contain earlier rosters.
+
 ## Director
 
 Use [web setup](HOSTING.md) to configure the director without editing JSON. Private settings.json takes precedence over director.json when present.
@@ -66,14 +80,14 @@ The server counts unique pilots on claimed flights. It records the roster at lau
 
 For a first wave, each sector receives its fraction of active pilots. Each flight takes its participating pilots’ portion of that fraction. Five of ten pilots and fifty of a hundred both contribute 50% for equivalent results. If all pilots win identical missions worth 20 control points, their combined first wave earns 20 points. A shared flight submits one result.
 
-On a pilot’s nth settlement of the war day their credit is 2 / (n × (n + 1)). Divide summed flight credits by active population to obtain added effort. Sector effort x converts to cumulative weight x through 1, then 2 − 1/x. Apply only the increase. This limits rapid turnover while leaving operations available. Counts and effort reset each war day. Late flights count on the day they settle.
+On a pilot’s nth settlement of the war day their credit is 1 / n. Divide summed flight credits by active population to obtain added effort. Sector effort x converts to cumulative weight x through 1, then 1 + ln(x). Apply only the increase. This limits rapid turnover while leaving operations available. Counts and effort reset each war day. Late flights count on the day they settle.
 
 The weight scales signed control, BETA kills, allied losses, ammo use and deliveries. Fractional changes carry forward. F9 shows sector pilots, total participation, applied weight and raw versus credited kills for recent reports. A changing population can change the weight between settlements.
 
 ## Understand the war
 
 - **Japan1998** starts on 7 July 1998 with a breach at Moji and two storm days delaying supplies. Hold all five victory sectors, including Saga, at the close of day seven.
-- **Kyoto** starts on 31 July, war day 25. Hold three sectors, including Lake Biwa, through six campaign days. This is a separate schematic front.
+- **Kyoto** starts on 31 July, war day 25. Defend Lake Biwa and hold at least seven sectors in total by the end of 90 campaign days. The new kyoto98 template has 25 sectors and 15 possible temporary sites. Start with a fresh campaign ID and reload the template if using saved rule overrides. Keep the old save and build together for the seven-sector campaign.
 - A sector counts as held at 50% allied control. Losing all held sectors at a day boundary ends the campaign. A confirmed sortie changes resources and control immediately. Only singleplayer limits each sector to one settlement per day.
 - The director sends BETA waves, moves neighboring units, deploys reserves and simulates fighting. Income requires the supply base to retain at least 40% control after the storm. Holding the beach at 65% or higher reduces incoming waves to a quarter.
 - The priority and cost arrays are ordered **Routine, Urgent, Critical**. The default control stakes are ±6, ±12 and ±23 respectively. Enemy attrition and allied armor losses modify this result. An escort delivery adds 22 ammo before expenses.
@@ -109,7 +123,7 @@ Set scenario days to 0 for unlimited play. Optional early endings include loss o
 
 ## Mission visibility
 
-Use the matching 0.93.0 client and server. The server issues each operation with a director identity, war ID, node, mission ID and deadline. The game client keeps only the current authorized board, including the host's shared operation when following a team. All generated files are local copies. Servers cannot erase files from a disconnected computer.
+Use matching client and director builds. The server issues each operation with a director identity, war ID, node, mission ID and deadline. The game client keeps only the current authorized board, including the host's shared operation when following a team. All generated files are local copies. Servers cannot erase files from a disconnected computer.
 
 At startup, on changes, at expiry and during periodic checks the client reconciles the operations directory. Stale tracked copies with matching hashes are removed. Recognizable UnitedFront operations with missing index records or modified content go to `user://uf_review/` outside the board. Ordinary custom missions are left alone. An active battle is protected until control returns to headquarters. If the game's native list is cached, close and reopen it.
 
@@ -119,7 +133,7 @@ Use matching client and director builds. Keep the current ID for an unchanged al
 
 The supplied scenarios use regional inventories. Their numbers are balance estimates based on squadron and battalion sizes and massed BETA assaults. For example, Moji starts with 27,000 BETA against 120 tanks, 18 rocket launchers and 24 TSFs. The director resolves daily combat across the whole region. Sectors below 1,000 BETA leave the board for the daily simulation.
 
-- Combat targets are 15, 21 and 27 minutes for P3, P2 and P1. Each third introduces a different direction of attack and a new task. Launch, extraction, native mission endings, defeat and emergency recovery can change the total.
+- Combat targets are 10, 15 and 20 minutes for P3, P2 and P1. Each third introduces a different direction of attack and a new task. Launch, extraction, native mission endings, defeat and emergency recovery can change the total.
 - Defense rotates through Seawall, The Line and scripted sectors. On Seawall, a supply order becomes a timed defense with delivery credit.
 - Escort screens an off-map route. Score 120 / 180 / 240 flight kills and survive until the final delivery window. At the deadline, half the quota earns pyrrhic extraction with a 75-second last chance. No truck or player proximity check gates the delivery.
 - Hive Beach retains native objectives and can finish independently of the phase schedule. Laser Raid uses an optional group for extra supplies. On scripted attack maps, cull the assigned quota across three waypoints and survive until extraction. A 90-second extension allows a final push.
@@ -132,9 +146,9 @@ The hold starts at the native town_hold stage, after launch and approach. NDIV r
 
 | Priority | Hold | Laser group appears | Targets | Inland attack |
 |---|---:|---:|---:|---:|
-| P3 Routine | 15 min | 03:45 | 2 | 10:00 |
-| P2 Urgent | 21 min | 05:15 | 3 | 14:00 |
-| P1 Critical | 27 min | 06:45 | 4 | 18:00 |
+| P3 Routine | 10 min | 02:30 | 2 | 06:40 |
+| P2 Urgent | 15 min | 03:45 | 3 | 10:00 |
+| P1 Critical | 20 min | 05:00 | 4 | 13:20 |
 
 F9 and HQ radio give the target coordinates. Some missions raise a Fort-class guard 15 seconds before the hunt. Destroy the entire designated Laser group to trigger the reward once. The Mission Kit tracks group destruction regardless of who lands the final shot. Other Laser kills and the Fort-class do not count. Supplies drop at the wall, reserve tanks deploy there if available and deployed rocket artillery fires a barrage. A depleted sector can provide only supplies. The main timer continues throughout. Losing the relay brings an additional counterattack.
 
@@ -157,7 +171,7 @@ Each starting map in `Engine/maps` names a scripted defense, attack alternatives
 
 ## Create another front
 
-Copy an existing scenario under a new identifier. Configure its calendar, campaign horizon, victory threshold, supply base, beachhead and forces. Use at least two permanent nodes with reciprocal links. The limit is 24 including potential temporary sites. An empty chart string selects the schematic grid. See [F9 icons and dynamic sectors](ATLAS.md) for placement, asset paths and daily creation and removal rules.
+Copy an existing scenario under a new identifier. Configure its calendar, campaign horizon, victory threshold, supply base, beachhead and forces. Use at least two permanent nodes with reciprocal links. The limit is 40 including potential temporary sites. An empty chart string selects the schematic grid. See [F9 icons and dynamic sectors](ATLAS.md) for placement, asset paths and daily creation and removal rules.
 
 | Field | Use |
 |---|---|
@@ -201,7 +215,7 @@ Choose **Interface language** in **F7**, even while disconnected. The **F9** map
 
 ## Expanded supply front
 
-**0.93.0 preview scenario, simulation tested.** Select Japan1998Front and use a new campaign ID. The multiplayer shortcut loads Front93 with 90 two-hour days. The older online preset still selects Japan1998. Setup does not convert a running war.
+**0.100.0 preview scenario, simulation tested.** Select Japan1998Front and use a new campaign ID. The multiplayer shortcut loads Front93 with 90 two-hour days. The older online preset still selects Japan1998. Setup does not convert a running war.
 
 The director derives a supply tree from Saga. The base must retain 40 control. Each node uses the shortest reachable path, with alphabetical tie breaks. Positive-control locations can receive stock. Only sectors meeting relay_control can supply further nodes. A broken route blocks normal reserve assignments, ammunition support, artillery and NPC flights. Existing local ground forces can fight at reduced strength. Isolated contested sectors prioritize relief, with delayed mission supply drops. Winning restores reconnaissance and can improve control. The route reopens when the graph permits it.
 
@@ -245,3 +259,15 @@ Japan1998Front starts with 1,000,000 BETA and 100,000 deployed personnel across 
 The starting personnel model assigns 33,920 infantry, 53,207 support personnel and 12,873 crew members. Support covers engineering, communications, maintenance, medical, transport coordination and headquarters personnel. For gameplay, crew counts are four per MBT, three per rocket launcher, one per TSF, two per fixed-wing aircraft and two per transport. The model counts attached personnel once. Equipment totals are separate. A destroyed vehicle removes the corresponding crew from field strength without asserting individual fatalities.
 
 The intelligence.contact_limit setting limits simultaneous daily pressure and combat losses per sector to a contact force of 14,500. The balance remains in the sector. Transfer limits each conventional push to 2,000. A zero contact limit keeps legacy rules. Actual sortie kills count individually before multiplayer weighting.
+
+## Missing orders and F7 recovery
+
+Local play reads solo.token from the configured token_file, the shared UF_STATE folder or the default local data folder. Run NDIV and the director as the same user. Never share the token. A compatibility result only checks versions.
+
+Disconnect stops polling until you reconnect or restart the game. Unexpected drops retry automatically. At HQ, use F7 → Release abandoned flight after a crash. Only the reservation owner can release it. This forfeits the flight for the team under the server timeout policy. Pending reports must finish first.
+
+Multiplayer rotates orders after settlement. A reserved flight can hide the owner’s other orders. When only small BETA remnants remain, the strongest group of at least ten gets a sweep. Solo retains one attempt per sector per day. No new orders appear during final settlement or reset.
+
+Non-wall missions schedule an optional battery of two to four Lasers ten seconds into phase two. Destroying it calls in supplies. Extraction never depends on that battery. Seawall keeps its separate timed hunt.
+
+[Wave timing and Laser formations](TERRAIN.md#wave-pacing-and-laser-screens) are built into the generator. The current setup page does not expose individual wave intervals or special formation probabilities.

@@ -11,7 +11,7 @@ assert.ok(ip,'A private adapter is required')
 const state=mkdtempSync(join(tmpdir(),'uf-lan-'))
 const director={...JSON.parse(readFileSync('Engine/director.json')),mode:'multiplayer',listen:'http://127.0.0.1:25088'}
 const token=randomBytes(32).toString('hex')
-const board=(port,key)=>fetch('http://'+(port===25089?ip:'127.0.0.1')+':'+port+'/v1/board',{headers:{Authorization:'Bearer '+key,'X-UF-Client':'0.93.1'},signal:AbortSignal.timeout(3000)})
+const board=(port,key)=>fetch('http://'+(port===25089?ip:'127.0.0.1')+':'+port+'/v1/board',{headers:{Authorization:'Bearer '+key,'X-UF-Client':'0.100.0'},signal:AbortSignal.timeout(3000)})
 async function run(lanPeers,allowed){
  writeFileSync(join(state,'settings.json'),JSON.stringify({director,lan:true,lanAddress:ip,lanPort:25089,lanPeers}))
  const p=spawn('dotnet',[resolve(process.argv[2])],{env:{...process.env,UF_STATE:state},stdio:['pipe','pipe','inherit']})

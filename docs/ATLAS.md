@@ -1,5 +1,19 @@
 # F9 map and dynamic sectors
 
+## TSF squadrons
+
+1. Connect in **F7**. The director assigns an anonymous alias and places you in **Squadronless**. Save a unique nickname of 2–20 characters or clear the field and save to return to an alias. Your current name, record and last deployment are visible to other players in this war.
+2. In **F9**, select **TSF Squadrons** at the top left. Select a card to inspect its pilots and results. Press **+** to join or transfer immediately. Your unit is green. Press **−** to return to **Squadronless**. Select the Squadronless button above the cards to browse independent pilots. Finish any reserved flight before editing your profile.
+3. Choose **Back to map** at the top left or press **Esc** to return. Select **Show last sector** to return to the map. Green TSF numbers mark each squadron’s latest recorded engagement. Select the sector to see who flew there. A pilot can remain on the last crew list after leaving until the squadron flies again.
+
+The win rate divides wins by recorded engagements. A shared flight counts once per matched human pilot and once per represented squadron. Each unit receives only its own pilots’ kills. Squadronless pilots retain personal results. Personal kills come from the host’s end-of-mission rows. They never add extra kills to the war.
+
+Each member shows **Last flight kills** and **Kills / scored flights**. For example, 120 / 3 means 120 personal kills across three matched results. A dash means the host could not match a result, while 0 means a confirmed zero. NPC kills remain in the campaign flight total. The player board skips unmapped seats and seats observed to change occupants, so a disconnect can cost the pilot credit for that flight. Use matching builds and join the shared operation before launch. Discarded operations give no credit. Changing squadrons preserves personal results and leaves previous unit credit in place.
+
+Membership is independent of the multiplayer lobby. Setting a custom nickname is optional. These controls require a director that supports squadrons.
+
+## Sector customization
+
 The director owns the graph. Each pilot owns the appearance. You can change icons without editing a save or distributing a modified mission.
 
 ## Customize the map
@@ -105,3 +119,20 @@ The director loads `Engine/formations.json` at startup. Stop the director, edit 
 The lists use `tsf`, `mbt`, `infantry`, `mlrs`, `aircraft` and `logistics`. Assignments follow scenario node order, wrapping independently in each branch. Reordering a list changes assignments. A temporary position inherits the source command. A depleted branch loses its name until replenished.
 
 The client reads 120 × 72 SVG badges from `UnitedFront/flags`. IJA represents Imperial Japan, US the United States, EU the European Union and UN the United Nations. These are original gameplay emblems. Names and assignments are scenario interpretations of the supplied order of battle. Only identifiers and labels travel over the network. Replace the local SVGs under the same filenames to customize the artwork.
+
+## Kyoto and Lake Biwa
+
+The kyoto98 template loads Kyoto98.json. Coastlines are adapted from Natural Earth public-domain administrative boundaries. The lake outline, control areas and node positions are approximate gameplay features. The 25 permanent sectors use their own polygons. Eight temporary passes and seven installation raids appear as counters. The opening front has 100,000 personnel and 1,000,000 BETA.
+
+## Reading F9
+
+Open **Campaign** to see the required number of victory sectors, the named supply base and the campaign deadline. Both the base and the required sectors must be held at the decision. Losing every victory sector ends the war. The director also advertises any optional early victory or defeat conditions. Older directors may omit those settings.
+
+Select a map marker to open **Sector**. The white tick on the control bar marks 50% allied control. Exactly 50% counts as held. Extra control helps absorb losses. Temporary sites affect their parent sector but do not count toward the victory target. The bar chart below the map uses the same threshold. Color indicates threat, so even a held sector may be under heavy attack.
+
+The BETA figure describes enemies in the entire sector. A plain number is confirmed, ~ indicates a rounded estimate and ? means unknown. The overall count includes only observed sectors. Individual missions can involve a smaller force.
+
+- **Orders** shows the selected mission and daily orders. Select another marker while in Orders to compare missions. Winning, killing BETA and preserving allied armor help control. Multiplayer weights contributions and daily fighting can undo gains.
+- **Front** shows projected pushes, supply transfers and daily fighting. At 60% control a supplied sector with ammunition can send a combined detachment to an eligible neighbor. The expanded fronts require 400 infantry, 20 logistics units, two MLRS and either 12 tanks or eight available NPC TSFs. Legacy scenarios without manpower pools require artillery and a mobile arm. The director transfers part of each contributing branch, leaving a garrison. The Sector panel reports the first unmet condition. Enemy breakthroughs take priority. The director chooses the destination.
+- **History** lists outcomes and applied campaign effects.
+- **Guide** explains the symbols, control and combat rules. Click the bottom sector key to open it. Scroll the sidebar with the wheel or Page Up and Page Down.

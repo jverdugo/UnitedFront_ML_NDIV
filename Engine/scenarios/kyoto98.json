@@ -1,38 +1,45 @@
 {
   "title": "KYOTO  /  LAKE BIWA",
-  "chart": "",
+  "chart": "Kyoto98.json",
   "era": "1998",
   "formation": "Imperial Army",
-  "airframe": "Type-94 Shiranui",
+  "airframe": "Type-77 Gekishin",
   "calendar": {
     "start_date": "1998-07-31",
     "first_war_day": 25
   },
-  "days": 6,
-  "hold": 3,
+  "days": 90,
+  "hold": 7,
   "base": "biwa",
   "beach": "maizuru",
   "stock": {
     "ammo": 112,
     "tsf": 36,
     "mbt": 90,
-    "mlrs": 18
+    "mlrs": 18,
+    "infantry": 1600,
+    "logistics": 48,
+    "aircraft": 12
   },
   "income": {
     "ammo": 25,
     "tsf": 12,
     "mbt": 30,
-    "mlrs": 6
+    "mlrs": 6,
+    "infantry": 160,
+    "logistics": 6,
+    "aircraft": 2
   },
-  "storm_days": 0,
+  "storm_days": 2,
   "enemy_waves": [
-    12000,
-    13500,
-    13500,
-    16000,
-    16000
+    17500,
+    15000,
+    11000,
+    8000,
+    7000,
+    5500
   ],
-  "transfer": 5000,
+  "transfer": 2000,
   "priorities": [
     6,
     12,
@@ -47,145 +54,205 @@
   "delivery": 22,
   "reinforce": 30,
   "mix": {
-    "tank": 0.5,
-    "warrior": 0.2,
-    "grappler": 0.1,
-    "destroyer": 0.2
+    "tank": 0.45,
+    "warrior": 0.3,
+    "grappler": 0.15,
+    "destroyer": 0.1
   },
   "nodes": {
+    "ayabe": {
+      "name": "Ayabe",
+      "map_id": "shiomi",
+      "control": 62,
+      "mbt": 80,
+      "mlrs": 12,
+      "beta": 85000,
+      "weight": 2,
+      "links": [
+        "fukuchiyama",
+        "maizuru",
+        "sonobe",
+        "miyama",
+        "tanba"
+      ],
+      "pos": [
+        335,
+        453
+      ],
+      "tsf": 12,
+      "icon": "city",
+      "infantry": 2360,
+      "logistics": 390,
+      "aircraft": 12,
+      "facility": "airfield",
+      "integrity": 100,
+      "support": 5652
+    },
     "maizuru": {
       "name": "Maizuru",
       "map_id": "shiomi",
-      "control": 19,
-      "mbt": 50,
-      "mlrs": 6,
-      "beta": 22000,
-      "weight": 3,
-      "links": [
-        "arashiyama",
-        "biwa",
-        "fukuchiyama"
-      ],
-      "pos": [
-        340,
-        215
-      ],
-      "tsf": 24,
-      "icon": "city"
-    },
-    "arashiyama": {
-      "name": "Arashiyama",
-      "map_id": "basin",
-      "control": 49,
-      "mbt": 80,
-      "mlrs": 12,
-      "beta": 17500,
-      "weight": 3,
-      "links": [
-        "maizuru",
-        "kyoto",
-        "fukuchiyama",
-        "kameoka"
-      ],
-      "pos": [
-        350,
-        455
-      ],
-      "tsf": 24,
-      "icon": "town"
-    },
-    "kyoto": {
-      "name": "Kyoto",
-      "map_id": "basin",
-      "control": 71,
+      "control": 27,
       "mbt": 120,
-      "mlrs": 6,
-      "beta": 3000,
-      "weight": 2,
+      "mlrs": 18,
+      "beta": 520000,
+      "weight": 3,
       "links": [
-        "arashiyama",
-        "biwa",
-        "kameoka",
-        "otsu"
+        "miyazu",
+        "takahama",
+        "ayabe",
+        "miyama"
       ],
       "pos": [
-        690,
-        570
+        404,
+        342
       ],
-      "tsf": 12,
-      "icon": "city"
+      "tsf": 24,
+      "icon": "city",
+      "infantry": 3240,
+      "logistics": 410,
+      "aircraft": 0,
+      "support": 5490
     },
     "biwa": {
       "name": "Lake Biwa",
       "map_id": "shiomi",
-      "control": 86,
-      "mbt": 80,
-      "mlrs": 12,
+      "control": 94,
+      "mbt": 90,
+      "mlrs": 6,
       "beta": 0,
       "weight": 2,
       "links": [
-        "maizuru",
-        "kyoto",
-        "otsu"
+        "tsuruga",
+        "sekigahara",
+        "hikone"
       ],
       "pos": [
-        905,
-        270
+        922,
+        397
       ],
       "tsf": 12,
-      "icon": "town"
+      "icon": "city",
+      "infantry": 2580,
+      "logistics": 420,
+      "aircraft": 0,
+      "facility": "base",
+      "integrity": 100,
+      "support": 4879
     },
-    "fukuchiyama": {
-      "name": "Fukuchiyama",
-      "icon": "town",
-      "objective": false,
-      "pos": [
-        160,
-        320
-      ],
-      "links": [
-        "maizuru",
-        "arashiyama"
-      ],
+    "kyoto": {
+      "name": "Kyoto",
       "map_id": "basin",
-      "control": 75,
-      "mbt": 8,
-      "mlrs": 1,
-      "tsf": 0,
+      "control": 81,
+      "mbt": 70,
+      "mlrs": 6,
       "beta": 0,
-      "weight": 1
+      "weight": 1,
+      "links": [
+        "arashiyama",
+        "otsu",
+        "ohara"
+      ],
+      "pos": [
+        620,
+        660
+      ],
+      "tsf": 12,
+      "icon": "town",
+      "infantry": 2140,
+      "logistics": 360,
+      "aircraft": 0,
+      "facility": "base",
+      "integrity": 100,
+      "support": 4254
+    },
+    "obama": {
+      "name": "Obama",
+      "map_id": "basin",
+      "control": 51,
+      "mbt": 70,
+      "mlrs": 12,
+      "beta": 125000,
+      "weight": 2,
+      "links": [
+        "takahama",
+        "tsuruga",
+        "miyama",
+        "imazu"
+      ],
+      "pos": [
+        615,
+        328
+      ],
+      "tsf": 12,
+      "icon": "city",
+      "infantry": 2140,
+      "logistics": 360,
+      "aircraft": 0,
+      "facility": "post",
+      "integrity": 100,
+      "support": 4376
     },
     "kameoka": {
       "name": "Kameoka",
       "icon": "town",
       "objective": false,
       "pos": [
-        475,
-        555
+        506,
+        653
       ],
       "links": [
-        "arashiyama",
-        "kyoto"
+        "yagi",
+        "arashiyama"
       ],
-      "map_id": "basin",
+      "map_id": "shiomi",
       "control": 75,
       "mbt": 8,
       "mlrs": 1,
       "tsf": 0,
       "beta": 0,
-      "weight": 1
+      "weight": 1,
+      "infantry": 776,
+      "logistics": 74,
+      "aircraft": 0,
+      "support": 769
     },
     "otsu": {
       "name": "Otsu",
       "icon": "city",
       "objective": false,
       "pos": [
-        850,
-        485
+        683,
+        660
       ],
       "links": [
+        "kyoto",
+        "kusatsu",
+        "ohara"
+      ],
+      "map_id": "shiomi",
+      "control": 75,
+      "mbt": 8,
+      "mlrs": 1,
+      "tsf": 0,
+      "beta": 0,
+      "weight": 1,
+      "infantry": 776,
+      "logistics": 74,
+      "aircraft": 0,
+      "support": 769
+    },
+    "hikone": {
+      "name": "Hikone",
+      "icon": "town",
+      "objective": false,
+      "pos": [
+        905,
+        473
+      ],
+      "links": [
+        "omihachiman",
         "biwa",
-        "kyoto"
+        "sekigahara"
       ],
       "map_id": "basin",
       "control": 75,
@@ -193,7 +260,442 @@
       "mlrs": 1,
       "tsf": 0,
       "beta": 0,
-      "weight": 1
+      "weight": 1,
+      "infantry": 776,
+      "logistics": 174,
+      "aircraft": 12,
+      "facility": "airfield",
+      "integrity": 100,
+      "support": 2755
+    },
+    "takashima": {
+      "name": "Takashima",
+      "icon": "town",
+      "objective": false,
+      "pos": [
+        757,
+        418
+      ],
+      "links": [
+        "imazu",
+        "ohara",
+        "miyama"
+      ],
+      "map_id": "shiomi",
+      "control": 75,
+      "mbt": 8,
+      "mlrs": 1,
+      "tsf": 0,
+      "beta": 0,
+      "weight": 1,
+      "infantry": 776,
+      "logistics": 174,
+      "aircraft": 0,
+      "facility": "outpost",
+      "integrity": 100,
+      "support": 1783
+    },
+    "kusatsu": {
+      "name": "Kusatsu",
+      "icon": "city",
+      "objective": false,
+      "pos": [
+        734,
+        646
+      ],
+      "links": [
+        "otsu",
+        "omihachiman"
+      ],
+      "map_id": "basin",
+      "control": 75,
+      "mbt": 8,
+      "mlrs": 1,
+      "tsf": 0,
+      "beta": 0,
+      "weight": 1,
+      "infantry": 776,
+      "logistics": 74,
+      "aircraft": 0,
+      "support": 769
+    },
+    "arashiyama": {
+      "name": "Arashiyama",
+      "map_id": "shiomi",
+      "control": 68,
+      "mbt": 18,
+      "mlrs": 0,
+      "tsf": 0,
+      "beta": 0,
+      "weight": 1,
+      "links": [
+        "kameoka",
+        "kyoto",
+        "ohara"
+      ],
+      "pos": [
+        563,
+        639
+      ],
+      "icon": "town",
+      "objective": false,
+      "infantry": 996,
+      "logistics": 104,
+      "aircraft": 0,
+      "support": 1053
+    },
+    "takahama": {
+      "name": "Takahama",
+      "map_id": "shiomi",
+      "control": 54,
+      "mbt": 34,
+      "mlrs": 0,
+      "tsf": 4,
+      "beta": 65000,
+      "weight": 1,
+      "links": [
+        "maizuru",
+        "obama"
+      ],
+      "pos": [
+        501,
+        328
+      ],
+      "icon": "town",
+      "objective": false,
+      "infantry": 1348,
+      "logistics": 152,
+      "aircraft": 0,
+      "support": 1701
+    },
+    "fukuchiyama": {
+      "name": "Fukuchiyama",
+      "map_id": "basin",
+      "control": 37,
+      "mbt": 26,
+      "mlrs": 0,
+      "tsf": 0,
+      "beta": 115000,
+      "weight": 1,
+      "links": [
+        "toyooka",
+        "ayabe",
+        "tanba",
+        "miyazu"
+      ],
+      "pos": [
+        255,
+        453
+      ],
+      "icon": "town",
+      "objective": false,
+      "infantry": 1172,
+      "logistics": 128,
+      "aircraft": 0,
+      "support": 1296
+    },
+    "sonobe": {
+      "name": "Sonobe",
+      "map_id": "basin",
+      "control": 68,
+      "mbt": 18,
+      "mlrs": 0,
+      "tsf": 0,
+      "beta": 0,
+      "weight": 1,
+      "links": [
+        "sasayama",
+        "yagi",
+        "ayabe",
+        "miyama"
+      ],
+      "pos": [
+        461,
+        584
+      ],
+      "icon": "town",
+      "objective": false,
+      "infantry": 996,
+      "logistics": 104,
+      "aircraft": 0,
+      "support": 1053
+    },
+    "miyama": {
+      "name": "Miyama",
+      "map_id": "basin",
+      "control": 68,
+      "mbt": 18,
+      "mlrs": 0,
+      "tsf": 0,
+      "beta": 0,
+      "weight": 1,
+      "links": [
+        "sonobe",
+        "obama",
+        "ayabe",
+        "ohara",
+        "maizuru",
+        "takashima"
+      ],
+      "pos": [
+        518,
+        473
+      ],
+      "icon": "town",
+      "objective": false,
+      "infantry": 996,
+      "logistics": 204,
+      "aircraft": 0,
+      "facility": "outpost",
+      "integrity": 100,
+      "support": 2066
+    },
+    "miyazu": {
+      "name": "Miyazu",
+      "map_id": "shiomi",
+      "control": 48,
+      "mbt": 36,
+      "mlrs": 0,
+      "tsf": 0,
+      "beta": 90000,
+      "weight": 1,
+      "links": [
+        "toyooka",
+        "maizuru",
+        "fukuchiyama"
+      ],
+      "pos": [
+        295,
+        294
+      ],
+      "icon": "town",
+      "objective": false,
+      "infantry": 1392,
+      "logistics": 158,
+      "aircraft": 0,
+      "support": 1600
+    },
+    "ohara": {
+      "name": "Ohara",
+      "map_id": "basin",
+      "control": 84,
+      "mbt": 44,
+      "mlrs": 6,
+      "tsf": 6,
+      "beta": 0,
+      "weight": 2,
+      "links": [
+        "miyama",
+        "kyoto",
+        "takashima",
+        "otsu",
+        "arashiyama"
+      ],
+      "pos": [
+        660,
+        577
+      ],
+      "icon": "city",
+      "objective": true,
+      "infantry": 1568,
+      "logistics": 182,
+      "aircraft": 0,
+      "support": 2208
+    },
+    "toyooka": {
+      "name": "Toyooka",
+      "map_id": "shiomi",
+      "control": 68,
+      "mbt": 18,
+      "mlrs": 0,
+      "tsf": 0,
+      "beta": 0,
+      "weight": 1,
+      "links": [
+        "miyazu",
+        "fukuchiyama"
+      ],
+      "pos": [
+        84,
+        287
+      ],
+      "icon": "town",
+      "objective": false,
+      "infantry": 996,
+      "logistics": 104,
+      "aircraft": 0,
+      "support": 1053
+    },
+    "tanba": {
+      "name": "Tanba",
+      "map_id": "basin",
+      "control": 68,
+      "mbt": 18,
+      "mlrs": 0,
+      "tsf": 0,
+      "beta": 0,
+      "weight": 1,
+      "links": [
+        "fukuchiyama",
+        "sasayama",
+        "ayabe"
+      ],
+      "pos": [
+        204,
+        542
+      ],
+      "icon": "town",
+      "objective": false,
+      "infantry": 996,
+      "logistics": 104,
+      "aircraft": 0,
+      "support": 1053
+    },
+    "sasayama": {
+      "name": "Sasayama",
+      "map_id": "shiomi",
+      "control": 84,
+      "mbt": 44,
+      "mlrs": 6,
+      "tsf": 6,
+      "beta": 0,
+      "weight": 2,
+      "links": [
+        "tanba",
+        "sonobe"
+      ],
+      "pos": [
+        312,
+        611
+      ],
+      "icon": "city",
+      "objective": true,
+      "infantry": 1568,
+      "logistics": 182,
+      "aircraft": 0,
+      "support": 2208
+    },
+    "yagi": {
+      "name": "Yagi",
+      "map_id": "basin",
+      "control": 68,
+      "mbt": 18,
+      "mlrs": 0,
+      "tsf": 0,
+      "beta": 0,
+      "weight": 1,
+      "links": [
+        "sonobe",
+        "kameoka"
+      ],
+      "pos": [
+        466,
+        628
+      ],
+      "icon": "town",
+      "objective": false,
+      "infantry": 996,
+      "logistics": 104,
+      "aircraft": 0,
+      "support": 1053
+    },
+    "imazu": {
+      "name": "Imazu",
+      "map_id": "basin",
+      "control": 68,
+      "mbt": 18,
+      "mlrs": 0,
+      "tsf": 0,
+      "beta": 0,
+      "weight": 1,
+      "links": [
+        "obama",
+        "takashima",
+        "tsuruga"
+      ],
+      "pos": [
+        774,
+        377
+      ],
+      "icon": "town",
+      "objective": false,
+      "infantry": 996,
+      "logistics": 104,
+      "aircraft": 0,
+      "support": 1053
+    },
+    "tsuruga": {
+      "name": "Tsuruga",
+      "map_id": "basin",
+      "control": 68,
+      "mbt": 18,
+      "mlrs": 0,
+      "tsf": 0,
+      "beta": 0,
+      "weight": 1,
+      "links": [
+        "obama",
+        "biwa",
+        "imazu"
+      ],
+      "pos": [
+        791,
+        225
+      ],
+      "icon": "town",
+      "objective": false,
+      "infantry": 996,
+      "logistics": 104,
+      "aircraft": 0,
+      "support": 1053
+    },
+    "sekigahara": {
+      "name": "Sekigahara",
+      "map_id": "shiomi",
+      "control": 68,
+      "mbt": 18,
+      "mlrs": 0,
+      "tsf": 0,
+      "beta": 0,
+      "weight": 1,
+      "links": [
+        "biwa",
+        "hikone"
+      ],
+      "pos": [
+        1025,
+        411
+      ],
+      "icon": "town",
+      "objective": false,
+      "infantry": 996,
+      "logistics": 104,
+      "aircraft": 0,
+      "support": 1053
+    },
+    "omihachiman": {
+      "name": "Omihachiman",
+      "map_id": "shiomi",
+      "control": 84,
+      "mbt": 44,
+      "mlrs": 6,
+      "tsf": 6,
+      "beta": 0,
+      "weight": 2,
+      "links": [
+        "kusatsu",
+        "hikone"
+      ],
+      "pos": [
+        814,
+        570
+      ],
+      "icon": "city",
+      "objective": true,
+      "infantry": 1568,
+      "logistics": 182,
+      "aircraft": 0,
+      "support": 2208
     }
   },
   "npc_flights": true,
@@ -205,28 +707,43 @@
     }
   },
   "detachments": {
-    "tanba": {
-      "name": "Tanba Pass",
+    "maizuru_ayabe": {
+      "name": "Maizuru Pass",
       "source": "maizuru",
-      "link": "arashiyama",
+      "link": "ayabe",
       "pos": [
-        355,
-        335
+        370,
+        398
       ],
-      "open_beta": 6000,
+      "open_beta": 8500,
       "close_beta": 600,
       "share_percent": 25,
       "days": 2,
       "icon": "field",
       "map_id": "basin"
     },
-    "sagano": {
-      "name": "Sagano Road",
-      "source": "arashiyama",
-      "link": "kyoto",
+    "obama_tsuruga": {
+      "name": "Obama Pass",
+      "source": "obama",
+      "link": "tsuruga",
       "pos": [
-        525,
-        430
+        703,
+        276
+      ],
+      "open_beta": 4000,
+      "close_beta": 600,
+      "share_percent": 25,
+      "days": 2,
+      "icon": "field",
+      "map_id": "basin"
+    },
+    "ayabe_sonobe": {
+      "name": "Ayabe Pass",
+      "source": "ayabe",
+      "link": "sonobe",
+      "pos": [
+        398,
+        518
       ],
       "open_beta": 5000,
       "close_beta": 600,
@@ -234,6 +751,202 @@
       "days": 2,
       "icon": "field",
       "map_id": "basin"
+    },
+    "fukuchiyama_tanba": {
+      "name": "Fukuchiyama Pass",
+      "source": "fukuchiyama",
+      "link": "tanba",
+      "pos": [
+        230,
+        498
+      ],
+      "open_beta": 5000,
+      "close_beta": 500,
+      "share_percent": 25,
+      "days": 3,
+      "icon": "field",
+      "map_id": "basin"
+    },
+    "takahama_obama": {
+      "name": "Takahama Pass",
+      "source": "takahama",
+      "link": "obama",
+      "pos": [
+        558,
+        328
+      ],
+      "open_beta": 5000,
+      "close_beta": 500,
+      "share_percent": 25,
+      "days": 3,
+      "icon": "field",
+      "map_id": "basin"
+    },
+    "miyazu_fukuchiyama": {
+      "name": "Miyazu Pass",
+      "source": "miyazu",
+      "link": "fukuchiyama",
+      "pos": [
+        275,
+        374
+      ],
+      "open_beta": 5000,
+      "close_beta": 500,
+      "share_percent": 25,
+      "days": 3,
+      "icon": "field",
+      "map_id": "basin"
+    },
+    "maizuru_miyama": {
+      "name": "Maizuru Gap",
+      "source": "maizuru",
+      "link": "miyama",
+      "pos": [
+        461,
+        408
+      ],
+      "open_beta": 5000,
+      "close_beta": 500,
+      "share_percent": 25,
+      "days": 3,
+      "icon": "field",
+      "map_id": "basin"
+    },
+    "obama_imazu": {
+      "name": "Obama Pass",
+      "source": "obama",
+      "link": "imazu",
+      "pos": [
+        694,
+        352
+      ],
+      "open_beta": 5000,
+      "close_beta": 500,
+      "share_percent": 25,
+      "days": 3,
+      "icon": "field",
+      "map_id": "basin"
+    },
+    "biwa_raid": {
+      "name": "Biwa Post",
+      "source": "biwa",
+      "link": "hikone",
+      "pos": [
+        937,
+        441
+      ],
+      "open_beta": 4000,
+      "close_beta": 500,
+      "share_percent": 30,
+      "days": 2,
+      "icon": "field",
+      "map_id": "",
+      "raid": true
+    },
+    "ayabe_raid": {
+      "name": "Ayabe Post",
+      "source": "ayabe",
+      "link": "miyama",
+      "pos": [
+        426,
+        463
+      ],
+      "open_beta": 4000,
+      "close_beta": 500,
+      "share_percent": 30,
+      "days": 2,
+      "icon": "field",
+      "map_id": "",
+      "raid": true
+    },
+    "obama_raid": {
+      "name": "Obama Post",
+      "source": "obama",
+      "link": "miyama",
+      "pos": [
+        566,
+        400
+      ],
+      "open_beta": 4000,
+      "close_beta": 500,
+      "share_percent": 30,
+      "days": 2,
+      "icon": "field",
+      "map_id": "",
+      "raid": true
+    },
+    "takashima_raid": {
+      "name": "Takashima Post",
+      "source": "takashima",
+      "link": "imazu",
+      "pos": [
+        723,
+        386
+      ],
+      "open_beta": 4000,
+      "close_beta": 500,
+      "share_percent": 30,
+      "days": 2,
+      "icon": "field",
+      "map_id": "",
+      "raid": true
+    },
+    "kyoto_raid": {
+      "name": "Kyoto Post",
+      "source": "kyoto",
+      "link": "ohara",
+      "pos": [
+        640,
+        618
+      ],
+      "open_beta": 4000,
+      "close_beta": 500,
+      "share_percent": 30,
+      "days": 2,
+      "icon": "field",
+      "map_id": "",
+      "raid": true
+    },
+    "hikone_raid": {
+      "name": "Hikone Post",
+      "source": "hikone",
+      "link": "omihachiman",
+      "pos": [
+        860,
+        522
+      ],
+      "open_beta": 4000,
+      "close_beta": 500,
+      "share_percent": 30,
+      "days": 2,
+      "icon": "field",
+      "map_id": "",
+      "raid": true
+    },
+    "miyama_raid": {
+      "name": "Miyama Post",
+      "source": "miyama",
+      "link": "sonobe",
+      "pos": [
+        490,
+        528
+      ],
+      "open_beta": 4000,
+      "close_beta": 500,
+      "share_percent": 30,
+      "days": 2,
+      "icon": "field",
+      "map_id": "",
+      "raid": true
     }
+  },
+  "intelligence": {
+    "relay_control": 50,
+    "storm_penalty": 1,
+    "sortie_days": 2,
+    "radar_tsf": 4,
+    "warning_seconds": 45,
+    "ambush_seconds": 35,
+    "contact_limit": 14500
   }
 }

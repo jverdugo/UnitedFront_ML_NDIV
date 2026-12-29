@@ -18,6 +18,70 @@ var maps={}
 var blocked={}
 var notice="pending"
 var online=false
+var squadrons={}
+var unit_message=""
+
+func receive_units(value):
+	squadrons={}
+	if not value is Dictionary or not value.get("units") is Array or value.units.size()!=8: return
+	if not value.get("nickname") is String or not value.has_all(["revision","squadron"]) or typeof(value.squadron) not in [TYPE_FLOAT,TYPE_INT] or typeof(value.revision) not in [TYPE_FLOAT,TYPE_INT]: return
+	if value.squadron < -1 or value.squadron >= 8: return
+	if not value.get("squadronless",[]) is Array: return
+	for i in 8:
+		var unit=value.units[i]
+		if not unit is Dictionary or not unit.get("members") is Array or not unit.get("stats") is Dictionary or not unit.get("name") is String: return
+		if typeof(unit.get("id")) not in [TYPE_FLOAT,TYPE_INT] or unit.id!=i or not unit.get("last_crew") is Array: return
+		for pilot in unit.last_crew:
+			if not pilot is String: return
+		if typeof(unit.stats.get("kills")) not in [TYPE_FLOAT,TYPE_INT]: return
+		var members=unit.members+value.get("squadronless",[]) if i==0 else unit.members
+		for record in [unit.stats]+members:
+			if not record is Dictionary or not record.get("node") is String: return
+			for key in ["engagements","wins","pyrrhic","day"]:
+				if typeof(record.get(key)) not in [TYPE_FLOAT,TYPE_INT]: return
+		for member in members:
+			if not member.get("nickname") is String: return
+	squadrons=value
+
+func edit_units(change):
+	if not online or squadrons.is_empty() or not connections.allowed() or world.get("phase")!="active": return
+	change.war=world.campaign
+	unit_message="unitSaving"
+	enqueue("squadron","/v1/squadron",HTTPClient.METHOD_POST,change)
+
+func unit_feedback(key):
+	unit_message=key
+	connections.unit_feedback(key)
+	if atlas!=null:
+		atlas.build_rows()
+		panel.queue_redraw()
+var paused_by_user=false
+var own_flight=""
+
+func local_path():
+	var custom=config.get("token_file","") if config.url.begins_with("http://127.0.0.1:") else ""
+	if custom=="": custom=read_json(DIR+"connection.json").get("token_file","")
+	if custom!="": return custom
+	var root=OS.get_environment("UF_STATE")
+	if root=="": root=OS.get_environment("LOCALAPPDATA").path_join("UnitedFront")
+	return root.path_join("solo.token")
+
+func pause_connection():
+	if not connections.allowed(): return
+	paused_by_user=true
+	http.cancel_request()
+	pulse.cancel_request()
+	action=""
+	online=false
+	own_flight=""
+	rev=""
+	token=""
+	team={}
+	lobby.reset_session()
+	sync_files({})
+	if is_instance_valid(panel): panel.hide()
+	connections.availability_changed()
+	connections.show_status("disconnected")
 var extensions=[]
 var config={}
 var pulse:HTTPRequest
@@ -42,6 +106,25 @@ var http:HTTPRequest
 var action=""
 var queue=[]
 var in_battle=false
+var flight_peers={}
+var peer_check_at=0
+
+func record_slots(net,now,results):
+	if now<peer_check_at and not results: return
+	peer_check_at=now+2000
+	var live={}
+	if net.has_method("slot_of_peer") and multiplayer.has_multiplayer_peer() and multiplayer.is_server():
+		for peer in multiplayer.get_peers():
+			var slot=net.slot_of_peer(peer)
+			if not slot is int or slot<=0 or slot==net.get("my_slot"): continue
+			if net.has_method("peer_of_slot") and net.peer_of_slot(slot)!=peer: continue
+			live[slot]=0 if live.has(slot) else peer
+	# A vacant or reassigned seat may have been filled by an NPC.
+	for seat in flight_peers:
+		if live.get(seat,0)!=flight_peers[seat]: flight_peers[seat]=0
+	for seat in live:
+		if not flight_peers.has(seat) and not results: flight_peers[seat]=live[seat]
+
 var pending=""
 var rejected=""
 var last_clock=-1
@@ -132,6 +215,7 @@ func switch_host(profile,credential,data):
 	lobby.reset_session()
 	claim_limit=0
 	action=""
+	paused_by_user=false
 	config=profile
 	token=credential
 	rev=""
@@ -178,6 +262,8 @@ func valid_board(data):
 	return true
 
 func disconnected():
+	var dropped=online
+	own_flight=""
 	online=false
 	rev=""
 	notice="offline"
@@ -188,7 +274,10 @@ func disconnected():
 		retry_at=Time.get_ticks_msec()+int(timer*1000)
 	if connections==null: return
 	connections.availability_changed()
-	if is_instance_valid(panel) and panel.visible:
+	if dropped and connections.safe_scene() and not connections.blocked(connections.automatic):
+		connections.open_connection()
+		if connections.candidate.is_empty(): connections.show_status("connectionLost")
+	elif is_instance_valid(panel) and panel.visible:
 		panel.hide()
 		connections.open_connection()
 
@@ -220,6 +309,15 @@ func response(result,code,_headers,body):
 		failures=0
 		retry_at=0
 	if kind!="board": queue.pop_front()
+	if kind=="squadron":
+		if code==200:
+			receive_units(decode_board(body))
+			unit_feedback("unitSaved" if not squadrons.is_empty() else "unitFailed")
+			timer=poll_delay()
+			connections.availability_changed()
+			return
+		var reason=decode_board(body).get("error","")
+		unit_feedback(reason if reason in ["nickname_invalid","nickname_taken","flight_active","war_closed","roster_full"] else "unitFailed")
 	if code<200 or code>=300:
 		notice="blocked"
 		if kind=="claim":
@@ -250,6 +348,10 @@ func response(result,code,_headers,body):
 		board_limit=Time.get_ticks_msec()+int(data.offer_seconds*1000)
 		online=true
 		if not unchanged: apply_board(data)
+		elif data.has("squadrons"):
+			receive_units(data.squadrons)
+			atlas.build_rows()
+			panel.queue_redraw()
 		if hosted() and queue.is_empty():
 			timer=poll_delay()
 			if data.remaining>0 and world.get("phase") in ["reset","final"]:
@@ -263,12 +365,18 @@ func response(result,code,_headers,body):
 	connections.availability_changed()
 
 func apply_board(data):
+	receive_units(data.get("squadrons"))
+	var mine=data.get("mine",[])
+	own_flight=mine[0] if mine is Array and mine.size()==1 and mine[0] is String and mine[0].length()==32 and mine[0].is_valid_hex_number(false) else ""
 	var offers=data.plans.duplicate()
 	timeout_seconds=clampi(int(data.get("timeout_seconds",5400)),60,86400)
 	board_limit=Time.get_ticks_msec()+int(data.offer_seconds*1000)
 	if data.offer_seconds<=0: offers.clear()
 	var fresh=world.get("campaign")!=data.world.campaign or director.server_id!=data.server_id
-	if fresh and not world.is_empty(): lobby.reset_session()
+	if fresh:
+		unit_message=""
+		if is_instance_valid(connections): connections.nickname.clear()
+		if not world.is_empty(): lobby.reset_session()
 	director.server_id=data.server_id
 	team=data.team if data.get("team") is Dictionary else {}
 	lobby.observe_board()
@@ -298,7 +406,7 @@ func apply_board(data):
 	sync_files(offers)
 	for k in data.busy:
 		if not plans.has(k): blocked[k]="busy"
-	notice="missingMod" if missing else "pending" if plans.size()>0 else "nooffers"
+	notice="missingMod" if missing else "pending" if plans.size()>0 else "recoverHint" if own_flight!="" else "nooffers"
 	rev=data.rev
 	if fresh:
 		if atlas!=null:
@@ -376,7 +484,7 @@ func enqueue(kind,path,method,data):
 	timer=0
 
 func _process(dt):
-	if not enabled: return
+	if not enabled or paused_by_user: return
 	timer-=dt
 	trace.drain(plans)
 	if trace.rejection!="":
@@ -412,13 +520,18 @@ func _process(dt):
 			pending=r.sortie_id
 			enqueue("claim","/v1/claim",HTTPClient.METHOD_POST,{"mission_id":r.mission_id,"file_hash":r.operation_hash,"sortie_id":pending,"extensions":extensions})
 		var hud=sc.get("hud")
-		if is_instance_valid(hud) and net!=null: trace.read_rows(hud.get("results"),hud.get("grade"),net.get("my_slot"))
+		if pending!="" and net!=null and (not flight_peers.is_empty() or (remote and not team.is_empty())):
+			var rows=hud.get("results") if is_instance_valid(hud) else null
+			record_slots(net,now,rows is Array and not rows.is_empty())
+		if is_instance_valid(hud) and net!=null: trace.read_rows(hud.get("results"),hud.get("grade"),net.get("my_slot"),flight_peers)
 	elif in_battle and is_instance_valid(sc) and sc.scene_file_path in ["res://menu.tscn","res://scenes/chibi_lobby.tscn"]:
 		in_battle=false
+		flight_peers.clear()
+		peer_check_at=0
 		var p=plans.get(r.get("node",""))
 		if pending!="" and pending!=rejected:
 			if p!=null and not r.watch and pending==r.sortie_id and trace.authorized(p) and director.verify(p):
-				enqueue("result","/v1/result",HTTPClient.METHOD_POST,{"mission_id":p.mission_id,"file_hash":p.file_hash,"sortie_id":pending,"win":r.win,"beta":r.beta,"mbt":r.mbt,"mlrs":r.get("mlrs",0),"flight_kills":r.flight_kills,"pyrrhic":r.pyrrhic,"bonus":r.get("bonus",false),"setback":r.get("setback",false)})
+				enqueue("result","/v1/result",HTTPClient.METHOD_POST,{"mission_id":p.mission_id,"file_hash":p.file_hash,"sortie_id":pending,"win":r.win,"beta":r.beta,"mbt":r.mbt,"mlrs":r.get("mlrs",0),"flight_kills":r.flight_kills,"pilot_rows":r.get("pilot_rows",[]),"pyrrhic":r.pyrrhic,"bonus":r.get("bonus",false),"setback":r.get("setback",false)})
 			else: enqueue("cancel","/v1/claim/"+pending,HTTPClient.METHOD_DELETE,null)
 		pending=""
 		trace.reset()
@@ -438,7 +551,7 @@ func _process(dt):
 	if token=="":
 		token=config.get("invite","")
 		var path=config.get("token_file","")
-		if path=="" and config.url.begins_with("http://127.0.0.1:"): path=OS.get_environment("LOCALAPPDATA").path_join("UnitedFront/solo.token")
+		if path=="" and config.url.begins_with("http://127.0.0.1:"): path=local_path()
 		if path!="" and FileAccess.file_exists(path): token=FileAccess.get_file_as_string(path).strip_edges()
 		if token=="":
 			disconnected()
@@ -449,7 +562,7 @@ func _process(dt):
 		send(job[0],job[1],job[2],job[3])
 	elif not in_battle and trace.report.is_empty():
 		timer=poll_delay()
-		send("board","/v1/board?known="+rev,HTTPClient.METHOD_GET)
+		send("board","/v1/board?known="+rev+"&roster="+str(int(squadrons.get("revision",-1))),HTTPClient.METHOD_GET)
 
 
 func available_tsf():

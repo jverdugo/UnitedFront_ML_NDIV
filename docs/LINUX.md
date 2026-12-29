@@ -92,11 +92,11 @@ journalctl -u unitedfront -n 30 --no-pager
 
 From outside the VPS, set `HOST` to your public DNS name and run `curl -i "https://$HOST:5443/v1/board"`. Expect HTTP 401 without an invite. A certificate error or timeout needs investigation before inviting players. Verify renewal with `certbot renew --dry-run`.
 
-## Upgrading an existing service to 0.93.0
+## Upgrading an existing service
 
 - Wait for active flights to finish. Download the matching Linux archive and verify its checksum as above. Extract into a separate directory, set the executable bit and keep the old application folder.
 - Stop the service and back up the state directory privately, including settings, keys and campaigns. Replace only the application files. Keep the existing service unit and state location.
-- The map rules changed in 0.93.0. Open Setup through the SSH tunnel and choose a fresh campaign ID. Load the 25-sector front for the expanded multiplayer preset. Review hosting and TLS settings, save and exit Setup. Start the service with `systemctl start unitedfront`. Verify HTTPS, then check the active campaign in F7 and F9. For rollback, stop the service and restore the prior application and matching settings before restarting.
+- Back up state before upgrading to 0.100.0. The 25-sector preset enables [scenario rotation](CONFIGURATION.md#scenario-rotation). Open Setup through the SSH tunnel and choose a fresh campaign ID. Load the 25-sector front for the expanded multiplayer preset. Review hosting and TLS settings, save and exit Setup. Start the service with `systemctl start unitedfront`. Verify HTTPS, then check the active campaign in F7 and F9. For rollback, stop the service and restore the prior application and matching settings before restarting.
 - Keep setup private. Share only sanitized symptoms and timings. Never attach raw event streams, campaign snapshots, server settings or certificates to an issue.
 
 ## Starting a fresh war

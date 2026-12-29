@@ -13,8 +13,8 @@ sealed class Participation {
         sorties.Clear();
         effort.Clear();
     }
-    // Linear through one population-equivalent wave. Bound churn below two per sector/day.
-    static double Curve(double x)=>x<=1?x:2-1/x;
+    // Linear through one population-equivalent wave. Logarithmic sector growth thereafter.
+    static double Curve(double x)=>x<=1?x:1+Math.Log(x);
     public Impact Score(Lease lease,DateTimeOffset now){
         var node=lease.plan.node;
         foreach(var id in online.Where(x=>x.Value.until<=now).Select(x=>x.Key).ToArray())online.Remove(id);
@@ -26,7 +26,7 @@ sealed class Participation {
         foreach(var id in pilots){
             int n=sorties.GetValueOrDefault(id)+1;
             sorties[id]=n;
-            credits+=2.0/n/(n+1);
+            credits+=1.0/n;
         }
         double prior=effort.GetValueOrDefault(node);
         double next=prior+share*credits/sector;

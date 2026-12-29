@@ -1,32 +1,44 @@
 # UnitedFront
 
-**Community preview · 0.93.1 · Unofficial campaign mod for Never Die in Vain**
+**0.100.0 preview · Unofficial campaign mod for Never Die in Vain**
 
 UnitedFront gives individual sorties a place in a persistent war. A separate C# director advances the front, assigns reinforcements and generates operations for the game's existing mission board. The Godot client displays the war on an F9 map and reports completed sorties back to the director.
+
+Connect in **F7** to receive an anonymous alias in **Squadronless**. You can set a nickname at any time between flights. Open **F9 → TSF Squadrons** and press **+** to join a unit. [Follow your squadron’s results and last deployment](docs/ATLAS.md#tsf-squadrons).
 
 The Northern Supply Front opens with 100,000 deployed personnel facing one million BETA. Reconnaissance limits what you see. Protect airfields and supply routes, respond to installation raids and keep seven objectives and your base through day 90.
 
 **[Published builds](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases) · Players download Mod. Hosts choose Windows or Linux x64 · [Install the client](docs/INSTALLATION.md) · [Host a campaign](docs/HOSTING.md) · [Campaign rules](docs/CONFIGURATION.md)**
 
+## New in 0.100.0
+
+- **F9 → TSF Squadrons** lists pilots, personal kills and each squadron’s latest deployment. Choose **Back to map** or press Esc to return.
+- **Multiplayer scenario rotation** alternates Northern Supply Front and Kyoto / Lake Biwa after the restart countdown. [Configure rotation](docs/CONFIGURATION.md#scenario-rotation) · [Changelog](CHANGELOG.md)
+
+- **F9 → Sector** shows whether a sector counts toward victory. Hold it at 50% allied control. Its color indicates threat. BETA strength covers the whole sector. A tilde marks an estimate and a question mark means unknown.
+- **F9 → Campaign** shows the base and victory targets. Open **Guide** for map symbols or **Front** for combined-force advances. [Reading F9](docs/ATLAS.md#reading-f9)
+- **F7 → Release abandoned flight** lets the reservation owner recover orders after a crash. This forfeits the team’s flight. [Recovery and timeout rules](docs/CONFIGURATION.md#missing-orders-and-f7-recovery)
+- **Operations** alternate heavy pushes with escorted Lasers. An occasional 6–8 Laser group has a rear guard. [Combat pacing](docs/TERRAIN.md#wave-pacing-and-laser-screens)
+
 ## Private LAN or VPN
 
-With **0.93.1** on both ends, friends can join a privately hosted campaign without a certificate. Select **multiplayer** and **Private LAN / VPN** in Setup. Pick the host adapter address and enter your friends’ IPv4 addresses. Friends use **F7 → Private LAN / VPN** and TCP port **5089**. [Private hosting instructions](docs/HOSTING.md#private-lan-or-vpn).
+With **0.100.0** on both ends, friends can join a privately hosted campaign without a certificate. Select **multiplayer** and **Private LAN / VPN** in Setup. Pick the host adapter address and enter your friends’ IPv4 addresses. Friends use **F7 → Private LAN / VPN** and TCP port **5089**. [Private hosting instructions](docs/HOSTING.md#private-lan-or-vpn).
 
-Use a trusted LAN or encrypted VPN. Private mode uses unencrypted HTTP. Keep internet hosting on HTTPS. The 0.93.1 client can still join the 0.93.0 community test.
+Use a trusted LAN or encrypted VPN. Private mode uses unencrypted HTTP. Keep internet hosting on HTTPS.
 
 ## Expanded supply front
 
 Run **Start-Front93.bat** to play the expanded solo campaign alongside an older save. Choose Local in F7. Select a sector in F9 to see unit designations, flags and strength. [Customize the order of battle](docs/ATLAS.md#formation-names-and-flags).
 
-Fresh installs select **Japan1998Front**. Hosts can use **Setup → Campaign → Load 25-sector front** for multiplayer. Use a new campaign ID. The original Japan1998 scenario remains selectable. Back up the prior director and state before upgrading. Start a separate war with a fresh campaign ID because earlier save files use different map rules. The expanded board requires the 0.93.0 player mod.
+Fresh installs select **Japan1998Front**. Hosts can use **Setup → Campaign → Load 25-sector front** for multiplayer. Use a new campaign ID. The original Japan1998 scenario remains selectable. Back up the prior director and state before upgrading. Start a separate war with a fresh campaign ID because earlier save files use different map rules. Use 0.100.0 on both ends for squadron scoring and the Kyoto atlas.
 
 F9 shows supply direction, cut routes, and human reconnaissance. Select a sector to trace its supply chain and read the latest contact report. Confirmed reports expose operation details before launch. Fog conceals distant forces and shortens warning time. [Campaign rules](docs/CONFIGURATION.md#expanded-supply-front) · [Map symbols](docs/ATLAS.md#supply-and-reconnaissance)
 
-## Joining the 0.93.0 test
+## Joining a campaign
 
-Install the **0.93.0 Mod** for the expanded front. F7 reports compatibility after a successful handshake. You can preview and copy a local diagnostic report without sharing your address or credentials.
+Use the mod version recommended by your host. F7 reports compatibility after a successful handshake. You can preview and copy a local diagnostic report without sharing your address or credentials.
 
-Missions rotate through 11 terrain zones. F9 lists the launch method and three phase coordinates. Priority targets **15, 21 or 27 minutes** of combat. Rear-post recovery preserves a chance at pyrrhic victory through extraction. Laser Raids use an optional Laser battery and timed extraction instead of the native Laserjagd objective.
+Missions rotate through 11 terrain zones. F9 lists the launch method and three phase coordinates. Priority targets **10, 15 or 20 minutes** of combat. Rear-post recovery preserves a chance at pyrrhic victory through extraction. Laser Raids use an optional Laser battery and timed extraction instead of the native Laserjagd objective.
 
 On Seawall, hold the forward post. F9 shows the designated Laser group, its arrival time and the available support. Destroying the group calls reinforcements while the hold continues. A Fort-class may guard the target.
 
@@ -44,7 +56,7 @@ Match the player mod to the director version. The client reconciles mission file
 
 [Configure cities, hives, field markers and temporary sectors](docs/ATLAS.md). Keep existing custom artwork backed up during upgrades.
 
-## Hosted 0.93.0 playtest
+## Hosted campaign preset
 
 In **Setup → Campaign**, select **Load 25-sector front**, review the rules and save. This selects a separate Japan1998Front campaign with 90 two-hour days. It preserves the existing network settings. [Grace periods and campaign rules](docs/CONFIGURATION.md#end-of-a-war) · [Flight events](docs/TELEMETRY.md#flight-events)
 
@@ -86,7 +98,7 @@ The director allows **90 real minutes** from reservation, even if a campaign day
 
 | Feature | Current behavior |
 |---|---|
-| Two scenarios | Start at Moji on 7 July 1998 or the Kyoto perimeter on 31 July. Each has its own victory conditions. |
+| Campaigns | Choose the Northern Supply Front, the original Moji scenario or Kyoto and Lake Biwa. |
 | Living front | One day lasts 10 real minutes by default. Held territory, losses and stock levels influence the next orders. |
 | Mission board | Attack, Defense and Escort offers have three priority levels. A critical result has the largest base control effect. |
 | Regional forces | Allied armor, rocket artillery, ammunition and NPC TSF flights are limited. Player aircraft remain under game control. |

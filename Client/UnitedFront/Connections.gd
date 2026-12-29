@@ -1,8 +1,12 @@
 extends Node
 var game
-const RELEASE="0.93.1"
+const RELEASE="0.100.0"
 const MIN_DIRECTOR="0.91.0"
 const VERSION_HEADER="X-UF-Client: "+RELEASE
+var disconnect_button=Button.new()
+var recover_button=Button.new()
+var release_prompt=ConfirmationDialog.new()
+var releasing=""
 var report_button=Button.new()
 var consent=ConfirmationDialog.new()
 var preview=AcceptDialog.new()
@@ -64,6 +68,17 @@ var mode=OptionButton.new()
 var address=LineEdit.new()
 var port=LineEdit.new()
 var invite=LineEdit.new()
+var nickname=LineEdit.new()
+var pilot_fields=VBoxContainer.new()
+var save_name=Button.new()
+var name_help=Label.new()
+
+func unit_feedback(key):
+	if not dialog.visible: return
+	if key=="unitSaved": nickname.text=game.squadrons.nickname
+	name_help.text=words[key]+"  "+words.callSignHelp
+	show_status(key)
+
 var status=Label.new()
 var guidance=Label.new()
 var request=HTTPRequest.new()
@@ -149,6 +164,23 @@ func setup(g):
 	mode.add_item("")
 	mode.item_selected.connect(change)
 	invite.secret=true
+	box.add_child(pilot_fields)
+	name_help.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	name_help.custom_minimum_size=Vector2(280,42)
+	pilot_fields.add_child(name_help)
+	var profile_row=HBoxContainer.new()
+	pilot_fields.add_child(profile_row)
+	nickname.max_length=20
+	nickname.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	profile_row.add_child(nickname)
+	profile_row.add_child(save_name)
+	save_name.pressed.connect(func():
+		var call_sign=nickname.text.strip_edges()
+		if call_sign.length()==1:
+			show_status("nickname_invalid")
+			return
+		game.edit_units({"nickname":call_sign})
+		show_status("unitSaving"))
 	for pair in [[language,"uiLanguage"],[mode,"connection"],[address,"domain"],[port,"apiPort"],[invite,"invite"]]:
 		var label=Label.new()
 		labels[pair[1]]=label
@@ -162,6 +194,19 @@ func setup(g):
 	box.add_child(status)
 	compatibility.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(compatibility)
+	box.add_child(disconnect_button)
+	box.add_child(recover_button)
+	dialog.add_child(release_prompt)
+	disconnect_button.pressed.connect(game.pause_connection)
+	recover_button.pressed.connect(func():
+		releasing=game.own_flight
+		release_prompt.popup_centered_clamped(Vector2i(450,220),0.94)
+		release_prompt.get_cancel_button().grab_focus())
+	release_prompt.confirmed.connect(func():
+		if allowed() and game.online and candidate.is_empty() and releasing!="" and releasing==game.own_flight:
+			game.enqueue("cancel","/v1/claim/"+releasing,HTTPClient.METHOD_DELETE,null)
+			game.own_flight=""
+			availability_changed())
 	box.add_child(report_button)
 	game.catalog.language_changed.connect(refresh_language)
 	refresh_language()
@@ -178,6 +223,13 @@ func refresh_language():
 	mode.set_item_text(2,words.guestHost)
 	mode.set_item_text(3,words.lanHost)
 	guidance.text=words.connectHelp
+	disconnect_button.text=words.disconnectButton
+	recover_button.text=words.recoverFlight
+	release_prompt.title=words.recoverFlight
+	release_prompt.dialog_text=words.releaseWarning
+	nickname.placeholder_text=words.callSign
+	save_name.text=words.saveCallSign
+	name_help.text=words.callSignHelp
 	report_button.text=words.reportButton
 	consent.title=words.reportButton
 	consent.dialog_text=words.reportConsent
@@ -202,6 +254,12 @@ func refresh_language():
 
 func _process(_dt):
 	if not dialog.visible or words.is_empty(): return
+	pilot_fields.visible=game.online and not game.squadrons.is_empty()
+	save_name.disabled=not allowed() or not candidate.is_empty() or game.world.get("phase")!="active" or game.own_flight!=""
+	disconnect_button.visible=not game.paused_by_user
+	recover_button.visible=game.online and game.own_flight!=""
+	disconnect_button.disabled=not allowed() or not candidate.is_empty()
+	recover_button.disabled=disconnect_button.disabled
 	var phase=game.director.phase_text(game.world,words) if game.online else ""
 	guidance.text=phase if phase!="" else words.lanHelp if mode.selected==3 else words.connectHelp
 
@@ -238,6 +296,8 @@ func open_connection():
 	if dialog.visible or not safe_scene(): return
 	if squad.visible: squad.hide()
 	if is_instance_valid(game.panel): game.panel.hide()
+	nickname.text=game.squadrons.get("nickname","")
+	pilot_fields.visible=game.online and not game.squadrons.is_empty()
 	var url=game.config.url
 	mode.select(3 if game.config.get("lan",false) else 2 if game.config.get("guest",false) else 1 if url.begins_with("https://") else 0)
 	change(mode.selected)
@@ -247,7 +307,7 @@ func open_connection():
 	var locked=not allowed()
 	team_button.disabled=locked or not game.online
 	dialog.get_ok_button().disabled=locked
-	show_status("pendingSync" if locked else "savedLocally" if game.online else "directorOffline")
+	show_status("disconnected" if game.paused_by_user else "pendingSync" if locked else "savedLocally" if game.online else "directorOffline")
 	dialog.popup_centered_clamped(Vector2i(510,635),0.94)
 
 func availability_changed():
@@ -256,7 +316,8 @@ func availability_changed():
 	var locked=not allowed()
 	team_button.disabled=locked or not game.online
 	dialog.get_ok_button().disabled=locked
-	if status_key in ["pendingSync","savedLocally","directorOffline"]:
+	if game.paused_by_user or status_key=="connectionLost" and not game.online: return
+	if status_key in ["pendingSync","savedLocally","directorOffline","connectionLost","disconnected"]:
 		show_status("pendingSync" if locked else "savedLocally" if game.online else "directorOffline")
 
 func connection_error(result,http_code,profile):
@@ -270,7 +331,7 @@ func connection_error(result,http_code,profile):
 	if http_code==429: return "slowDown"
 	if http_code in [401,403]:
 		if profile.get("lan",false): return "lanDenied"
-		if profile.url.begins_with("http://127.0.0.1:"): return "localOffline"
+		if profile.url.begins_with("http://127.0.0.1:"): return "localDenied"
 		return "guestDenied" if profile.get("guest",false) else "inviteDenied"
 	if http_code>=500: return "serviceDown"
 	return "badReply"
@@ -308,9 +369,11 @@ func test():
 		if profile.guest and credential=="": credential="guest."+Crypto.new().generate_random_bytes(32).hex_encode()
 		profile.invite=credential
 	else:
-		var path=OS.get_environment("LOCALAPPDATA").path_join("UnitedFront/solo.token")
+		var path=game.local_path()
+		if game.config.url.begins_with("http://127.0.0.1:") and game.config.get("token_file","")!="": profile.token_file=path
 		credential=FileAccess.get_file_as_string(path).strip_edges() if FileAccess.file_exists(path) else ""
 	if not remote and credential=="":
+		automatic={}
 		show_status("localMissing")
 		return
 	if credential=="" or credential.contains("\n") or credential.contains("\r"):

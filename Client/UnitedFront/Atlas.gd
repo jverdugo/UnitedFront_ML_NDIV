@@ -175,7 +175,7 @@ func roster(n):
 		var amount=int(n.get(b,0))
 		var rank=echelon(b,amount)
 		var size=t(RANKS[rank]) if rank>=0 else ("—" if amount==0 else t("teamUF"))
-		rows.append([t("uf_"+b),"%d  %s"%[amount,size],IVORY,b,amount])
+		rows.append([t("uf_"+b),size if b=="mbt" else "%d  %s"%[amount,size],IVORY,b,amount])
 		var unit=n.get("formations",{}).get(b,{})
 		if not unit.is_empty(): rows.append([unit.name,unit.alias,SUB,unit.flag])
 
@@ -343,24 +343,29 @@ func geography():
 	for k in coast:
 		for p in coast[k][0]:
 			panel.draw_polyline(p+PackedVector2Array([p[0]]),Color(IVORY,0.7),1.45,true)
+	var kyoto=g.director.spec.chart=="Kyoto98.json"
 	for i in 3:
-		var x=276+i*400
-		var y=181+i*240
+		var x=187+i*285 if kyoto else 276+i*400
+		var y=142+i*259 if kyoto else 181+i*240
 		panel.draw_dashed_line(Vector2(x,81),Vector2(x,750),Color(IVORY,0.24),1.6,13)
 		panel.draw_dashed_line(Vector2(16,y),Vector2(1184,y),Color(IVORY,0.24),1.6,13)
-		label(x+7,105,"%d° E"%(130+i),15,SUB)
-		label(1122,y-7,["34° N","33°30′","33° N"][i],15,SUB)
-	for a in [[190,561,"SASEBO"],[264,392,"KARATSU"],[654,525,"HITA"],[879,520,"BEPPU"],[779,418,"NAKATSU"],[831,118,"YAMAGUCHI"],[779,197,"UBE"],[527,718,"KUMAMOTO"]]:
-		if city.has(a[2].to_lower()): continue
-		if a[2]=="HITA": rule(a[0],a[1],a[0]+8,a[1]+23,SUB,1)
-		panel.draw_circle(Vector2(a[0],a[1]),4,IVORY,false,1.5,true)
-		label(a[0]-85 if a[2]=="KARATSU" else a[0]+9,a[1]+32 if a[2]=="HITA" else a[1]+5,a[2],16,SUB,-1,0,true)
-	for a in [[330,230,"GENKAI SEA"],[949,291,"SUO NADA"],[978,133,"HONSHU"],[192,675,"NAGASAKI"],[1101,694,"BUNGO STRAIT"]]:
-		label(a[0]-80,a[1],t(a[2]),17,SUB,160,1,true)
-	for i in 4: box(47+i*54,116,54,8,IVORY if i%2==0 else Color("676473"))
+		label(x+7,105,["135° E","135°30′ E","136° E"][i] if kyoto else "%d° E"%(130+i),15,SUB)
+		label(1122,y-7,["35°45′","35°22′30″","35° N"][i] if kyoto else ["34° N","33°30′","33° N"][i],15,SUB)
+	if kyoto:
+		label(805,490,"BIWA",15,SUB,64,1,true)
+	else:
+		for a in [[190,561,"SASEBO"],[264,392,"KARATSU"],[654,525,"HITA"],[879,520,"BEPPU"],[779,418,"NAKATSU"],[831,118,"YAMAGUCHI"],[779,197,"UBE"],[527,718,"KUMAMOTO"]]:
+			if city.has(a[2].to_lower()): continue
+			if a[2]=="HITA": rule(a[0],a[1],a[0]+8,a[1]+23,SUB,1)
+			panel.draw_circle(Vector2(a[0],a[1]),4,IVORY,false,1.5,true)
+			label(a[0]-85 if a[2]=="KARATSU" else a[0]+9,a[1]+32 if a[2]=="HITA" else a[1]+5,a[2],16,SUB,-1,0,true)
+		for a in [[330,230,"GENKAI SEA"],[949,291,"SUO NADA"],[978,133,"HONSHU"],[192,675,"NAGASAKI"],[1101,694,"BUNGO STRAIT"]]:
+			label(a[0]-80,a[1],t(a[2]),17,SUB,160,1,true)
+	var scale_width=78 if kyoto else 54
+	for i in 4: box(47+i*scale_width,116,scale_width,8,IVORY if i%2==0 else Color("676473"))
 	label(46,147,"0",16)
-	label(143,147,"25",16)
-	label(233,147,"50 km",16)
+	label(35+2*scale_width,147,"25",16)
+	label(17+4*scale_width,147,"50 km",16)
 	var center=Vector2(80,251)
 	panel.draw_circle(center,30,SUB,false,1.4,true)
 	for i in 8:
@@ -373,7 +378,237 @@ func geography():
 
 const MAP=Rect2(16,80,1168,670)
 const LEVEL=["safe","allied","stalemate","heavy","overrun"]
-const COUNT=15
+const COUNT=13
+const VIEWS=["warTab","sectorTab","ordersTab","frontTab","historyTab","guideTab"]
+var view=0
+var roster_open=false
+var unit_index=0
+const SWITCH=Rect2(31,29,292,40)
+const FREE_PILOTS=Rect2(510,89,320,38)
+const GO_NODE=Rect2(1260,153,292,40)
+
+func unit_card(i):
+	return Rect2(36+568*(i%2),165+143*floori(i/2.0),552,131)
+
+func unit_join(i):
+	return Rect2(unit_card(i).position+Vector2(476,15),Vector2(60,54))
+
+func unit_rate(stats):
+	return "—" if stats.engagements==0 else "%d%%"%roundi(100.0*stats.wins/stats.engagements)
+
+func last_node(stats):
+	return name_of(stats.node) if stats.node!="" else t("noEngagements")
+
+func roster_rows():
+	if g.squadrons.is_empty(): return
+	var members=g.squadrons.get("squadronless",[])
+	if unit_index==-1:
+		section("squadronless")
+	else:
+		var unit=g.squadrons.units[unit_index]
+		members=unit.members
+		rows.append([unit.name,null,IVORY])
+		row("engagements",int(unit.stats.engagements))
+		row("won",int(unit.stats.wins),GREEN)
+		row("lost",int(unit.stats.engagements-unit.stats.wins),BRIGHT[3])
+		row("pyrrhic",int(unit.stats.pyrrhic))
+		row("creditedKills",digits(unit.stats.kills))
+	section("unitPilots")
+	if members.is_empty(): row("none")
+	for pilot in members:
+		rows.append([pilot.nickname,"%d / %d   ·   %s"%[pilot.wins,pilot.engagements,unit_rate(pilot)],GREEN if pilot.nickname==g.squadrons.nickname else IVORY])
+		if pilot.node!="":
+			row("lastSector",last_node(pilot),SUB)
+			var last=pilot.get("last_kills")
+			row("pilotLastKills",digits(last) if typeof(last) in [TYPE_FLOAT,TYPE_INT] else "—",SUB)
+			if typeof(pilot.get("measured")) in [TYPE_FLOAT,TYPE_INT] and pilot.measured>0 and typeof(pilot.get("kills")) in [TYPE_FLOAT,TYPE_INT]:
+				row("pilotTotalKills",digits(pilot.kills)+" / "+digits(pilot.measured),GREEN)
+	page=clampi(page,0,maxi(0,rows.size()-COUNT))
+
+func toggle_roster():
+	roster_open=not roster_open
+	choice=false
+	dragging=false
+	page=0
+	if roster_open:
+		unit_index=int(g.squadrons.squadron) if g.squadrons.has("squadronless") else maxi(0,int(g.squadrons.squadron))
+		g.unit_message=""
+	build_rows()
+	panel.queue_redraw()
+
+func roster_input(e,cursor):
+	if e is InputEventKey and e.pressed:
+		match e.keycode:
+			KEY_ESCAPE: toggle_roster()
+			KEY_PAGEUP: page-=COUNT-1
+			KEY_PAGEDOWN: page+=COUNT-1
+			_: return false
+	elif e is InputEventMouseButton and e.pressed:
+		if e.button_index==MOUSE_BUTTON_WHEEL_UP: page-=2
+		elif e.button_index==MOUSE_BUTTON_WHEEL_DOWN: page+=2
+		elif e.button_index==MOUSE_BUTTON_LEFT:
+			var board=g.squadrons
+			if board.has("squadronless") and FREE_PILOTS.has_point(cursor):
+				unit_index=-1
+				page=0
+				build_rows()
+			var node=board.units[unit_index].stats.node if unit_index>=0 else ""
+			if GO_NODE.has_point(cursor) and city.has(node):
+				selected=node
+				roster_open=false
+				pan=MAP.get_center()-MAP.position-(city[node]-MAP.position)*zoom
+				clamp_pan()
+				show_view(1)
+				return true
+			if cursor.x>=1550 and cursor.y>=226: page=roundi((cursor.y-226)/507*maxi(0,rows.size()-COUNT))
+			for i in 8:
+				if not unit_card(i).has_point(cursor): continue
+				unit_index=i
+				page=0
+				if unit_join(i).has_point(cursor):
+					if board.nickname=="":
+						g.connections.open_connection()
+						g.connections.nickname.grab_focus()
+					elif g.own_flight!="": g.unit_message="flight_active"
+					elif g.world.phase!="active": g.unit_message="war_closed"
+					elif g.connections.allowed(): g.edit_units({"squadron":-1 if board.squadron==i else i})
+				build_rows()
+				break
+	else: return false
+	page=clampi(page,0,maxi(0,rows.size()-COUNT))
+	panel.queue_redraw()
+	return true
+
+func draw_roster():
+	var board=g.squadrons
+	box(16,80,1168,670,SEA)
+	label(40,119,t("tsfUnits"),27,IVORY,510)
+	if board.has("squadronless"):
+		panel.draw_rect(FREE_PILOTS,GREEN if unit_index==-1 else Color("322431"))
+		label(515,115,t("squadronless")+"  ·  "+str(board.squadronless.size()),19,SEA if unit_index==-1 else IVORY,310,1)
+	label(835,117,board.nickname if board.nickname!="" else t("callSign")+"  —",22,GREEN,325,2)
+	var hint="setNickname" if board.nickname=="" else "unitHint"
+	label(40,148,t(g.unit_message if g.unit_message!="" else hint),18,BRIGHT[2] if g.unit_message!="" else SUB,1118)
+	for i in 8:
+		var unit=board.units[i]
+		var own=i==board.squadron
+		var rect=unit_card(i)
+		var x=rect.position.x
+		var y=rect.position.y
+		var accent=GREEN if own else BRIGHT[1] if unit_index==i else SUB
+		panel.draw_rect(rect,Color("0c282b") if own else Color("14172d"))
+		panel.draw_rect(rect,accent if unit_index==i else Color("42425a"),false,2)
+		box(x,y,5,131,accent)
+		label(x+18,y+36,"%02d"%[i+1],22,accent)
+		label(x+65,y+36,unit.name,25,IVORY,395)
+		label(x+19,y+69,"%s %d    ·    %s %d    ·    %s %s"%[t("pilotsShort").capitalize(),unit.members.size(),t("opsShort").capitalize(),unit.stats.engagements,t("winRate").capitalize(),unit_rate(unit.stats)],19,SUB,445)
+		rule(x+18,y+84,x+534,y+84,Color("414259"))
+		label(x+19,y+113,t("lastSector")+"   "+last_node(unit.stats),19,accent,385)
+		if own: label(x+409,y+113,t("myUnit"),17,GREEN,125,2)
+		var btn=unit_join(i)
+		panel.draw_rect(btn,accent)
+		label(btn.position.x,btn.position.y+38,"−" if own else "+",34,SEA,60,1)
+
+func unit_activity(k):
+	for unit in g.squadrons.get("units",[]):
+		if unit.stats.node!=k: continue
+		row("TSF %02d"%int(unit.id+1),unit.name,GREEN)
+		for pilot in unit.last_crew: rows.append([pilot,t("lastEngagement"),SUB])
+
+
+func show_view(index):
+	view=index
+	page=0
+	dragging=false
+	build_rows()
+	panel.queue_redraw()
+
+func tab_box(index):
+	return Rect2(1190+130*(index%3),148+36*floori(index/3.0),126,33)
+
+func campaign_rows(w,spec):
+	var base_control=int(w.nodes[spec.base].control)
+	var held=int(w.held)
+	var rules=w.get("conditions",{})
+	section("victoryGoal")
+	row("line","%d / %d"%[w.day,spec.days] if spec.days>0 else "%d / ∞"%w.day,BRIGHT[2])
+	if spec.days>0: row("decisionDate",g.catalog.date(spec.days))
+	row("sectorCount","%d / %d"%[held,spec.hold],GREEN if held>=spec.hold else BRIGHT[3])
+	row("base",name_of(spec.base))
+	row("baseStatus","%d%% / 50%%"%base_control,GREEN if base_control>=50 else BRIGHT[4])
+	row("positionNow",t("onTarget" if held>=spec.hold and base_control>=50 else "atRisk"),GREEN if held>=spec.hold and base_control>=50 else BRIGHT[3])
+	row("halfRule")
+	if spec.days>0: row("holdDeadline")
+	if spec.days==0: row("clearGoal")
+	elif rules.get("victory_on_clear",false): row("earlyGoal")
+	if not w.has("conditions"): row("olderRules")
+	if w.outcome!="": row("endReason",t("end_"+w.get("reason","")))
+	section("warLoss")
+	row("zeroGoals")
+	if spec.days>0: row("deadlineLoss")
+	if rules.get("defeat_on_base_loss",false): row("loseBase")
+	if rules.get("defeat_on_exhaustion",false): row("loseArmy")
+	row("guideHint")
+
+func sector_rows(k,n):
+	var value=int(n.control)
+	var objective=n.get("objective",true)
+	rows.append([t("control"),"%d%%"%value,GREEN if value>=50 else BRIGHT[3],value,"gauge"])
+	row("ownership",t("sectorHeld" if value>=50 else "sectorBelow"),GREEN if value>=50 else BRIGHT[3])
+	if value<50: row("toHold",t("pointsLeft")%(50-value),BRIGHT[2])
+	else: row("marginHeld","+%d"%[value-50],GREEN)
+	row("keySector" if objective else "fieldSector",t("countsNow" if objective and value>=50 else "noCount"))
+	row("thresholdHint")
+	row("BETA",strength(n),contact_color(n))
+	row("sectorPool")
+	unit_activity(k)
+	if sight(n)==0: row("unknownPool")
+	elif sight(n)==1: row("roughPool")
+	if g.plans.has(k): row("ordersTab","P%d  ·  "%(3-g.plans[k].priority)+t(g.plans[k].kind),GREEN)
+	section("pushRule")
+	var readiness=g.world.get("advance",{}).get(k,"")
+	if readiness!="": row("readiness",t(readiness),GREEN if readiness=="groupReady" else BRIGHT[2])
+	else: row("legacyAdvance")
+	row("controlGate","%d%% / 60%%"%value,GREEN if value>=60 else SUB)
+	var outgoing=false
+	for move in forecasts:
+		if move.from==k:
+			outgoing=true
+			row("BETA" if move.beta else "alliedMove","→ "+name_of(move.to),BRIGHT[4] if move.beta else GREEN)
+	if not outgoing: row("noPush")
+	row("pushTarget")
+	section("forces")
+
+func guide_rows(w,spec):
+	section("ownership")
+	row("halfRule")
+	row("colorMeaning")
+	row("tempRule")
+	row("controlBuffer")
+	section("betaGuide")
+	for key in ["sectorPool","poolVsMission","exactPool","roughPool","unknownPool"]: row(key)
+	section("controlHow")
+	row("winGain")
+	row("killGain")
+	row("tankCost")
+	row("partialGain")
+	if w.mode=="multiplayer": row("weightedGain")
+	row("dailyChange")
+	section("pushRule")
+	if w.has("advance"):
+		row("pushGate")
+		row("groupRule" if w.nodes[spec.base].has("infantry") else "groupLegacy")
+		row("mobilityRule")
+		row("groupDeployed")
+	else: row("legacyAdvance")
+	for key in ["pushTarget","pushEnemy","pushForecast"]: row(key)
+	if w.get("conditions",{}).get("reclaim",false): row("reclaimRule")
+	if spec.get("intelligence") is Dictionary:
+		row("relayGate","%d%%"%int(spec.intelligence.get("relay_control",50)))
+		row("relayHelp")
+	section("key")
+	for key in ["routes","forecast","actual","axes","intelArrows","intelCut","intelEyes","orderPriority","lastMarker","unitMarker"]: row(key)
+
 var zoom=1.0
 var pan=Vector2.ZERO
 var scale_ui=1.0
@@ -393,8 +628,7 @@ func opened():
 	dragging=false
 	if current_turn!=g.world.turn:
 		current_turn=g.world.turn
-		selected=""
-		page=0
+		if not city.has(selected): selected=""
 	build_rows()
 
 func clamp_pan():
@@ -409,6 +643,11 @@ func magnify(cursor,factor):
 
 func handle(e):
 	var cursor=(panel.get_local_mouse_position()-origin)/scale_ui
+	if e is InputEventMouseButton: cursor=(panel.make_input_local(e).position-origin)/scale_ui
+	if not g.squadrons.is_empty() and e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT and SWITCH.has_point(cursor):
+		toggle_roster()
+		return true
+	if roster_open: return roster_input(e,cursor)
 	if e is InputEventMouseButton:
 		if e.pressed and e.button_index==MOUSE_BUTTON_LEFT and Rect2(1375,84,205,60).has_point(cursor):
 			choice=not choice
@@ -428,17 +667,26 @@ func handle(e):
 			return true
 		if e.button_index==MOUSE_BUTTON_LEFT:
 			dragging=false
+			if e.pressed:
+				for i in VIEWS.size():
+					if tab_box(i).has_point(cursor):
+						show_view(i)
+						return true
+				if Rect2(16,750,507,194).has_point(cursor):
+					show_view(5)
+					return true
 			if e.pressed and MAP.has_point(cursor):
 				dragging=true
 				for k in city:
 					if cursor.distance_to(MAP.position+pan+(city[k]-MAP.position)*zoom)<23*zoom:
-						selected=k if selected!=k else ""
+						selected=k if selected!=k or view not in [1,2] else ""
+						if view!=2: view=1
 						page=0
 						build_rows()
 						dragging=false
 						break
-			elif e.pressed and cursor.x>=1550 and cursor.y>=150 and cursor.y<750:
-				page=roundi((cursor.y-150)/600*maxi(0,rows.size()-COUNT))
+			elif e.pressed and cursor.x>=1550 and cursor.y>=224 and cursor.y<750:
+				page=roundi((cursor.y-224)/507*maxi(0,rows.size()-COUNT))
 		elif e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
 			var up=e.button_index==MOUSE_BUTTON_WHEEL_UP
 			if MAP.has_point(cursor): magnify(cursor,1.2 if up else 1.0/1.2)
@@ -502,15 +750,22 @@ func intel_rows(k,n):
 
 func build_rows():
 	rows.clear()
+	if g.squadrons.is_empty(): roster_open=false
+	if roster_open:
+		roster_rows()
+		return
 	forecasts=[]
 	var deployed=0
 	var enemy=0
 	var control=0
 	var hot=0
+	var known=0
 	for k in g.rules.KEYS:
 		var n=g.world.nodes[k]
 		deployed+=personnel(n)
-		enemy+=int(n.beta)
+		if sight(n)>0:
+			known+=1
+			enemy+=int(n.beta)
 		control+=int(n.control)
 		if sight(n)>0 and g.rules.threat(n)>=3: hot+=1
 	var w=g.world
@@ -518,195 +773,197 @@ func build_rows():
 	var stock=w.stock
 	var f=w.front
 	forecasts=g.director.intentions(w) if w.outcome=="" else []
-	if w.get("phase")=="final":
-		section("finalOps")
-		row("pendingFlights",str(int(w.pending_flights)),BRIGHT[2])
-	if w.outcome!="": section(w.outcome)
-	if selected!="":
-		section("focus")
-		var n=g.world.nodes[selected]
-		var level=g.rules.threat(n)
-		row(n.name,t(LEVEL[level]) if sight(n)>0 else t("intelBlind"),contact_color(n))
-		if n.get("objective",true): row("keySector")
-		elif n.get("opened_day",0)>0: row("fieldSector")
-		row("regional",n.tsf)
-		row("control",str(int(n.control))+"%")
-		row("uf_combined",digits(personnel(n)))
-		row("uf_support",digits(n.get("support",0)))
-		row("BETA",strength(n))
-		intel_rows(selected,n)
-		if n.has("infantry") or n.has("formations"): roster(n)
-		if g.plans.has(selected):
-			var p=g.plans[selected]
-			row("P%d"%(3-p.priority),t(g.director.PRIORITY[p.priority]),BRIGHT[2+p.priority])
-			var culling=false
-			for ev in p.op.changes.events:
-				if ev.get("id","")=="clearance":
-					culling=true
-					row("routeKills",str(ev["when"]["kills"]))
-			var role="culling" if culling else p.kind
-			if p.op.changes.place.add.has("battery"):
-				role="laserRaid"
-			row(role,"%s  /  %s"%[p.op.grade,str(int(p.seconds/60))+" min" if p.seconds else t("stages")])
-			row("operationBase",p.op.base.replace("_"," ").to_upper())
-			row("deploy","%d MLRS"%p.guns)
-			row("activeCap",p.op.changes.active_cap)
-			var assets=p.op.changes.place.add
-			if assets.has("battery") and sight(n)==2:
-				row("optionalBattery","%d, %d"%assets.battery.at)
-			var launch="deckStart" if p.op.base=="hive_landing_horde" else "padStart"
-			if assets.has("insertion"):
-				launch="orbitalStart" if p.op.changes.get("insertion","")=="orbital" else "groundStart"
-			row("deploymentMode",t(launch))
-			for leg in range(3):
-				var sector=p.op.changes.get("director",{}).get("sets",{}).get("sector"+str(leg),{})
-				if sector.has("toward"):
-					row(t("phasePoint")+" "+str(leg+1),"%d, %d"%sector.toward)
-			var wall=assets.has("infiltrators") and p.op.base=="seawall"
-			var corridor=p.kind=="Escort" and assets.has("raiders")
-			if assets.has("front"): row("postHold","%d, %d"%assets.front.at)
-			if n.has("recon"):
-				var changes=p.op.changes
+	if view==0:
+		if w.get("phase")=="final":
+			section("finalOps")
+			row("pendingFlights",str(int(w.pending_flights)),BRIGHT[2])
+		if w.outcome!="": section(w.outcome)
+		campaign_rows(w,spec)
+		row("warMode",t(w.mode))
+		row("meanControl","%d%%"%roundi(control/g.rules.KEYS.size()),BRIGHT[1])
+		row("ammo",stock.ammo,BRIGHT[2])
+		row("regionalTotal",g.available_tsf(),GREEN)
+		section("stock")
+		row(spec.formation)
+		row("integrations",", ".join(g.extensions) if not g.extensions.is_empty() else t("none"))
+		row(spec.airframe)
+		row("reserveStrength",digits(personnel(stock)))
+		row("airframes",stock.tsf)
+		row("storm" if w.day<=spec.storm_days else "cut" if w.nodes[spec.base].control<40 else "open", "",BRIGHT[2])
+		row("allies",digits(deployed)+" "+t("uf_personnel"))
+		row("intelKnown" if spec.has("intelligence") else "enemy",("~" if spec.has("intelligence") else "")+digits(enemy) if known>0 else "?",BRIGHT[4])
+		row("hot","%d / %d"%[hot,city.size()],BRIGHT[3])
+		row("ready","%d / %d"%[g.plans.size(),city.size()])
+		if not g.blocked.is_empty(): row("blocked",str(g.blocked.size()),BRIGHT[4])
+		row("lastSector",name_of(g.world.player_node),GREEN)
+	elif view==1:
+		if selected!="":
+			section("focus")
+			var n=g.world.nodes[selected]
+			var level=g.rules.threat(n)
+			row(n.name,t(LEVEL[level]) if sight(n)>0 else t("intelBlind"),contact_color(n))
+			sector_rows(selected,n)
+			row("regional",int(n.tsf))
+			row("uf_combined",digits(personnel(n)))
+			row("uf_support",digits(n.get("support",0)))
+			intel_rows(selected,n)
+			if n.has("infantry") or n.has("formations"): roster(n)
+		else: row("pickSector")
+		section("sectors")
+		for k in g.rules.KEYS:
+			var level=g.rules.threat(g.world.nodes[k])
+			var node=w.nodes[k]
+			row(name_of(k),"%d%%  "%node.control+(t(LEVEL[level]) if sight(node)>0 else t("intelBlind")),contact_color(node))
+	elif view==2:
+		if not g.team.is_empty():
+			row("leader" if g.team.leader else "wing",name_of(g.team.node),GREEN)
+			row("team","%d / 8"%int(g.team.members),GREEN)
+		if selected!="":
+			var n=w.nodes[selected]
+			section(n.name)
+			if g.plans.has(selected):
+				var p=g.plans[selected]
+				row("P%d"%(3-p.priority),t(g.director.PRIORITY[p.priority]),BRIGHT[2+p.priority])
+				var culling=false
+				for ev in p.op.changes.events:
+					if ev.get("id","")=="clearance":
+						culling=true
+						row("routeKills",str(ev["when"]["kills"]))
+				var role="culling" if culling else p.kind
+				if p.title.contains(" Laser Raid ") and p.op.changes.place.add.has("battery"):
+					role="laserRaid"
+				row(role,"%s  /  %s"%[p.op.grade,str(int(p.seconds/60))+" min" if p.seconds else t("stages")])
+				row("operationBase",p.op.base.replace("_"," ").to_upper())
+				row("deploy","%d MLRS"%p.guns)
+				row("activeCap",p.op.changes.active_cap)
+				var assets=p.op.changes.place.add
+				if assets.has("battery") and sight(n)==2:
+					row("optionalBattery","%d, %d"%assets.battery.at)
+				var launch="deckStart" if p.op.base=="hive_landing_horde" else "padStart"
+				if assets.has("insertion"):
+					launch="orbitalStart" if p.op.changes.get("insertion","")=="orbital" else "groundStart"
+				row("deploymentMode",t(launch))
+				for leg in range(3):
+					var sector=p.op.changes.get("director",{}).get("sets",{}).get("sector"+str(leg),{})
+					if sector.has("toward"):
+						row(t("phasePoint")+" "+str(leg+1),"%d, %d"%sector.toward)
+				var wall=assets.has("infiltrators") and p.op.base=="seawall"
+				var corridor=p.kind=="Escort" and assets.has("raiders")
+				if assets.has("front"): row("postHold","%d, %d"%assets.front.at)
+				if n.has("recon"):
+					var changes=p.op.changes
+					if sight(n)==2:
+						row("intelWeather",t(changes.weather))
+						if assets.has("tunnel"): row("tunnelThreat","%d, %d"%assets.tunnel.at,BRIGHT[3])
+						for strain in ["lasers","heavy_lasers","forts"]:
+							if changes.get(strain,false): row("intelThreat",t("intel_"+strain),BRIGHT[3])
+					elif sight(n)==0: row("intelThreat",t("intelBlind"),SHROUD)
+					for trigger in changes.events:
+						if trigger.get("id","")=="flank_on" and sight(n)==2:
+							var flank_sec=int(trigger["when"]["t"])
+							row("flankETA","%02d:%02d"%[int(flank_sec/60),flank_sec%60])
+				if wall and sight(n)==0:
+					row("secondary",t("intelBlind"),SHROUD)
+				elif wall:
+					var hunt=assets.lookout
+					row("secondary",t("laserHunt")+" x%d"%hunt.count,Color("62e7ad"))
+					if sight(n)==2: row("targetPos","%d, %d"%hunt.at)
+					if sight(n)==2: row("huntStart","%02d:%02d"%[int(p.seconds/240),int(p.seconds/4)%60])
+					if sight(n)==2 and assets.has("guard_fort"): row("fortCover","1",Color("ff9472"))
+				elif corridor:
+					var quota=120+60*int(p.priority)
+					row("routeKills","%d / %d min"%[quota,int(p.seconds/60)])
+					row("routeBonus",str(int(quota/2)),Color("62e7ad"))
+				else:
+					var aim=assets.cluster if p.kind=="Attack" else assets.lookout
+					row("secondary",t("hunt" if p.kind=="Attack" else "scout"),Color("62e7ad"))
+					if p.kind!="Attack" or sight(n)==2: row("targetPos","%d, %d"%aim.at)
+				row("reward",(t("armorAvailable")+" + " if p.mbt>0 else "")+t("wallDrop"))
+				if p.guns>0: row("fireMission","30 s")
+				var trucks=p.kind=="Defense" and assets.has("convoy")
+				row("danger",t("guard" if trucks else "screen"),Color("ff9472"))
+				row("targetPos","%d, %d"%(assets.convoy.at if trucks else assets.relay.at))
+				row("warning")
+				if not corridor and not wall: row("rear","%d, %d"%assets.rear.at)
+				if sight(n)==2: row("incoming" if p.kind=="Defense" else "Bearing",t(bearing(selected)))
+				row("npc",p.npc)
+				row("cost","≤ %d"%p.cost if w.mode=="multiplayer" else p.cost)
+				row("impact",t("weighted") if w.mode=="multiplayer" else "±%d"%spec.priorities[p.priority])
+				if p.kind=="Escort" or p.get("wall_delivery",false): row("delivery","≤ %d"%spec.delivery if w.mode=="multiplayer" else "+%d"%spec.delivery)
+				row("ID",p.mission_id.left(12))
+				section("mix")
 				if sight(n)==2:
-					row("intelWeather",t(changes.weather))
-					if assets.has("tunnel"): row("tunnelThreat","%d, %d"%assets.tunnel.at,BRIGHT[3])
-					for strain in ["lasers","heavy_lasers","forts"]:
-						if changes.get(strain,false): row("intelThreat",t("intel_"+strain),BRIGHT[3])
-				elif sight(n)==0: row("intelThreat",t("intelBlind"),SHROUD)
-				for trigger in changes.events:
-					if trigger.get("id","")=="flank_on" and sight(n)==2:
-						var flank_sec=int(trigger["when"]["t"])
-						row("flankETA","%02d:%02d"%[int(flank_sec/60),flank_sec%60])
-			if wall and sight(n)==0:
-				row("secondary",t("intelBlind"),SHROUD)
-			elif wall:
-				var hunt=assets.lookout
-				row("secondary",t("laserHunt")+" x%d"%hunt.count,Color("62e7ad"))
-				if sight(n)==2: row("targetPos","%d, %d"%hunt.at)
-				if sight(n)==2: row("huntStart","%02d:%02d"%[int(p.seconds/240),int(p.seconds/4)%60])
-				if sight(n)==2 and assets.has("guard_fort"): row("fortCover","1",Color("ff9472"))
-			elif corridor:
-				var quota=120+60*int(p.priority)
-				row("routeKills","%d / %d min"%[quota,int(p.seconds/60)])
-				row("routeBonus",str(int(quota/2)),Color("62e7ad"))
-			else:
-				var aim=assets.cluster if p.kind=="Attack" else assets.lookout
-				row("secondary",t("hunt" if p.kind=="Attack" else "scout"),Color("62e7ad"))
-				if p.kind!="Attack" or sight(n)==2: row("targetPos","%d, %d"%aim.at)
-			row("reward",("%d MBT + "%p.mbt if p.mbt>0 else "")+t("wallDrop") if wall else "%d MBT"%p.mbt)
-			if p.guns>0: row("fireMission","30 s")
-			var trucks=p.kind=="Defense" and assets.has("convoy")
-			row("danger",t("guard" if trucks else "screen"),Color("ff9472"))
-			row("targetPos","%d, %d"%(assets.convoy.at if trucks else assets.relay.at))
-			row("warning")
-			if not corridor and not wall: row("rear","%d, %d"%assets.rear.at)
-			if sight(n)==2: row("incoming" if p.kind=="Defense" else "Bearing",t(bearing(selected)))
-			row("npc",p.npc)
-			row("cost","≤ %d"%p.cost if w.mode=="multiplayer" else p.cost)
-			row("impact",t("weighted") if w.mode=="multiplayer" else "±%d"%spec.priorities[p.priority])
-			if p.kind=="Escort" or p.get("wall_delivery",false): row("delivery","≤ %d"%spec.delivery if w.mode=="multiplayer" else "+%d"%spec.delivery)
-			row("ID",p.mission_id.left(12))
-			section("mix")
-			if sight(n)==2:
-				for u in spec.mix: row(u,"%d%%"%roundi(p.op.changes.get("wave_"+u,spec.mix[u])*100))
-			else: row("intel",t("intelBlind"),SHROUD)
-		elif sight(n)==0: row("intel",t("intelBlind"))
-		else: row(g.blocked[selected] if g.blocked.has(selected) else "played" if selected in w.played else "short" if n.beta>=10 else "idle")
-		section("state")
-	if not g.team.is_empty():
-		row("leader" if g.team.leader else "wing",name_of(g.team.node),GREEN)
-		row("team","%d / 8"%int(g.team.members),GREEN)
-	row("warMode",t(w.mode))
-	row("line",("%d / %d"%[w.day,spec.days] if spec.days>0 else "%d / ∞"%w.day),BRIGHT[2])
-	if not g.online: row("offline","",BRIGHT[4])
-	row("objective","%d / %d"%[g.director.held(w),spec.hold],BRIGHT[1])
-	row("base",name_of(spec.base),GREEN if w.nodes[spec.base].control>=50 else BRIGHT[4])
-	row("control","%d%%"%roundi(control/g.rules.KEYS.size()),BRIGHT[1])
-	row("ammo",stock.ammo,BRIGHT[2])
-	row("regionalTotal",g.available_tsf(),GREEN)
-	section("orders")
-	for tier in [2,1,0]:
-		for k in g.plans:
-			var order=g.plans[k]
-			if order.priority==tier: row("P%d  "%(3-tier)+name_of(k),t(order.kind)+("  L%d"%order.level if order.level>0 else "  ?"),BRIGHT[2+tier])
-	if g.plans.is_empty(): row("nooffers")
-	section("stock")
-	row(spec.formation)
-	row("integrations",", ".join(g.extensions) if not g.extensions.is_empty() else t("none"))
-	row(spec.airframe)
-	row("reserve","%d MBT / %d MLRS"%[stock.mbt,stock.mlrs])
-	row("airframes",stock.tsf)
-	row("storm" if w.day<=spec.storm_days else "cut" if w.nodes[spec.base].control<40 else "open", "",BRIGHT[2])
-	row("allies",digits(deployed)+" "+t("uf_personnel"))
-	row("intelKnown" if spec.has("intelligence") else "enemy",("~" if spec.has("intelligence") else "")+str(enemy),BRIGHT[4])
-	row("hot","%d / %d"%[hot,city.size()],BRIGHT[3])
-	row("ready","%d / %d"%[g.plans.size(),city.size()])
-	if not g.blocked.is_empty(): row("blocked",str(g.blocked.size()),BRIGHT[4])
-	row("lastSector",name_of(g.world.player_node),GREEN)
-	section("pressure")
-	if forecasts.is_empty(): row("none")
-	for line in forecasts: row(name_of(line.from),"→  "+name_of(line.to),BRIGHT[4] if line.beta else BRIGHT[1])
-	section("lossesToday")
-	if f.is_empty(): row("none")
-	else:
-		row("wave",t("intelBlind") if sight(w.nodes[spec.beach])<2 else "+%d BETA"%f.wave,BRIGHT[4])
-		for id in f.get("opened",[]): row("sectorOpened",name_of(id),BRIGHT[2])
-		for id in f.get("closed",[]): row("sectorClosed",name_of(id),SUB)
-		if f.supply!=null:
-			row("supply","+%d MBT / %d MLRS"%[f.supply.mbt,f.supply.mlrs])
-			row("ammo","+%d"%f.supply.ammo)
-			row("airframes","+%d"%f.supply.tsf)
-		if f.reserve!=null: row(name_of(f.reserve.node),"+%d MBT / %d MLRS / %d TSF"%[f.reserve.mbt,f.reserve.mlrs,f.reserve.tsf],GREEN)
-		if not f.get("deliveries",[]).is_empty(): section("uf_replacements")
-		for leg in f.get("deliveries",[]):
-			row(name_of(leg.from if leg.from else g.director.spec.base)+" → "+name_of(leg.to),"+%d / %d / %d"%[leg.infantry,leg.logistics,leg.aircraft],GREEN)
-		for battle in f.battles:
-			row(name_of(battle.node),"%+d%%   −%d BETA"%[battle.change,battle.beta],GREEN if battle.change>=0 else BRIGHT[4])
-			if battle.air: row("support",name_of(battle.node))
-			if not battle.supplied: row("short",name_of(battle.node))
-	section("moves")
-	var moves=f.get("moves",[])
-	if moves.is_empty(): row("none")
-	for m in moves:
-		row(name_of(m.from)+" → "+name_of(m.to),"%d BETA"%m.beta if m.beta else "%d MBT"%m.mbt,BRIGHT[4] if m.beta else BRIGHT[1])
-	section("sectors")
-	for k in g.rules.KEYS:
-		var level=g.rules.threat(g.world.nodes[k])
-		row(name_of(k),t(LEVEL[level]),BRIGHT[level])
-	var wins=0
-	for r in w.reports: wins+=int(r.win)
-	section("losses")
-	for u in ["mbt","mlrs","tsf","beta"]: row(u.to_upper(),w.totals[u])
-	wins=int(w.get("wins",wins))
-	row("won",wins)
-	row("lost",int(w.get("report_count",w.reports.size()))-wins)
-	section("history")
-	for j in range(w.history.size()-1,-1,-1):
-		var daily=w.history[j]
-		row(g.catalog.date(daily.day),"−%d MBT / −%d BETA"%[daily.losses.mbt,daily.losses.beta])
-	for i in range(g.world.reports.size()-1,-1,-1):
-		var r=g.world.reports[i]
-		row(g.catalog.date(r.day),name_of(r.node)+"  "+t("pyrrhic" if r.get("pyrrhic",false) else "win" if r.win else "loss"))
-		if w.mode=="multiplayer" and r.get("delta") is Dictionary:
-			var d=r.delta
-			if d.get("active_pilots",0)>0:
-				row("sectorShare","%d / %d · %.1f%%"%[d.sector_pilots,d.active_pilots,100.0*d.sector_pilots/d.active_pilots])
-			row("warDelta","%+.0f%% · %.1f%% ×"%[d.control,d.weight*100],BRIGHT[1])
-			row("killsDelta","%d / %d"%[r.beta,d.kills])
-			row("opNumber","%d → %d  /  #%d"%[d.launch_day,r.day,d.operation])
-		if r.get("bonus",false): row("secondary",t("reward"))
-		if r.get("setback",false): row("danger",t("counter"))
-	if g.world.reports.is_empty(): row("none")
-	section("key")
-	for k in ["routes","forecast","actual","axes"]: row(k)
-	if spec.has("intelligence"):
-		for key in ["intelArrows","intelCut","intelEyes"]: row(key)
+					for u in spec.mix: row(u,"%d%%"%roundi(p.op.changes.get("wave_"+u,spec.mix[u])*100))
+				else: row("intel",t("intelBlind"),SHROUD)
+			elif sight(n)==0: row("intel",t("intelBlind"))
+			else: row(g.blocked[selected] if g.blocked.has(selected) else "played" if selected in w.played else "short" if n.beta>=10 else "idle")
+		else: row("pickSector")
+		section("orders")
+		for tier in [2,1,0]:
+			for k in g.plans:
+				var order=g.plans[k]
+				if order.priority==tier: row("P%d  "%(3-tier)+name_of(k),t(order.kind)+("  L%d"%order.level if order.level>0 else "  ?"),BRIGHT[2+tier])
+		if g.plans.is_empty(): row("recoverHint" if g.own_flight!="" else "nooffers")
+	elif view==3:
+		section("pressure")
+		if forecasts.is_empty(): row("none")
+		for line in forecasts: row(name_of(line.from),"→  "+name_of(line.to),BRIGHT[4] if line.beta else BRIGHT[1])
+		section("lossesToday")
+		if f.is_empty(): row("none")
+		else:
+			row("wave",t("intelBlind") if sight(w.nodes[spec.beach])<2 else "+%d BETA"%f.wave,BRIGHT[4])
+			for id in f.get("opened",[]): row("sectorOpened",name_of(id),BRIGHT[2])
+			for id in f.get("closed",[]): row("sectorClosed",name_of(id),SUB)
+			if f.supply!=null:
+				row("supply","+"+digits(personnel(f.supply))+" "+t("uf_personnel"))
+				row("ammo","+%d"%f.supply.ammo)
+				row("airframes","+%d"%f.supply.tsf)
+			if f.reserve!=null: row(name_of(f.reserve.node),"+"+digits(personnel(f.reserve))+" "+t("uf_personnel"),GREEN)
+			if not f.get("deliveries",[]).is_empty(): section("uf_replacements")
+			for leg in f.get("deliveries",[]):
+				row(name_of(leg.from if leg.from else g.director.spec.base)+" → "+name_of(leg.to),"+%d / %d / %d"%[leg.infantry,leg.logistics,leg.aircraft],GREEN)
+			for battle in f.battles:
+				row(name_of(battle.node),"%+d%%   −%d BETA"%[battle.change,battle.beta],GREEN if battle.change>=0 else BRIGHT[4])
+				if battle.air: row("support",name_of(battle.node))
+				if not battle.supplied: row("short",name_of(battle.node))
+		section("moves")
+		var moves=f.get("moves",[])
+		if moves.is_empty(): row("none")
+		for m in moves:
+			row(name_of(m.from)+" → "+name_of(m.to),"%d BETA"%m.beta if m.beta else digits(m.personnel)+" "+t("uf_personnel") if m.has("personnel") else t("columnMove"),BRIGHT[4] if m.beta else BRIGHT[1])
+	elif view==4:
+		var wins=0
+		for r in w.reports: wins+=int(r.win)
+		section("losses")
+		row("uf_combined",digits(personnel(w.totals)))
+		row("BETA",digits(w.totals.beta))
+		wins=int(w.get("wins",wins))
+		row("won",wins)
+		row("lost",int(w.get("report_count",w.reports.size()))-wins)
+		section("history")
+		for j in range(w.history.size()-1,-1,-1):
+			var daily=w.history[j]
+			row(g.catalog.date(daily.day),"−%d %s / −%d BETA"%[personnel(daily.losses),t("uf_personnel"),daily.losses.beta])
+		for i in range(g.world.reports.size()-1,-1,-1):
+			var r=g.world.reports[i]
+			row(g.catalog.date(r.day),name_of(r.node)+"  "+t("pyrrhic" if r.get("pyrrhic",false) else "win" if r.win else "loss"))
+			if w.mode=="multiplayer" and r.get("delta") is Dictionary:
+				var d=r.delta
+				if d.get("active_pilots",0)>0:
+					row("sectorShare","%d / %d · %.1f%%"%[d.sector_pilots,d.active_pilots,100.0*d.sector_pilots/d.active_pilots])
+				row("warDelta","%+.0f%% · %.1f%% ×"%[d.control,d.weight*100],BRIGHT[1])
+				row("killsDelta","%d / %d"%[r.beta,d.kills])
+				row("opNumber","%d → %d  /  #%d"%[d.launch_day,r.day,d.operation])
+			if r.get("bonus",false): row("secondary",t("reward"))
+			if r.get("setback",false): row("danger",t("counter"))
+		if g.world.reports.is_empty(): row("none")
+	else: guide_rows(w,spec)
 	page=clampi(page,0,maxi(0,rows.size()-COUNT))
 
 func report_panel():
 	box(1184,80,400,670,INK)
 	box(1185,81,398,64,Color("411122"))
-	label(1202,121,t("state"),23,IVORY,165)
+	label(1202,121,t("unitRoster" if roster_open else "state"),23,IVORY,165)
 	box(1380,94,185,39,IVORY)
 	label(1386,122,t("language")+"  ▾",21,INK,173,1)
 	if choice:
@@ -715,13 +972,28 @@ func report_panel():
 			var code=codes[j+offset]
 			label(1206,178+j*39,code.to_upper()+"    "+g.catalog.languages[code].get("language",code),22,GREEN if code==g.catalog.lang else IVORY,350)
 		return
+	if roster_open:
+		var k=g.squadrons.units[unit_index].stats.node if unit_index>=0 else ""
+		panel.draw_rect(GO_NODE,BRIGHT[1] if city.has(k) else Color("322431"))
+		label(1266,180,t("locateUnit") if city.has(k) else t("squadronless" if unit_index==-1 else "noEngagements"),18,SEA if city.has(k) else SUB,280,1)
+	for i in VIEWS.size():
+		if roster_open: break
+		var rect=tab_box(i)
+		panel.draw_rect(rect,IVORY if view==i else Color("322431"))
+		label(rect.position.x+4,rect.position.y+23,t(VIEWS[i]),18,INK if view==i else IVORY,118,1)
 	for i in mini(COUNT,rows.size()-page):
 		var r=rows[i+page]
-		var y=154+i*39
+		var y=226+i*39
 		if r.size()==4:
 			draw_flag(r[3],1205,y+7,38)
 			label(1253,y+15,r[0],16,IVORY,295)
 			label(1253,y+32,r[3]+"   /   "+r[1],15,SUB,295)
+		elif r.size()>4 and r[4] is String:
+			label(1205,y+20,r[0],18,SUB,230)
+			label(1446,y+20,r[1],20,r[2],102,2)
+			box(1205,y+26,344,7,Color("453445"))
+			box(1205,y+26,3.44*r[3],7,r[2])
+			box(1376,y+22,2,15,IVORY)
 		elif r.size()>4:
 			counter(Vector2(1221,y+21),r[3],r[4],1.0)
 			label(1244,y+25,r[0],18,SUB,124)
@@ -733,9 +1005,9 @@ func report_panel():
 			label(1205,y+25,r[0],21,SUB,345 if r[1]=="" else 171)
 			label(1378,y+25,r[1],21,r[2],171,2)
 			rule(1205,y+34,1548,y+34,Color("38252b"),1)
-	box(1566,153,6,585,Color("50323a"))
-	var h=585.0*COUNT/maxi(COUNT,rows.size())
-	box(1566,153+(585-h)*page/maxi(1,rows.size()-COUNT),6,h,IVORY)
+	box(1566,226,6,507,Color("50323a"))
+	var h=507.0*COUNT/maxi(COUNT,rows.size())
+	box(1566,226+(507-h)*page/maxi(1,rows.size()-COUNT),6,h,IVORY)
 
 func vector(a,b,c,forecast):
 	var d=a.direction_to(b)
@@ -788,6 +1060,18 @@ func markers(report):
 			break
 	for k in order: nameplate(k,used)
 	for k in city: symbol(k,city[k],contact_color(g.world.nodes[k]))
+	var badges_by_node={}
+	for unit in g.squadrons.get("units",[]):
+		var node=unit.stats.node
+		if not city.has(node): continue
+		if not badges_by_node.has(node): badges_by_node[node]=[]
+		badges_by_node[node].append("%02d"%int(unit.id+1))
+	for node in badges_by_node:
+		var ids=badges_by_node[node]
+		var mark="TSF "+"·".join(ids) if ids.size()<=2 else "TSF ×%d"%ids.size()
+		var p=city[node]+Vector2(0,-30)/zoom
+		panel.draw_rect(Rect2(p-Vector2(38,10)/zoom,Vector2(76,20)/zoom),GREEN)
+		label(p.x-37/zoom,p.y+5/zoom,mark,maxi(6,roundi(14/zoom)),SEA,74/zoom,1)
 
 
 func insets(r):
@@ -795,7 +1079,7 @@ func insets(r):
 	box(16,750,1568,44,INK)
 	for x in [523,1040]: rule(x,750,x,944)
 	for y in [750,794]: rule(16,y,1584,y)
-	label(16,781,t("key"),23,IVORY,507,1)
+	label(16,781,t("key")+"   ›   "+t("guideTab"),23,IVORY,507,1)
 	label(523,781,t("forces"),23,IVORY,517,1)
 	label(1040,781,t("after"),23,IVORY,544,1)
 	for i in 6:
@@ -810,24 +1094,28 @@ func insets(r):
 		label(x+59,y,t(LEVEL[i] if i<5 else "flight"),20,IVORY,170)
 	var deployed=0
 	var beta=0
+	var covered=0
 	for i in g.rules.KEYS.size():
 		var k=g.rules.KEYS[i]
 		var n=g.world.nodes[k]
 		deployed+=personnel(n)
-		beta+=int(n.beta)
+		if sight(n)>0:
+			beta+=int(n.beta)
+			covered+=1
 		var span=470.0/city.size()
 		var x=552+i*span
 		box(x,855,span-minf(10,span*.15),45,Color("252439"))
 		var h=n.control*0.45
-		box(x,900-h,span-minf(10,span*.15),h,BRIGHT[g.rules.threat(n)])
+		box(x,900-h,span-minf(10,span*.15),h,contact_color(n))
 		label(x,924,g.sectors[k].letter if city.size()>8 else "%s  %d%%"%[g.sectors[k].letter,n.control],17,IVORY,span-minf(10,span*.15),1)
-	label(551,834,"%s %s / %s%s BETA"%[digits(deployed),t("uf_personnel"),"~" if g.director.spec.has("intelligence") else "",digits(beta)],22,IVORY,275)
-	label(834,834,t("control").to_upper(),18,SUB,177,2)
+	rule(552,877.5,1022,877.5,Color(IVORY,0.7),1.0)
+	label(551,834,"%s %s / %s%s BETA"%[digits(deployed),t("uf_personnel"),"~" if covered>0 and g.director.spec.has("intelligence") else "",digits(beta) if covered>0 else "?"],22,IVORY,275)
+	label(834,834,t("control").to_upper()+" · 50%",18,SUB,177,2)
 	var w=g.world
 	if not w.front.is_empty() and (r.is_empty() or r.day<=w.front.day):
 		var f=w.front
-		label(1064,830,g.catalog.date(f.day)+"   /   "+t("wave")+" +%d"%f.wave,21,IVORY,488)
-		label(1064,865,"−%d MBT    −%d MLRS    −%d TSF    −%d BETA"%[f.losses.mbt,f.losses.mlrs,f.losses.tsf,f.losses.beta],20,SUB,488)
+		label(1064,830,g.catalog.date(f.day)+"   /   "+t("wave")+(" +%d"%f.wave if sight(w.nodes[g.director.spec.beach])==2 else " ?"),21,IVORY,488)
+		label(1064,865,"−%d %s    /    −%d BETA"%[personnel(f.losses),t("uf_personnel"),f.losses.beta],20,SUB,488)
 		label(1064,905,t("moves")+"   %d"%f.moves.size(),20,IVORY,488)
 	elif r.is_empty():
 		label(1064,838,g.director.spec.formation,22,IVORY,482)
@@ -837,7 +1125,7 @@ func insets(r):
 		label(1064,830,name_of(r.node)+"   /   "+t("pyrrhic" if r.get("pyrrhic",false) else "win" if r.win else "loss")+"   /   "+t(g.director.PRIORITY[r.priority]),21,IVORY,488)
 		var d=r.get("delta")
 		var losses=[d.tanks,d.guns,d.aircraft,d.kills] if d is Dictionary else [r.mbt,r.mlrs,r.tsf,r.beta]
-		label(1064,868,"−%d MBT   −%d MLRS   −%d TSF   −%d BETA"%losses,20,IVORY,488)
+		label(1064,868,"−%d %s   /   −%d BETA"%[4*losses[0]+3*losses[1]+losses[2],t("uf_personnel"),losses[3]],20,IVORY,488)
 		label(1064,909,t("ammo")+"  %+d     /     "%r.ammo+t("control")+"  %+d%%"%(r.after.control-r.before.control),19,SUB,488)
 
 func status():
@@ -870,12 +1158,17 @@ func render():
 	panel.draw_set_transform(origin,0,Vector2.ONE*scale_ui)
 	box(16,16,1568,960,INK)
 	box(16,16,322,64,IVORY)
-	label(26,62,"UnitedFront",40,INK,302,1)
-	label(353,59,t(g.director.spec.title),29,IVORY,815,1)
+	if g.squadrons.is_empty(): label(26,62,"UnitedFront",40,INK,302,1)
+	else:
+		panel.draw_rect(SWITCH,INK)
+		label(34,57,("‹   "+t("tacMap") if roster_open else t("tsfUnits")+"   ›"),21,IVORY,286,1)
+	label(353,59,"UnitedFront   /   "+t(g.director.spec.title),26,IVORY,815,1)
 	rule(1184,16,1184,750)
 	label(1195,57,g.catalog.date(g.world.day),26,IVORY,172,1)
 	label(1372,57,t("day")+"  %03d"%(g.catalog.day+int(g.world.day)-1),23,BRIGHT[2],194,1)
 	box(16,80,1168,670,SEA)
+	sheet.visible=not roster_open
+	if roster_open: draw_roster()
 	sheet.position=origin+MAP.position*scale_ui
 	sheet.scale=Vector2.ONE*scale_ui
 	sheet.queue_redraw()
@@ -892,7 +1185,7 @@ func render():
 		label(31,967,phase,19,BRIGHT[2],890)
 	else:
 		label(31,967,clock,20,BRIGHT[2],205)
-		label(243,967,t("hint")+"   "+g.catalog.lang.to_upper(),18,IVORY,681)
+		label(243,967,t("unitFooter" if roster_open else "hint")+"   "+g.catalog.lang.to_upper(),18,IVORY,681)
 	label(935,967,status(),18,BRIGHT[2],472,1)
 	label(1415,967,"F9    "+t("close"),18,IVORY,145,2)
 	panel.draw_rect(Rect2(16,16,1568,960),IVORY,false,3)

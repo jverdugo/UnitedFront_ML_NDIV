@@ -1,7 +1,7 @@
 {
   "id": "united_front",
   "name": "UnitedFront",
-  "version": "0.93.1",
+  "version": "0.100.0",
   "author": "UnitedFront contributors",
   "game_version": "0.7",
   "description": "Early prototype. Requires the UnitedFront service. Director and war atlas. F7 to connect. F9 at Sorties or multiplayer headquarters. L changes language. Restart after toggling."

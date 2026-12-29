@@ -15,18 +15,36 @@ sealed class Director(Scenario s,bool multiplayer=false,Config? cfg=null){
             Limit(w)?secured?("win","objectives_held"):("loss",baseHeld?"insufficient_objectives":"base_lost"):
             ("","");
     }
+    // Legacy boards have no personnel pools. Require maneuver and artillery there too.
+    readonly bool staffed=s.nodes.Values.Any(n=>n.infantry>0||n.logistics>0);
+    internal string Readiness(World w,Theater picture,string id){
+        var n=w.nodes[id];
+        if(w.phase!="active")return "closedFront";
+        if(n.control<60)return "lowControl";
+        if(!picture.Supplied(id)||w.stock.ammo<=0)return "needSupply";
+        if(staffed&&n.infantry<400)return "needInfantry";
+        if(staffed&&n.logistics<20)return "needTransport";
+        if(n.mlrs<2)return "needGuns";
+        if(n.mbt<12&&(!s.npc_flights||n.tsf<8))return "needMobile";
+        return "groupReady";
+    }
+    internal Move Column(string id,string dest,Node n)=>new(id,dest,
+        n.mbt>=12?Math.Min(10,n.mbt/4):0,0,
+        staffed?Math.Min(300,n.infantry/4):0,staffed?Math.Min(12,n.logistics/4):0,
+        Math.Clamp(n.mlrs/4,1,3),s.npc_flights&&n.tsf>=8?4:0);
     public List<Move> Intentions(World w){
         List<Move> moves=[];
         if(w.phase!="active")return moves;
+        var picture=new Theater(s,w);
         foreach(var (id,n) in w.nodes){
             if(n.level==4&&n.beta>=4000){
                 var destinations=n.links.OrderByDescending(k=>w.nodes[k].control).Take((id==s.beach||s.intelligence!=null)&&n.beta>=10000?2:1).ToArray();
                 int push=Math.Min(s.transfer,n.beta/(destinations.Length+1));
                 foreach(var b in destinations)if(push>=10)moves.Add(new(id,b,0,push));
-            }else if(n.control>=60&&n.mbt>=50){
+            }else if(Readiness(w,picture,id)=="groupReady"){
                 var dest=n.links.Where(k=>w.nodes[k].beta>=10&&w.nodes[k].control>0).MinBy(k=>w.nodes[k].control);
                 if(dest==null&&cfg?.reclaim==true)dest=n.links.Where(k=>w.nodes[k].beta<10&&w.nodes[k].control<50&&w.nodes[k].mbt==0).MinBy(k=>w.nodes[k].control);
-                if(dest!=null)moves.Add(new(id,dest,10,0));
+                if(dest!=null)moves.Add(Column(id,dest,n));
             }
         }
         return moves;
@@ -86,7 +104,7 @@ sealed class Director(Scenario s,bool multiplayer=false,Config? cfg=null){
         }
         foreach(var m in f.moves){
             var a=w.nodes[m.from]; var b=w.nodes[m.to];
-            a.beta-=m.beta; b.beta+=m.beta;a.mbt-=m.mbt;b.mbt+=m.mbt;
+            m.Transfer(a,b);
         }
         if(w.day>s.storm_days&&w.nodes[s.@base].control>=40){
             f.supply=Json.Clone(s.income);
@@ -137,14 +155,14 @@ sealed class Director(Scenario s,bool multiplayer=false,Config? cfg=null){
         foreach(var k in ordered){
             var n=w.nodes[k];
             if(n.beta<10){
-                if(n.mbt>0){
+                if(n.mbt>0||n.infantry>=100&&n.logistics>0){
                     int support=cfg?.reclaim==true&&stock.ammo>0?n.links.Count(k=>w.nodes[k].mbt>=10&&w.nodes[k].control>=50):0;
                     n.control=Math.Min(100,n.control+4+2*support);
                 }
                 continue;
             }
             int cost=2+n.mlrs/6;
-            bool supplied=theater.Supplied(k)&&stock.ammo>=cost&&n.mbt>0;
+            bool supplied=theater.Supplied(k)&&stock.ammo>=cost&&(n.mbt>0||n.infantry>=100&&n.logistics>0);
             if(supplied)stock.ammo-=cost;
             bool air=theater.Supplied(k)&&s.npc_flights&&n.tsf>=2&&stock.ammo>=4;
             if(air)stock.ammo-=4;

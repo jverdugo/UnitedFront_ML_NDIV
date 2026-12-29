@@ -59,7 +59,7 @@ setup.Validate(settings,maps,checkSave:false);
 if(tokens.TryGetValue("solo",out var solo))Json.Store(Path.Combine(stateRoot,"solo.token"),solo);
 var url=new Uri(cfg.listen);
 var metrics=settings.telemetryEnabled?new ServerTelemetry(stateRoot,cfg.mode,settings.telemetryMinutes):null;
-using var service=new Campaign(folder,cfg,scenario,maps,lang,DateTimeOffset.UtcNow,metrics);
+using var service=new Campaign(folder,cfg,scenario,maps,lang,DateTimeOffset.UtcNow,metrics,settings.squadrons,setup.Alternate(settings));
 using var tlsMetrics=settings.hosted && metrics!=null?HostedTls.Listen(metrics):null;
 var minimumClient=Version.Parse(settings.minimumClientVersion);
 if((scenario.intelligence!=null||scenario.nodes.Count+scenario.detachments.Count>24)&&minimumClient<new Version(0,93,0))
@@ -127,8 +127,11 @@ string Pilot(HttpContext ctx)=>(string)ctx.Items["pilot"]!;
 app.MapPost("/v1/team",(HttpContext ctx,TeamRequest request)=>{
     lock(gate)return Results.Json(service.Team(Pilot(ctx),request,DateTimeOffset.UtcNow),Json.Opt);
 });
-app.MapGet("/v1/board",(HttpContext ctx,string? known)=>{
-    lock(gate)return Results.Json(service.Board(Pilot(ctx),DateTimeOffset.UtcNow,known),Json.Opt);
+app.MapPost("/v1/squadron",(HttpContext ctx,SquadronRequest request)=>{
+    lock(gate)return Results.Json(service.Squadron(Pilot(ctx),request,DateTimeOffset.UtcNow),Json.Opt);
+});
+app.MapGet("/v1/board",(HttpContext ctx,string? known,long? roster)=>{
+    lock(gate)return Results.Json(service.Board(Pilot(ctx),DateTimeOffset.UtcNow,known,roster),Json.Opt);
 });
 app.MapPost("/v1/presence",(HttpContext ctx)=>{
     lock(gate)service.Pulse(Pilot(ctx),DateTimeOffset.UtcNow);
@@ -160,7 +163,7 @@ var worker=Task.Run(async ()=>{
         lock(gate)service.Tick(DateTimeOffset.UtcNow);
     }}catch(OperationCanceledException){} catch(Exception e){Console.Error.WriteLine(e.Message);app.Lifetime.StopApplication();}
 });
-Console.WriteLine($"UnitedFront • {cfg.mode} • {scenario.title} • {cfg.listen}");
+Console.WriteLine($"UnitedFront • {cfg.mode} • {service.Title} • {cfg.listen}");
 Console.WriteLine("Run with --setup while stopped to configure hosting.");
 if(settings.lan)Console.WriteLine($"Private guest endpoint http://{settings.lanAddress}:{settings.lanPort}");
 if(settings.hosted)Console.WriteLine($"Player endpoint https://{settings.address}:{settings.port}");

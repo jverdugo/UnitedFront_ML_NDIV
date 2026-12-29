@@ -21,7 +21,7 @@ dotnet run --project Engine/UnitedFront.csproj -- --setup
 ~~~
 
 2. Open **http://127.0.0.1:5090** on that computer and enter the temporary key shown in the console. For a headless host, forward local port 5090 to the same loopback port through SSH. Keep this page private. The key changes each time setup starts.
-3. In **Campaign** choose Japan1998 or kyoto98, a campaign ID, mission language, minutes per day and claim lifetime. Under **Scenario rules** edit the starting forces, economy, NPC flights, front nodes, reinforcements, priorities and extensions. Changing templates replaces unsaved rule edits. Use a fresh campaign ID for different rules or language.
+3. In **Campaign** choose Japan1998Front, Japan1998 or kyoto98, a campaign ID, mission language, minutes per day and claim lifetime. Under **Scenario rules** edit the starting forces, economy, NPC flights, front nodes, reinforcements, priorities and extensions. Changing templates replaces unsaved rule edits. Use a fresh campaign ID for different rules or language.
 4. In **API & TLS** keep the local port at 5088 for the default client. Each player gets 120 requests per minute by default. A 429 response triggers a retry. Leave hosting off for solo play.
 5. For a shared campaign, complete the HTTPS and invite steps below. Click **Save configuration**. Stop setup with Ctrl+C. Start **Start-UnitedFront.cmd** or run the following command. The campaign advances while this service runs. Setup and gameplay cannot run together on the same state directory.
 
@@ -128,4 +128,4 @@ Choose **Connection report** and read the disclosure. Cancel leaves the preview 
 
 The report omits addresses, names, paths, tokens, player IDs, raw headers, response bodies and certificate contents. It cannot identify the exact certificate error. Closing clears the preview. Copying places text on the system clipboard, which may retain history. Sharing is manual.
 
-Use client and director 0.93.0 for Japan1998Front. Finish flights before changing scenarios. Load the 25-sector preset in Setup for a separate multiplayer campaign with 90 two-hour days.
+Use matching 0.100.0 builds for squadron statistics. The 25-sector preset enables [scenario rotation](CONFIGURATION.md#scenario-rotation). Finish flights before changing scenarios. Load the 25-sector preset in Setup for a separate multiplayer campaign with 90 two-hour days.

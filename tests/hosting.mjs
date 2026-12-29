@@ -51,7 +51,7 @@ function board(token,version){
       ca:readFileSync(file('cert.pem')),headers:{Authorization:'Bearer '+token,...(version?{'X-UF-Client':version}:{})}
     },res=>{
       if(version && [200,409].includes(res.statusCode)){
-        assert.equal(res.headers['x-uf-director'],'0.93.1')
+        assert.equal(res.headers['x-uf-director'],'0.100.0')
         assert.equal(res.headers['x-uf-min-client'],'0.93.0')
       }
       res.resume();resolve(res.statusCode)}).on('error',reject)
@@ -89,7 +89,7 @@ try {
   assert.equal(online.director.mode,'multiplayer')
   assert.equal((await admin('/save',{...current,director:{...current.director,final_minutes:-1}})).status,400)
   assert.equal(current.minimumClientVersion,'0.91.2')
-  assert.equal((await admin('/save',{...current,minimumClientVersion:'0.93.10'})).status,400)
+  assert.equal((await admin('/save',{...current,minimumClientVersion:'0.100.1'})).status,400)
   assert.equal(current.telemetryEnabled,false)
   assert.equal(current.telemetryMinutes,30)
   for(const telemetryMinutes of [0,1441])

@@ -43,6 +43,7 @@ jobs:
       - name: Check browser scripts and two-player HTTPS
         run: |
           node --check Engine/Setup/app.js
+          node tests/squadrons.mjs Engine/bin/Release/net10.0/UnitedFront.dll
           node tests/recovery.mjs Engine/bin/Release/net10.0/UnitedFront.dll
           node tests/hosting.mjs Engine/bin/Release/net10.0/UnitedFront.dll
       - name: Package player mod
@@ -111,4 +112,4 @@ jobs:
             (cd "UnitedFront-$component" && zip -qr "../UnitedFront-$GITHUB_REF_NAME-$component.zip" .)
           done
           sha256sum *.zip > SHA256SUMS.txt
-          gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease --title "UnitedFront $GITHUB_REF_NAME" --notes "Joining a host? Download Mod. Hosts choose Server-Windows-x64 or Server-Linux-x64. [Linux setup](https://github.com/$GH_REPO/blob/$GITHUB_REF_NAME/docs/LINUX.md). Solo players need Mod and Server-Windows-x64. Private LAN / VPN hosting is optional and requires 0.93.1 on both ends. Use a trusted LAN or encrypted VPN. Keep HTTPS for public servers. Existing 0.93.0 saves are compatible. [Hosting](https://github.com/$GH_REPO/blob/$GITHUB_REF_NAME/docs/HOSTING.md#private-lan-or-vpn). See [installation](https://github.com/$GH_REPO/blob/$GITHUB_REF_NAME/docs/INSTALLATION.md)." *.zip SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease --title "UnitedFront $GITHUB_REF_NAME" --notes "Joining a host? Download Mod. Hosts choose Server-Windows-x64 or Server-Linux-x64. [Linux setup](https://github.com/$GH_REPO/blob/$GITHUB_REF_NAME/docs/LINUX.md). Solo players need Mod and Server-Windows-x64. Use matching 0.100.0 builds for squadron scoring and the Kyoto atlas. The expanded multiplayer preset rotates both fronts. Back up saves and use a fresh campaign ID for changed scenario rules. [Hosting](https://github.com/$GH_REPO/blob/$GITHUB_REF_NAME/docs/HOSTING.md#private-lan-or-vpn). See [installation](https://github.com/$GH_REPO/blob/$GITHUB_REF_NAME/docs/INSTALLATION.md)." *.zip SHA256SUMS.txt

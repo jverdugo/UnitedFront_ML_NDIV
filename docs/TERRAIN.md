@@ -2,7 +2,7 @@
 
 The director loads Engine/terrain.json from its installation directory. It needs no game files. The chart provides nine candidate sites per supported terrain for forward and rear posts, relay, garrison, armor, rocket battery, NPC flight, scout and enemy cluster. The combat template decides which sites it uses. Map coordinates are [x,z] in metres with east and south positive. Height is sampled in metres and clearance is the screened horizontal half-width.
 
-A chart is selected by terrain zone and friendly origin after the mission variant has been chosen. The same zone can have several base operations. An uncharted origin uses legacy offsets and stationary armor. The current rotation covers all 11 zones. Template choices are configured in Engine/maps/basin.json and shiomi.json. Existing saves include the map list and language in their rules fingerprint. Use a separate campaign ID for 0.93.0 and preserve the original save.
+A chart is selected by terrain zone and friendly origin after the mission variant has been chosen. The same zone can have several base operations. An uncharted origin uses legacy offsets and stationary armor. The current rotation covers all 11 zones. Template choices are configured in Engine/maps/basin.json and shiomi.json. Existing saves include the map list and language in their rules fingerprint. When changing map rules, use a separate campaign ID and preserve the original save.
 
 | Terrain | Mission source | Role |
 | --- | --- | --- |
@@ -26,4 +26,20 @@ The generator rotates between the game's opening, a screened ground start and an
 
 Each axis has a start, a screen position, a ridge position and an approach point. These are tactical roles assigned to clear terrain. Three timed wave sets change the battle direction, with supply drops during transitions. F9 shows phase coordinates. Scripted templates move the map marker as the fight progresses. Native operations retain their own flight guidance and get radio coordinates to avoid trapping the AI leader. A pilot can fight away from a waypoint. The optional scout bonus still requires proximity.
 
-Priority controls target combat duration (15, 21 or 27 minutes). Each phase lasts approximately one third. Native attack objectives can resolve earlier or later. Rear-post recovery cannot order an early return. Times are design targets pending player measurements. Wide-area points do not certify vehicle paths. Armor movement stays restricted to the measured local lanes.
+Priority controls target combat duration (10, 15 or 20 minutes). Each phase lasts approximately one third. Native attack objectives can resolve earlier or later. Rear-post recovery cannot order an early return. Times are design targets pending player measurements. Wide-area points do not certify vehicle paths. Armor movement stays restricted to the measured local lanes.
+
+## Wave pacing and Laser screens
+
+Combat targets remain 10, 15 and 20 minutes. The three sector clocks accelerate through the sortie. Intervals are scheduled spawn times in seconds, before travel time and population limits.
+
+| Priority | Opening / middle / final | Lasers per regular escort | Flank interval |
+|---|---|---:|---:|
+| P3 | 30 / 28 / 26 | 2 | 150 s |
+| P2 | 25 / 23 / 21 | 3 | 135 s |
+| P1 | 20 / 18 / 16 | 4 | 120 s |
+
+The first flank starts 60–80 seconds after the combat beat, sooner if intelligence is poor. A heavy vanguard heads for the flight. On alternating flanks, a mixed formation with Laser-class follows from the same point eight seconds later. The mission seed determines which flank starts the pattern. At least one flank is a plain heavy push without attached Lasers. Other BETA already on the map can still be present. Each formation has its own population gate, so actual spacing varies. The second formation includes its own escort even if the vanguard is delayed. A separate heavy guard holds the optional battery site eight seconds before activation, including Seawall. No Laser kill is required for extraction.
+
+Once per mission the generator rolls for a special group (approximately 10% P3, 20% P2, 30% P1). On success it uses an interior flank without a regular Laser escort. Eight seconds after the scheduled vanguard, a mixed reserve herd with 6–8 Laser-class advances on the front position. Ten seconds later a heavy rear guard follows the same path. Both are optional combat encounters. This uses the Mission Kit herd limit of 16 Lasers, leaving ordinary wave sets within their four-Laser limit.
+
+Each phase stops its predecessor from sending delayed waves. BETA already deployed keep fighting. Map-wide and local population limits throttle new formations when players are struggling. Individual simulation caps are unchanged. The mission rotation check verifies the 4,000-unit formation budget, escort timing, phase coverage and optional guards across all variants.

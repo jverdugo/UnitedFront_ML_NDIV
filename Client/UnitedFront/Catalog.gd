@@ -19,7 +19,10 @@ func setup(g):
 		var clean={}
 		for k in base:
 			var value=data.get(k)
-			if value is String and not value.strip_edges().is_empty() and value.count("%d")==base[k].count("%d") and not value.replace("%d","").contains("%"): clean[k]=value
+			if value is String and not value.strip_edges().is_empty() and value.count("%d")==base[k].count("%d"):
+				# Formatted translations only accept %d. Plain labels may include literal percentages.
+				if base[k].contains("%d") and value.replace("%d","").contains("%"): continue
+				clean[k]=value
 		languages[file.get_basename()]=clean
 	var code=config.get("language","auto")
 	if FileAccess.file_exists(PREF): code=FileAccess.get_file_as_string(PREF).strip_edges()

@@ -1,6 +1,6 @@
 UnitedFront player mod for Never Die in Vain
 
-Version 0.93.0 is required for the expanded 25-sector front.
+Version 0.93.0 or later is required for the expanded 25-sector front.
 Update both client folders. F7 shows version compatibility. A connection report
 requires confirmation and stays local until you copy and share it.
 
@@ -28,6 +28,6 @@ original director before changing servers.
 
 https://github.com/jverdugo/UnitedFront_ML_NDIV/blob/main/docs/INSTALLATION.md
 
-For private multiplayer with 0.93.1, join the host’s trusted LAN or encrypted VPN.
+For private multiplayer with 0.100.0, join the host’s trusted LAN or encrypted VPN.
 In F7 choose Private LAN / VPN and enter the host IPv4 and port (default 5089).
 The host must list your LAN or VPN address in Setup. No invite is required.
