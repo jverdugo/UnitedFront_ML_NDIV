@@ -78,3 +78,10 @@ last-war.json
 **/private/
 **/secrets/
 known_hosts
+
+# Offline survey outputs
+*.survey
+**/zone-*/network.json
+**/uf-survey-*/
+Tools/Survey/output/
+Tools/Survey/cache/

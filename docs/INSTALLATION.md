@@ -4,7 +4,7 @@
 
 ## Windows release
 
-Use the 0.92.0 client for the expanded front. A hosted director can refuse older clients. Check F7 after upgrading. You do not need to share a token or your configuration file to report a connection error.
+Use the 0.93.0 client for the expanded front. A hosted director can refuse older clients. Check F7 after upgrading. You do not need to share a token or your configuration file to report a connection error.
 
 [Published builds](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases) · Players download Mod. Hosts choose the matching Windows or Linux x64 archive
 
@@ -79,7 +79,7 @@ Use the Ready Room board or **Custom Missions → Yours**. Select **Fly**. Watch
 1. Close NDIV and the director. Back up your game profile, override.cfg, client and private director state. Keep the old release folder until you have verified the upgrade.
 2. Extract the new director into a fresh folder. Install the matching client on every participating computer. For alpha.3 and alpha.4, the two autoload names above are unchanged. For older versions, replace the previous campaign autoloads and move the previous mod entry outside the active mods folder. Leave unrelated mods intact.
 3. For default storage, use the **UnitedFront** folder in the service account’s local application data. If migrating from a differently named folder, copy the complete saved state only to an unused destination. Keep the world, signing key, settings and player registry together. Preserve UF_STATE if configured.
-4. **0.92.0 upgrade** — Keep the campaign ID, settings and rules to resume. To start the 90-day test separately, select **Setup → Campaign → Load 25-sector front**, review and save. Keep the prior release and its state backup together for rollback.
+4. **0.93.0 upgrade** — Back up the previous installation and state. The map rules changed. Use a new campaign ID. For the 90-day test, select **Setup → Campaign → Load 25-sector front**, review and save. Keep the prior release and its state backup together for rollback.
 5. Start the director and check the board on F9. A matching scenario and campaign ID resume that world. Choose a new ID for a clean test. Confirm F7 and the lobby handshake before a shared sortie.
 
 Disable the entry in MODS and restart NDIV to stop the client. Stop the director separately with Ctrl+C. To revert a manual install, restore the backed-up folders and the matching configuration. Never overwrite another mod's changes to the same configuration file.

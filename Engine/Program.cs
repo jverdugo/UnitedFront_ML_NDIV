@@ -13,9 +13,9 @@ if(modeArg>=0){
         throw new ArgumentException("Use --mode singleplayer or --mode multiplayer");
     settings=settings with{director=settings.director with{mode=args[modeArg+1]}};
 }
-if(args.Contains("--front92")){
+if(args.Contains("--front93")){
     settings=settings with{hosted=false,rules=setup.Template("Japan1998Front"),
-        director=settings.director with{mode="singleplayer",scenario="Japan1998Front",campaign="Front92"}};
+        director=settings.director with{mode="singleplayer",scenario="Japan1998Front",campaign="Front93"}};
 }
 var cfg=settings.director;
 foreach(var id in new[]{cfg.scenario,cfg.campaign,cfg.language})
@@ -62,8 +62,8 @@ var metrics=settings.telemetryEnabled?new ServerTelemetry(stateRoot,cfg.mode,set
 using var service=new Campaign(folder,cfg,scenario,maps,lang,DateTimeOffset.UtcNow,metrics);
 using var tlsMetrics=settings.hosted && metrics!=null?HostedTls.Listen(metrics):null;
 var minimumClient=Version.Parse(settings.minimumClientVersion);
-if((scenario.intelligence!=null||scenario.nodes.Count+scenario.detachments.Count>24)&&minimumClient<new Version(0,92,0))
-    minimumClient=new Version(0,92,0);
+if((scenario.intelligence!=null||scenario.nodes.Count+scenario.detachments.Count>24)&&minimumClient<new Version(0,93,0))
+    minimumClient=new Version(0,93,0);
 var builder=WebApplication.CreateBuilder(args);
 builder.WebHost.ConfigureKestrel(k=>{
     k.Limits.MaxRequestBodySize=16384;

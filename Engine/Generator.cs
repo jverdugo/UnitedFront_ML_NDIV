@@ -44,13 +44,15 @@ sealed class Generator(Scenario s, Dictionary<string,Terrain> maps, Dictionary<s
             seed=10000000+Convert.ToInt32(variant[..7],16)%90000000;
             rotation=seed;
         }
+        int cycle=rotation/(attack?m.attacks.Length:m.defenses.Length+1);
         if(attack)m=maps[m.attacks[rotation%m.attacks.Length]];
         else if(m.defenses.Length>0&&rotation%(m.defenses.Length+1)>0)
             m=maps[m.defenses[rotation%(m.defenses.Length+1)-1]];
         bool wall=m.@base=="seawall";
         bool wallDelivery=wall && escort;
         if(wall){kind="Defense";escort=false;}
-        int tanks=Math.Min(n.mbt,8-priority*2);
+        var chart=GroundSurvey.For(m);
+        int tanks=Math.Min(n.mbt,Math.Min(4,8-priority*2));
         bool freight=s.nodes[s.@base].facility==null||n.logistics>0;
         int guns=connected&&freight?Math.Min(n.mlrs,Math.Clamp((w.stock.ammo-cost)/3,0,2)):0;
         cost+=3*guns;
@@ -58,14 +60,30 @@ sealed class Generator(Scenario s, Dictionary<string,Terrain> maps, Dictionary<s
         cost+=npc;
         bool strike=(attack||escort)&&picture.AirCover(id)&&w.stock.ammo>=cost+3;
         if(strike)cost+=3;
-        int seconds=attack?0:escort?600:600+300*priority;
+        int seconds=900+360*priority;
+        bool scripted=m.beat=="deploy";
+        bool laserRaid=attack&&scripted&&m.zone is "sakaigawa" or "coast" or "kitayama";
+        if(scripted&&chart==null)throw new InvalidDataException("Missing battle area "+m.zone);
         int quota=120+60*priority;
-        var grade=new[]{"C","B","A","S"}[n.level-1];
+        var grade=scripted?"B":new[]{"C","B","A","S"}[n.level-1];
         var a=m.allies;
         bool west=m.zone=="sakaigawa";
         int face=west?270:0;
         int[] Offset(int x,int z)=>west?[a[0]-z,a[1]+x]:[a[0]+x,a[1]-z];
+        int[] Site(string role,int x,int z)=>chart?.sites[role].at??Offset(x,z);
+        // Only repeat the formation and orders actually driven in this base operation.
+        var lane=chart?.Approach(m.@base,tanks,rotation);
+        var line=chart?.Fallback(rotation);
+        var drop=line?.supply.points[^1]??chart?.sites["front"].at??a;
+        object Armor(){
+            if(lane!=null)return new{kind="ally",type="mbt",count=tanks,at=lane.at,from=lane.from,orders="hold",face,reserve=true};
+            return new{kind="ally",type="mbt",count=tanks,at=Site("armor",-180,wall?190:45),orders="hold",face,reserve=true};
+        }
+        var axis=chart?.axes is {Length:>0} axes?axes[cycle%axes.Length]:null;
+        int launch=axis==null?0:(cycle%3+(chart!.axes!.Length%3==0?cycle/chart.axes.Length:0))%3;
         var place=new Dictionary<string,object>();
+        // Leaving start absent preserves the native pad, hangar or carrier.
+        if(launch!=0)place["insertion"]=new{kind="start",at=axis!.start,face};
         var events=new List<object>();
         void Event(string label,object when,params object[][] actions)=>
             events.Add(new{id=label,when,@do=actions});
@@ -75,23 +93,26 @@ sealed class Generator(Scenario s, Dictionary<string,Terrain> maps, Dictionary<s
         void After(string id,string parent,object when,params object[][] actions)=>
             events.Add(new{id,after=new[]{parent},when,@do=actions});
         object Radio(string label,int[] pos)=>$"{T(label)}  [{pos[0]}, {pos[1]}]";
-        int[] rear=Offset(0,-1250),front=Offset(0,180),relay=Offset(-620,-100);
-        int[] target=attack?Offset(1050,600):Offset(760,-100);
+        int[] rear=line?.post??Site("rear",0,-1250),front=Site("front",0,180),relay=Site("relay",-620,-100);
+        int[] target=attack?Site("cluster",1050,600):Site("scout",760,-100);
         place["rear"]=new{kind="fcp",at=rear,face};
+        if(!wall&&!escort&&line!=null&&n.infantry>=400)
+            for(int i=0;i<2;i++)place["picket"+i]=new{kind="defence",prefab="pillbox",at=line.flanks[i],facing=face};
         if(n.infantry>=100&&!attack)
-            place["garrison"]=new{kind="defence",prefab="pillbox",at=Offset(210,180),facing=face};
+            place["garrison"]=new{kind="defence",prefab="pillbox",at=Site("garrison",210,180),facing=face};
         if(strike)Event("air_support",Time(40),["bombers",attack?"op_cluster":"op_raiders",15]);
         if(n.defending!=null)Event("site",Time(6),["packsay","HQ",Radio("postHold",front)+" / "+n.name]);
         if(!escort)place["front"]=new{kind="fcp",at=front,face};
-        // Terrain is not available to the director. Screen an off-map delivery with the flight.
+        // Ground supply paths inform drop coordinates only. No truck movement gates success.
         if(escort){
-            Event("guide",Time(2),["objective",T("corridor",quota)]);
+            Event("guide",Time(2),["objective",T("corridor",quota,seconds/60)]);
             int side=rotation%2==0?1:-1;
             place["raiders"]=new{kind="herd",count=65+30*priority,at=Offset(side*1250,-850),
-                mix="light",orders="advance",route=new[]{a},reserve=true};
+                mix="light",orders="advance",route=new[]{drop},reserve=true};
             After("intercept","guide",new{t=8},["release","op_raiders"],["urgent","cp_op_flank"]);
             // Keep the existing telemetry event for a completed delivery.
-            After("arrived","guide",new{kills=quota},["supply_drop",a,3],["say","cp_op_supply_inbound"],["win"]);
+            After("delivery_window","guide",new{t=seconds-10},["say","cp_op_supply_inbound"]);
+            After("arrived","delivery_window",new{kills=quota},["supply_drop",drop,3],["say","cp_op_supply_inbound"],["win"]);
         }
         if(wall){
             // Seawall's timed mode disables physical breaches. Protect a real destructible post.
@@ -110,7 +131,7 @@ sealed class Generator(Scenario s, Dictionary<string,Terrain> maps, Dictionary<s
                 ["packsay","HQ",$"{Radio("wallLaser",hunt)} / {T(tanks>0?"wallArmor":"wallSupply")}"]);
             var reward=new List<object[]>{new object[]{"supply_drop",front,3}};
             if(tanks>0){
-                place["armor"]=new{kind="ally",type="mbt",count=tanks,at=Offset(-180,190),orders="hold",face,reserve=true};
+                place["armor"]=Armor();
                 reward.Add(["ally_spawn","op_armor"]);
             }
             if(guns>0)reward.Add(["barrage","op_rockets",Offset(0,1300),180,30]);
@@ -123,7 +144,7 @@ sealed class Generator(Scenario s, Dictionary<string,Terrain> maps, Dictionary<s
                 ["packsay","HQ",Radio("wallAlarm",front)]);
         }else{
             if(tanks>0)
-                place["armor"]=new{kind="ally",type="mbt",count=tanks,at=Offset(-180,45),from=Offset(-300,-1300),orders=attack?"advance":"hold",face,reserve=true};
+                place["armor"]=Armor();
 
             // Opportunity. Keep native navigation intact while the pilot chooses a diversion.
             if(escort)Event("brief",Time(16),["packsay","HQ",T("escortBonus",quota/2)]);
@@ -147,12 +168,13 @@ sealed class Generator(Scenario s, Dictionary<string,Terrain> maps, Dictionary<s
         After("setback","risk",Loss("post:op_relay",100),
             ["release","op_counter"],["packsay","HQ",T("counter")]);
 
-        // Only non-wall missions can end early through recovery.
+        // Recovery credit must never terminate the operation on its own.
         if(!wall && escort){
-            // The full target ends the sortie immediately. At six minutes salvage half the target.
-            After("fallback","guide",new{t=360},["objective",T("salvageRoute",quota/2)]);
+            // Allow the delivery to resolve before starting emergency extraction.
+            After("fallback","guide",new{t=seconds},["objective",T("salvageRoute",quota/2)]);
             After("regroup","fallback",new{t=0},["supply_drop"]);
             After("salvaged","regroup",new{kills=quota/2},["win"]);
+            After("cutoff","regroup",new{t=75},["lose"]);
         }else if(!wall){
             Event("primary",Time(3),["packsay","HQ",Radio("postHold",front)]);
             After("fallback","contact",Loss("post:op_front",100),
@@ -165,15 +187,15 @@ sealed class Generator(Scenario s, Dictionary<string,Terrain> maps, Dictionary<s
             string previous="regroup";
             for(int leg=1;leg<=3;leg++){
                 string check=leg==3?"salvaged":"hold"+leg;
-                object[] action=leg==3?["win"]:["supply_drop",rear,1];
+                object[] action=["supply_drop",rear,1];
                 After(check,previous,new{t=60},["packsay","HQ",$"{T("rear")} {leg}/3  [{rear[0]}, {rear[1]}]"],action);
                 previous=check;
             }
         }
-        if(guns>0)place["rockets"]=new{kind="ally",type="mlrs",count=guns,at=Offset(120,-450),orders="hold",face};
+        if(guns>0)place["rockets"]=new{kind="ally",type="mlrs",count=guns,at=Site("guns",120,-450),orders="hold",face};
         for(int i=1;i<=tanks;i++)Event("kya"+i,Loss("ally:op_armor",100*i/tanks),["packsay","HQ",$"MBT  -{i}/{tanks}"]);
         for(int i=1;i<=guns;i++)Event("ufgun"+i,Loss("ally:op_rockets",100*i/guns),["packsay","HQ",$"MLRS  -{i}/{guns}"]);
-        if(npc>0)place["support"]=new{kind="flight",at=Offset(-185,-105),count=npc,face,orders=attack||escort?"escort":"hold"};
+        if(npc>0)place["support"]=new{kind="flight",at=Site("support",-185,-105),count=npc,face,orders=attack||escort?"escort":"hold"};
         int groups=2+priority,cap=320+120*n.level;
         place["flank_gate"]=new{kind="spawn",at=Offset(rotation%2==0?-3200:3200,1900),pace="flank"};
         var flank=new{label="FLANK",start=false,size=60*n.level,mix=priority==2?"heavy":"light",first=0,every=75,waves=groups,max_alive=cap,toward=a,speed=15};
@@ -195,35 +217,80 @@ sealed class Generator(Scenario s, Dictionary<string,Terrain> maps, Dictionary<s
             }
         }
         Event("flank_on",Time(flankAt),["waves","flank","on"],["urgent","cp_op_flank"]);
-        Event("supply",Time((escort?120:330)+(connected&&freight?0:90)),["supply_drop"],["say","cp_op_supply_inbound"]);
+        Event("supply",Time((escort?120:330)+(connected&&freight?0:90)+Math.Min(60,(line?.supply.metres??0)/40)),["supply_drop",drop,1],["say","cp_op_supply_inbound"]);
+        // Three changing fronts. Never take control of a native flight's navigation.
+        var objectives=attack?new[]{axis?.screen??relay,axis?.ridge??target,axis?.gate??front}:
+            escort?new[]{axis?.screen??target,relay,drop}:new[]{front,relay,Site("garrison",210,180)};
+        if(laserRaid){
+            // The optional target is owned by this operation. No native nest counter or marker.
+            var nest=objectives[1];
+            place["battery"]=new{kind="laser",count=priority+2,at=nest,asleep=true};
+            Event("battery_in",Time(seconds/3+10),["wake","op_battery"],
+                ["packsay","HQ",Radio("optionalLaser",nest)]);
+            After("battery_down","battery_in",Loss("group:op_battery",100),
+                ["supply_drop",nest,2],["say","cp_op_supply_inbound"]);
+        }
+        var sets=new Dictionary<string,object>{{"flank",flank}};
+        for(int leg=0;leg<3;leg++){
+            string name="sector"+leg;
+            int[] point=objectives[leg];
+            int[] origin=leg switch{0=>axis?.gate??Site("cluster",1100,800),1=>axis?.ridge??Offset(-1400,1400),_=>axis?.screen??Offset(1550,1000)};
+            if(origin.SequenceEqual(point))origin=Site("cluster",1050,600);
+            place[name]=new{kind="spawn",at=origin,pace=name};
+            int gap=85-10*priority;
+            sets[name]=new{label="SECTOR "+(leg+1),start=false,size=(scripted?90:40)+priority*30+leg*20,
+                mix=leg==2?"heavy":leg==1?"mixed":"light",first=0,every=gap,waves=seconds/3/gap,max_alive=cap,toward=point,speed=15};
+            string order=$"{leg+1}/3  {T(attack?"hunt":escort?"corridorPoint":leg==1?"screen":"postHold")}  [{point[0]}, {point[1]}]";
+            var actions=new List<object[]>{new object[]{"waves",name,"on"},new object[]{"packsay","HQ",order}};
+            if(scripted){
+                actions.Add(["mark",point,$"WP {leg+1}"]);
+                if(!escort)actions.Add(["objective",attack?T("sweep",quota,seconds/60):T("sectorHold",seconds/60)]);
+            }
+            Event("phase"+leg,Time(12+leg*seconds/3),actions.ToArray());
+            if(leg>0)Event("cache"+leg,Time(20+leg*seconds/3),["supply_drop",point,1]);
+        }
+        if(scripted&&!escort){
+            if(attack){
+                Event("extract",Time(seconds),["say","cp_op_hold_line"]);
+                events.Add(new{id="rear_extract",after=new[]{"salvaged","extract"},when=new{t=0},@do=new[]{new[]{"win"}}});
+                After("clearance","extract",new{kills=quota},["win"]);
+                Event("withdraw",Time(seconds+90),["lose"]);
+            }else Event("relieved",Time(seconds),["win"]);
+        }
         var changes=new Dictionary<string,object>{
-            ["place"]=new{add=place},["events"]=events,["director"]=new{sets=new{flank}},
+            ["place"]=new{add=place},["events"]=events,["director"]=new{sets},
             ["active_cap"]=cap,["weather"]=new[]{"overcast","rain","clear","dusk","fog"}[rotation%5],
             ["wave_size"]=Math.Round(.6+.2*n.level,2),["wave_gap"]=Math.Round(1.3-.15*n.level,2)
         };
-        foreach(var (unit,share) in s.mix)changes["wave_"+unit]=share;
-        if(s.intelligence!=null){
-            // Keep the four supported wave shares normalized. Specialists use native switches.
-            var heavy=n.beta>=10000;
-            string strain=heavy?"destroyer":"warrior";
-            double shift=Math.Min(s.mix["tank"],Math.Min(.6-s.mix[strain],heavy ? .08 : .04));
-            changes["wave_tank"]=s.mix["tank"]-shift;
-            changes["wave_"+strain]=s.mix[strain]+shift;
-            if(w.day<=s.storm_days)changes["weather"]=rotation%2==0?"rain":"fog";
-        }
-        if(!attack){
-            changes["hold_s"]=seconds;
-            changes["endless"]=true;
-            if(m.@base=="seawall")changes["breach"]=false;
-            if(m.@base is "line_cull" or "seawall"){
-                changes["lasers"]=n.level>=2;
-                changes["heavy_lasers"]=n.level>=4||s.intelligence!=null&&n.beta>=10000;
-                changes["forts"]=priority==2;
+        if(launch==2)changes["insertion"]="orbital";
+        if(!scripted){
+            foreach(var (unit,share) in s.mix)changes["wave_"+unit]=share;
+            if(s.intelligence!=null){
+                // Keep the four supported wave shares normalized. Specialists use native switches.
+                var heavy=n.beta>=10000;
+                string strain=heavy?"destroyer":"warrior";
+                double shift=Math.Min(s.mix["tank"],Math.Min(.6-s.mix[strain],heavy ? .08 : .04));
+                changes["wave_tank"]=s.mix["tank"]-shift;
+                changes["wave_"+strain]=s.mix[strain]+shift;
+                if(w.day<=s.storm_days)changes["weather"]=rotation%2==0?"rain":"fog";
             }
+            if(!attack){
+                changes["hold_s"]=seconds+(escort?90:0);
+                changes["endless"]=true;
+                if(m.@base=="seawall")changes["breach"]=false;
+                if(m.@base is "line_cull" or "seawall"){
+                    changes["lasers"]=n.level>=2;
+                    changes["heavy_lasers"]=n.level>=4||s.intelligence!=null&&n.beta>=10000;
+                    changes["forts"]=priority==2;
+                }
+            }
+        }else{
+            changes.Remove("wave_size");
+            changes.Remove("wave_gap");
         }
         var signature=Json.Encode(new{w.campaign,w.deadline,w.day,id,priority,cost,seed,kind,m,changes});
         var uid=Sign(stream==null?signature:stream+"|"+signature)[..32];
-        var title=$"UnitedFront P{3-priority} {n.name} {kind} {uid[..12]}";
+        var title=$"UnitedFront P{3-priority} {n.name} {(laserRaid?"Laser Raid":kind)} {uid[..12]}";
         var body=Json.Encode(new{format="ndiv.variant.1",title,seed,m.@base,m.zone,grade,changes,
             _uf=new{server_id=ServerId,war_id=w.campaign,expires_at=w.deadline.ToUnixTimeMilliseconds(),campaign=w.campaign,mission=uid,issuer="united-front-service",node=id,day=w.day}});
         return new(id,kind,n.level,priority,cost,guns,npc,tanks,n.beta,groups,seconds,seed,w.turn,title,uid,Json.Digest(body),body,m.id,w.day,w.deadline.ToUnixTimeMilliseconds(),cap,wallDelivery);

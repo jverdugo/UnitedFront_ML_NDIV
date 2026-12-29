@@ -1,0 +1,16 @@
+{
+  "id": "valley",
+  "base": "open_kitayama",
+  "zone": "kitayama",
+  "beat": "deploy",
+  "allies": [
+    -300,
+    2400
+  ],
+  "enemy": [
+    -300,
+    1950
+  ],
+  "attacks": [],
+  "defenses": []
+}

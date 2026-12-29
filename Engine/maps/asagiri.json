@@ -1,0 +1,16 @@
+{
+  "id": "asagiri",
+  "base": "open_asagiri",
+  "zone": "asagiri",
+  "beat": "deploy",
+  "allies": [
+    0,
+    0
+  ],
+  "enemy": [
+    0,
+    -450
+  ],
+  "attacks": [],
+  "defenses": []
+}

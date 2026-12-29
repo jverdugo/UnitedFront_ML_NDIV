@@ -4,7 +4,7 @@ using System.Security.Cryptography.X509Certificates;
 
 record Settings(Config director, Scenario? rules=null, bool hosted=false, string address="", int port=5443, int requestsPerMinute=120, bool allowGuests=false, bool telemetryEnabled=false, int telemetryMinutes=30, string minimumClientVersion="0.91.2");
 sealed class Setup(string root,string state){
-    public const string Release="0.92.0";
+    public const string Release="0.93.0";
     public static Version? ParseRelease(string? text)=>text is {Length:<=17} && Regex.IsMatch(text,@"\A[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}\z") ? Version.Parse(text) : null;
     string FileName=>Path.Combine(state,"settings.json");
     public string Certificate=>Path.Combine(state,"hosted.pfx");
@@ -22,7 +22,7 @@ sealed class Setup(string root,string state){
     }
     Settings Expanded(Settings current){
         var preset=Online(current,Template("Japan1998Front"));
-        return preset with{director=preset.director with{scenario="Japan1998Front",campaign="Front92"},
+        return preset with{director=preset.director with{scenario="Japan1998Front",campaign="Front93"},
             minimumClientVersion=Release};
     }
     public Settings Read(){

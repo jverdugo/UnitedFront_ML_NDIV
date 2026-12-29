@@ -1,0 +1,16 @@
+{
+  "id": "ashfall",
+  "base": "ashfall_city",
+  "zone": "ashfall",
+  "beat": "deploy",
+  "allies": [
+    0,
+    0
+  ],
+  "enemy": [
+    0,
+    -450
+  ],
+  "attacks": [],
+  "defenses": []
+}

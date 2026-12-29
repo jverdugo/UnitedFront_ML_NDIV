@@ -2,8 +2,8 @@
 setlocal
 cd /d "%~dp0"
 if exist "Engine\UnitedFront.exe" (
-  "Engine\UnitedFront.exe" --front92
+  "Engine\UnitedFront.exe" --front93
 ) else (
-  dotnet run --project UnitedFront.csproj -- --front92
+  dotnet run --project UnitedFront.csproj -- --front93
 )
 if errorlevel 1 pause

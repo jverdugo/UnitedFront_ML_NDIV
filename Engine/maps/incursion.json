@@ -1,0 +1,16 @@
+{
+  "id": "incursion",
+  "base": "open_kunihara",
+  "zone": "kunihara",
+  "beat": "deploy",
+  "allies": [
+    150,
+    1950
+  ],
+  "enemy": [
+    150,
+    1500
+  ],
+  "attacks": [],
+  "defenses": []
+}

@@ -77,7 +77,7 @@ class Scenario {
         if(!mix.Keys.ToHashSet().SetEquals(["tank","warrior","destroyer","grappler"])||Math.Abs(mix.Values.Sum()-1)>0.00001||
             mix.Any(p=>p.Value<0||p.Value>(p.Key=="tank"?1:.6))) throw new InvalidDataException("Invalid BETA composition");
         foreach(var m in maps.Values)
-            if(m.@base.StartsWith("open_",StringComparison.OrdinalIgnoreCase)||string.IsNullOrWhiteSpace(m.beat)||
+            if((m.@base.StartsWith("open_",StringComparison.OrdinalIgnoreCase)&&!(m.beat=="deploy"&&m.@base=="open_"+m.zone&&m.zone is "asagiri" or "dustbowl" or "takane" or "kunihara" or "sakaigawa" or "coast" or "kitayama"))||string.IsNullOrWhiteSpace(m.beat)||
                m.attacks==null||m.defenses==null||m.attacks.Concat(m.defenses).Any(k=>!maps.ContainsKey(k)))
                 throw new InvalidDataException("Invalid operation map "+m.id);
         static bool Key(string k)=>System.Text.RegularExpressions.Regex.IsMatch(k,@"^[a-zA-Z0-9_-]{1,32}$");

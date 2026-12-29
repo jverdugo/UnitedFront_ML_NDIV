@@ -1,0 +1,16 @@
+{
+  "id": "dustbowl",
+  "base": "open_dustbowl",
+  "zone": "dustbowl",
+  "beat": "deploy",
+  "allies": [
+    0,
+    0
+  ],
+  "enemy": [
+    0,
+    -450
+  ],
+  "attacks": [],
+  "defenses": []
+}

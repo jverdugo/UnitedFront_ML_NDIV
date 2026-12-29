@@ -281,5 +281,15 @@
   "rain": "Lluvia",
   "clear": "Despejado",
   "dusk": "Atardecer",
-  "fog": "Niebla"
+  "fog": "Niebla",
+  "corridorPoint": "Protege la ruta",
+  "deploymentMode": "Despliegue",
+  "padStart": "Base de origen",
+  "deckStart": "Portaaviones",
+  "groundStart": "En tierra",
+  "orbitalStart": "Descenso orbital",
+  "laserRaid": "Incursión Láser",
+  "optionalBattery": "Grupo Láser opcional",
+  "culling": "Exterminio",
+  "phasePoint": "Fase"
 }

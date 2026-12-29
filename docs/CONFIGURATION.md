@@ -109,7 +109,7 @@ Set scenario days to 0 for unlimited play. Optional early endings include loss o
 
 ## Mission visibility
 
-Use the matching 0.92.0 client and server. The server issues each operation with a director identity, war ID, node, mission ID and deadline. The game client keeps only the current authorized board, including the host's shared operation when following a team. All generated files are local copies. Servers cannot erase files from a disconnected computer.
+Use the matching 0.93.0 client and server. The server issues each operation with a director identity, war ID, node, mission ID and deadline. The game client keeps only the current authorized board, including the host's shared operation when following a team. All generated files are local copies. Servers cannot erase files from a disconnected computer.
 
 At startup, on changes, at expiry and during periodic checks the client reconciles the operations directory. Stale tracked copies with matching hashes are removed. Recognizable UnitedFront operations with missing index records or modified content go to `user://uf_review/` outside the board. Ordinary custom missions are left alone. An active battle is protected until control returns to headquarters. If the game's native list is cached, close and reopen it.
 
@@ -119,11 +119,11 @@ Use matching client and director builds. Keep the current ID for an unchanged al
 
 The supplied scenarios use regional inventories. Their numbers are balance estimates based on squadron and battalion sizes and massed BETA assaults. For example, Moji starts with 27,000 BETA against 120 tanks, 18 rocket launchers and 24 TSFs. The director resolves daily combat across the whole region. Sectors below 1,000 BETA leave the board for the daily simulation.
 
-- Defense uses Seawall or Culling Operation with a 10, 15 or 20 minute hold by priority.
-- On Seawall, all supply missions become timed defenses. Winning one still earns the delivery resource shown on F9.
-- On other maps, Escort screens an off-map supply route. Score 120 / 180 / 240 total flight kills for P3 / P2 / P1 within six minutes of the combat order to deliver supplies and trigger victory. At six minutes the cargo is lost. Half the target earns a pyrrhic extraction, including kills already scored. The native ten-minute hold remains a backstop. No generated truck or player waypoint is needed.
-- Attacks use Laserjagd on the coast or inland, or Hive Beach on the coast. Follow the native objectives. An early wave clear never completes the operation by itself.
-- Threat sets grade C through S and a requested active cap of 440 to 800 BETA. Reinforcements, a flank wave set and resupply follow mission stages. The game supplies its own formations in addition to UnitedFront support.
+- Combat targets are 15, 21 and 27 minutes for P3, P2 and P1. Each third introduces a different direction of attack and a new task. Launch, extraction, native mission endings, defeat and emergency recovery can change the total.
+- Defense rotates through Seawall, The Line and scripted sectors. On Seawall, a supply order becomes a timed defense with delivery credit.
+- Escort screens an off-map route. Score 120 / 180 / 240 flight kills and survive until the final delivery window. At the deadline, half the quota earns pyrrhic extraction with a 75-second last chance. No truck or player proximity check gates the delivery.
+- Hive Beach retains native objectives and can finish independently of the phase schedule. Laser Raid uses an optional group for extra supplies. On scripted attack maps, cull the assigned quota across three waypoints and survive until extraction. A 90-second extension allows a final push.
+- Native grades scale from C to S where supported. Scripted maps use the kit's fixed B grade. Pressure, wave sizes, support, timing and the active cap of 440 to 800 BETA still scale with the war.
 - The director credits the flight's observed kills up to the sector total. A win changes control without erasing unobserved enemies. MBT and MLRS losses cover UnitedFront detachments. The game does not expose a complete allied casualty ledger.
 
 ### Seawall defense
@@ -132,9 +132,9 @@ The hold starts at the native town_hold stage, after launch and approach. NDIV r
 
 | Priority | Hold | Laser group appears | Targets | Inland attack |
 |---|---:|---:|---:|---:|
-| P3 Routine | 10 min | 02:30 | 2 | 06:40 |
-| P2 Urgent | 15 min | 03:45 | 3 | 10:00 |
-| P1 Critical | 20 min | 05:00 | 4 | 13:20 |
+| P3 Routine | 15 min | 03:45 | 2 | 10:00 |
+| P2 Urgent | 21 min | 05:15 | 3 | 14:00 |
+| P1 Critical | 27 min | 06:45 | 4 | 18:00 |
 
 F9 and HQ radio give the target coordinates. Some missions raise a Fort-class guard 15 seconds before the hunt. Destroy the entire designated Laser group to trigger the reward once. The Mission Kit tracks group destruction regardless of who lands the final shot. Other Laser kills and the Fort-class do not count. Supplies drop at the wall, reserve tanks deploy there if available and deployed rocket artillery fires a barrage. A depleted sector can provide only supplies. The main timer continues throughout. Losing the relay brings an additional counterattack.
 
@@ -146,14 +146,14 @@ F9 lists the opportunity and threat separately with world coordinates. Watch HQ 
 |---|---|---|---|
 | Seawall | Eliminate the designated Laser group. | Relay loss releases a counterattack. | None. Defend the wall post for the full hold. |
 | Culling defense | Scout within 260 m of the lookout. | Losing the relay releases a counterattack. | Forward post destroyed |
-| Escort | Reach half the flight kill target for support. | Relay destroyed releases a counterattack. | Six-minute target missed |
+| Escort | Reach half the flight kill target for support. | Relay destroyed releases a counterattack. | Delivery deadline missed |
 | Attack | Destroy the entire designated flank group of 30–60 BETA. | Relay destroyed releases a counterattack. | Forward post destroyed |
 
 A successful scout or hunt calls a supply drop, available reserve tanks and a 30-second barrage if the deployed MLRS can fire. The opportunity and threat can both resolve in one sortie. The escort fallback can use kills already earned.
 
-**Attack and Culling defense fallback.** Keep the rear command post alive against pursuit for three minutes. HQ gives coordinates by radio. The flight leader retains native navigation and pilots can intercept anywhere. Losing the rear post ends the defense. Completing the checks grants a quarter of normal base control credit rounded down (minimum one), before kills and losses, with one modeled support TSF loss if deployed and no escort delivery. Native mission endings still take precedence if they happen first. The mod cannot reopen a finished mission.
+**Attack and Culling defense fallback.** Keep the rear command post alive through extraction. The first three minutes earn recovery eligibility and supplies. They no longer end the sortie. HQ gives coordinates by radio. The flight leader retains native navigation and pilots can intercept anywhere. Losing the rear post ends the defense. Completing the checks grants a quarter of normal base control credit rounded down (minimum one), before kills and losses, with one modeled support TSF loss if deployed and no escort delivery. Native mission endings still take precedence if they happen first. The mod cannot reopen a finished mission.
 
-Each starting map in `Engine/maps` names a scripted defense, attack alternatives, optional defense alternatives, coordinates and a stage identifier from the installed Mission Kit. Use a nonempty `attacks` list on a node's starting map. Check generated samples with the installed kit before enabling a new base. Free-roam bases with the `open_` prefix are rejected.
+Each starting map in `Engine/maps` names a scripted defense, attack alternatives, optional defense alternatives, coordinates and a stage identifier from the installed Mission Kit. Use a nonempty `attacks` list on a node's starting map. Check generated samples with the installed kit before enabling a new base. Asagiri, Dustbowl, Takane, Kunihara and all three Laser Raid profiles use `open_` terrain with scripted objectives. See [terrain and rotation](TERRAIN.md).
 
 ## Create another front
 
@@ -201,7 +201,7 @@ Choose **Interface language** in **F7**, even while disconnected. The **F9** map
 
 ## Expanded supply front
 
-**0.92.0 preview scenario, simulation tested.** Select Japan1998Front and use a new campaign ID. The multiplayer shortcut loads Front92 with 90 two-hour days. The older online preset still selects Japan1998. Setup does not convert a running war.
+**0.93.0 preview scenario, simulation tested.** Select Japan1998Front and use a new campaign ID. The multiplayer shortcut loads Front93 with 90 two-hour days. The older online preset still selects Japan1998. Setup does not convert a running war.
 
 The director derives a supply tree from Saga. The base must retain 40 control. Each node uses the shortest reachable path, with alphabetical tie breaks. Positive-control locations can receive stock. Only sectors meeting relay_control can supply further nodes. A broken route blocks normal reserve assignments, ammunition support, artillery and NPC flights. Existing local ground forces can fight at reduced strength. Isolated contested sectors prioritize relief, with delayed mission supply drops. Winning restores reconnaissance and can improve control. The route reopens when the graph permits it.
 
@@ -236,7 +236,7 @@ Start a fresh Japan1998Front campaign for the new inventories. The 25 permanent 
 
 ### Parallel solo campaign
 
-Stop the running director first. Start-Front92.bat or the --front92 command selects the Japan1998Front template and the Front92 solo save for this process. It disables hosting and leaves saved settings alone. Start-singleplayer.bat resumes your normally configured campaign. F7 Local uses the configured loopback port.
+Stop the running director first. Start-Front93.bat or the --front93 command selects the Japan1998Front template and the Front93 solo save for this process. It disables hosting and leaves saved settings alone. Start-singleplayer.bat resumes your normally configured campaign. F7 Local uses the configured loopback port.
 
 ### Northern front opening strength
 

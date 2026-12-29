@@ -13,7 +13,12 @@
   ],
   "attacks": [
     "coast",
-    "landing"
+    "landing",
+    "sado",
+    "ashfall"
   ],
-  "defenses": []
+  "defenses": [
+    "sado",
+    "ashfall"
+  ]
 }

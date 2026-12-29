@@ -1,8 +1,8 @@
 {
   "id": "inland",
-  "base": "hunt_laser_horde",
+  "base": "open_sakaigawa",
   "zone": "sakaigawa",
-  "beat": "push_in",
+  "beat": "deploy",
   "allies": [
     800,
     0

@@ -92,18 +92,11 @@ journalctl -u unitedfront -n 30 --no-pager
 
 From outside the VPS, set `HOST` to your public DNS name and run `curl -i "https://$HOST:5443/v1/board"`. Expect HTTP 401 without an invite. A certificate error or timeout needs investigation before inviting players. Verify renewal with `certbot renew --dry-run`.
 
-## Upgrading an existing service to 0.92.0
+## Upgrading an existing service to 0.93.0
 
 - Wait for active flights to finish. Download the matching Linux archive and verify its checksum as above. Extract into a separate directory, set the executable bit and keep the old application folder.
 - Stop the service and back up the state directory privately, including settings, keys and campaigns. Replace only the application files. Keep the existing service unit and state location.
-- To resume the existing campaign, start the service without changing the settings. For the new front, open the loopback setup interface through the SSH tunnel, select **Load 25-sector front**, review the campaign ID, hosting and TLS settings, save and exit setup. The previous save remains separate. For the legacy Online91 trial run the following once while stopped. It updates settings, preserves network and guest options, enables telemetry every ten minutes and leaves the previous campaign on disk.
-
-~~~bash
-cd /opt/unitedfront/Engine
-runuser -u unitedfront -- env UF_STATE=/var/lib/unitedfront ./UnitedFront --apply-online91
-~~~
-
-- Check that the command succeeded before starting the service. It refuses outstanding reservations. Start with `systemctl start unitedfront`. Verify HTTPS, then check the active campaign in F7 and F9. For rollback, stop the service and restore the prior application and matching settings before restarting.
+- The map rules changed in 0.93.0. Open Setup through the SSH tunnel and choose a fresh campaign ID. Load the 25-sector front for the expanded multiplayer preset. Review hosting and TLS settings, save and exit Setup. Start the service with `systemctl start unitedfront`. Verify HTTPS, then check the active campaign in F7 and F9. For rollback, stop the service and restore the prior application and matching settings before restarting.
 - Keep setup private. Share only sanitized symptoms and timings. Never attach raw event streams, campaign snapshots, server settings or certificates to an issue.
 
 ## Starting a fresh war

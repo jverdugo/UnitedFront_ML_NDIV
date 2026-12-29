@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.93.0 — Three-phase operations preview
+
+- Missions rotate through 11 terrain zones. F9 shows the launch method and phase coordinates. Combat targets are 15, 21 and 27 minutes by priority. Actual playtime varies.
+- Laser Raids have optional Laser batteries and timed extraction. A missing battery cannot block completion.
+- Rear-post recovery no longer orders an early return. Vehicle convoys remain disabled.
+- Update the mod and director together. Back up earlier installations and saves. Use a new campaign ID such as Front93 because the operation catalog changed.
+
 ## 0.92.0 — Northern Supply Front preview
 
 - Rebalanced the opening to 100,000 personnel and one million BETA. Localized F9 labels show combined strength. The map reports only observed enemy estimates.

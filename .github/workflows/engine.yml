@@ -1,5 +1,9 @@
 name: UnitedFront builds
-on: [push, pull_request]
+on:
+  push:
+    paths-ignore: ['Tools/Survey/**']
+  pull_request:
+    paths-ignore: ['Tools/Survey/**']
 permissions:
   contents: read
 jobs:
@@ -63,6 +67,9 @@ jobs:
       - name: Check package boundaries
         run: |
           node tests/public-files.mjs artifacts
+          test -z "$(find artifacts -iname 'Tools' -o -iname '*.survey' -o -iname 'Survey.gd' -o -iname '*.mjs')"
+          test -f artifacts/server/Engine/terrain.json
+          test -f artifacts/linux/Engine/terrain.json
           test -f artifacts/mod/UnitedFront/Atlas.gd
           test -f artifacts/mod/mods/united_front/mod.json
           test -f artifacts/server/Engine/UnitedFront.exe
@@ -104,4 +111,4 @@ jobs:
             (cd "UnitedFront-$component" && zip -qr "../UnitedFront-$GITHUB_REF_NAME-$component.zip" .)
           done
           sha256sum *.zip > SHA256SUMS.txt
-          gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease --title "UnitedFront $GITHUB_REF_NAME" --notes "Joining a host? Download Mod. Hosts choose Server-Windows-x64 or Server-Linux-x64. [Linux setup](https://github.com/$GH_REPO/blob/$GITHUB_REF_NAME/docs/LINUX.md). Solo players need Mod and Server-Windows-x64. Upgrade both ends together. Choose singleplayer or multiplayer in Setup. Northern Supply Front adds 25 sectors, temporary battles, named formations, airfields, supply routes and fog of war. Expanded campaigns require mod 0.92.0. Choose Load 25-sector front in Setup with a fresh campaign ID. Finish active flights before changing campaigns. See [installation](https://github.com/$GH_REPO/blob/$GITHUB_REF_NAME/docs/INSTALLATION.md)." *.zip SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease --title "UnitedFront $GITHUB_REF_NAME" --notes "Joining a host? Download Mod. Hosts choose Server-Windows-x64 or Server-Linux-x64. [Linux setup](https://github.com/$GH_REPO/blob/$GITHUB_REF_NAME/docs/LINUX.md). Solo players need Mod and Server-Windows-x64. Upgrade both ends together. Choose singleplayer or multiplayer in Setup. 11 terrain zones, three-phase operations, Laser Raids and revised fallback timing. Back up your old director and state. Start a new campaign ID after upgrading. Expanded campaigns require mod 0.93.0. Choose Load 25-sector front in Setup with a fresh campaign ID. Finish active flights before changing campaigns. See [installation](https://github.com/$GH_REPO/blob/$GITHUB_REF_NAME/docs/INSTALLATION.md)." *.zip SHA256SUMS.txt

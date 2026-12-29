@@ -539,11 +539,29 @@ func build_rows():
 		if g.plans.has(selected):
 			var p=g.plans[selected]
 			row("P%d"%(3-p.priority),t(g.director.PRIORITY[p.priority]),BRIGHT[2+p.priority])
-			row(p.kind,"%s  /  %s"%[p.op.grade,str(int(p.seconds/60))+" min" if p.seconds else t("stages")])
+			var culling=false
+			for ev in p.op.changes.events:
+				if ev.get("id","")=="clearance":
+					culling=true
+					row("routeKills",str(ev["when"]["kills"]))
+			var role="culling" if culling else p.kind
+			if p.op.changes.place.add.has("battery"):
+				role="laserRaid"
+			row(role,"%s  /  %s"%[p.op.grade,str(int(p.seconds/60))+" min" if p.seconds else t("stages")])
 			row("operationBase",p.op.base.replace("_"," ").to_upper())
 			row("deploy","%d MLRS"%p.guns)
 			row("activeCap",p.op.changes.active_cap)
 			var assets=p.op.changes.place.add
+			if assets.has("battery") and sight(n)==2:
+				row("optionalBattery","%d, %d"%assets.battery.at)
+			var launch="deckStart" if p.op.base=="hive_landing_horde" else "padStart"
+			if assets.has("insertion"):
+				launch="orbitalStart" if p.op.changes.get("insertion","")=="orbital" else "groundStart"
+			row("deploymentMode",t(launch))
+			for leg in range(3):
+				var sector=p.op.changes.get("director",{}).get("sets",{}).get("sector"+str(leg),{})
+				if sector.has("toward"):
+					row(t("phasePoint")+" "+str(leg+1),"%d, %d"%sector.toward)
 			var wall=assets.has("infiltrators") and p.op.base=="seawall"
 			var corridor=p.kind=="Escort" and assets.has("raiders")
 			if assets.has("front"): row("postHold","%d, %d"%assets.front.at)
@@ -569,7 +587,7 @@ func build_rows():
 				if sight(n)==2 and assets.has("guard_fort"): row("fortCover","1",Color("ff9472"))
 			elif corridor:
 				var quota=120+60*int(p.priority)
-				row("routeKills","%d / 6 min"%quota)
+				row("routeKills","%d / %d min"%[quota,int(p.seconds/60)])
 				row("routeBonus",str(int(quota/2)),Color("62e7ad"))
 			else:
 				var aim=assets.cluster if p.kind=="Attack" else assets.lookout
@@ -581,7 +599,7 @@ func build_rows():
 			row("danger",t("guard" if trucks else "screen"),Color("ff9472"))
 			row("targetPos","%d, %d"%(assets.convoy.at if trucks else assets.relay.at))
 			row("warning")
-			if not corridor and not wall: row("rear","%d, %d"%assets.rear.at+" / 180 s")
+			if not corridor and not wall: row("rear","%d, %d"%assets.rear.at)
 			if sight(n)==2: row("incoming" if p.kind=="Defense" else "Bearing",t(bearing(selected)))
 			row("npc",p.npc)
 			row("cost","≤ %d"%p.cost if w.mode=="multiplayer" else p.cost)

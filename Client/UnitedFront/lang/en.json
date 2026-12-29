@@ -281,5 +281,15 @@
   "rain": "Rain",
   "clear": "Clear",
   "dusk": "Dusk",
-  "fog": "Fog"
+  "fog": "Fog",
+  "corridorPoint": "Screen the supply route",
+  "deploymentMode": "Launch",
+  "padStart": "Native base",
+  "deckStart": "Carrier",
+  "groundStart": "Field start",
+  "orbitalStart": "Orbital drop",
+  "laserRaid": "Laser Raid",
+  "optionalBattery": "Optional Laser group",
+  "culling": "Culling",
+  "phasePoint": "Phase"
 }

@@ -1,0 +1,16 @@
+{
+  "id": "takane",
+  "base": "open_takane",
+  "zone": "takane",
+  "beat": "deploy",
+  "allies": [
+    0,
+    0
+  ],
+  "enemy": [
+    0,
+    -450
+  ],
+  "attacks": [],
+  "defenses": []
+}

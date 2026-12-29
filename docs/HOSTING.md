@@ -114,4 +114,4 @@ Choose **Connection report** and read the disclosure. Cancel leaves the preview 
 
 The report omits addresses, names, paths, tokens, player IDs, raw headers, response bodies and certificate contents. It cannot identify the exact certificate error. Closing clears the preview. Copying places text on the system clipboard, which may retain history. Sharing is manual.
 
-Use client and director 0.92.0 for Japan1998Front. Finish flights before changing scenarios. Load the 25-sector preset in Setup for a separate multiplayer campaign with 90 two-hour days.
+Use client and director 0.93.0 for Japan1998Front. Finish flights before changing scenarios. Load the 25-sector preset in Setup for a separate multiplayer campaign with 90 two-hour days.

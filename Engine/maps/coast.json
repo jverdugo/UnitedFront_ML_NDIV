@@ -1,8 +1,8 @@
 {
   "id": "coast",
-  "base": "hunt_laser_horde",
+  "base": "open_coast",
   "zone": "coast",
-  "beat": "push_in",
+  "beat": "deploy",
   "allies": [
     -2000,
     0

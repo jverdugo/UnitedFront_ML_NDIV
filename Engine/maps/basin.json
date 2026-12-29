@@ -12,7 +12,16 @@
     0
   ],
   "attacks": [
-    "inland"
+    "inland",
+    "asagiri",
+    "valley",
+    "dustbowl",
+    "takane"
   ],
-  "defenses": []
+  "defenses": [
+    "incursion",
+    "asagiri",
+    "dustbowl",
+    "takane"
+  ]
 }

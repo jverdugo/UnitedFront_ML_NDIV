@@ -257,18 +257,44 @@ static class Checks {
                 foreach(var m in maps.Values.Where(x=>x.attacks.Length>0)){
                     var id=c.World.nodes.Keys.First();
                     if(c.World.nodes[id].level==0)continue;
-                    for(int i=0;i<m.attacks.Length+2;i++){
+                    for(int i=0;i<m.attacks.Length+2*(m.defenses.Length+1);i++){
                         var w=Json.Clone(c.World);
-                        w.day=i+1;
-                        var kind=i<m.attacks.Length?"Attack":i==m.attacks.Length?"Escort":"Defense";
+                        w.day=(i<m.attacks.Length?i:i-m.attacks.Length)+1;
+                        var kind=i<m.attacks.Length?"Attack":i<m.attacks.Length+m.defenses.Length+1?"Escort":"Defense";
                         var test=gen.Build(w,id,w.nodes[id],m,kind,1,s.costs[1]);
+                        for(int variant=0;variant<3;variant++){
+                            var sample=Json.Clone(w);
+                            sample.day+=(kind=="Attack"?m.attacks.Length:m.defenses.Length+1)*variant;
+                            var run=gen.Build(sample,id,sample.nodes[id],m,kind,variant,s.costs[variant]);
+                            Assert(run.seconds==900+360*variant&&run.map_id==test.map_id,"rotation and duration");
+                            File.WriteAllText(Path.Combine(dir,$"route-{run.map_id}-{kind}-{variant}.json"),run.body);
+                        }
                         bool wall=maps[test.map_id].@base=="seawall";
-                        Assert(!test.body.Contains("open_")&&(wall||test.body.Contains("\"salvaged\"")),"native objectives");
+                        var terrain=maps[test.map_id];
+                        var chart=GroundSurvey.For(terrain);
+                        var added=Json.Parse<System.Text.Json.JsonElement>(test.body).GetProperty("changes").GetProperty("place").GetProperty("add");
+                        if(chart!=null){
+                            File.WriteAllText(Path.Combine(dir,$"survey-{terrain.id}-{test.kind}.json"),test.body);
+                            foreach(var site in new[]{"front","rear","relay","garrison","support","rockets"}){
+                                if(!added.TryGetProperty(site,out var item))continue;
+                                var coords=item.GetProperty("at").EnumerateArray().Select(x=>x.GetInt32());
+                                Assert((site=="rear"&&chart.lines?.Any(l=>coords.SequenceEqual(l.post))==true)||coords.SequenceEqual(chart.sites[site=="rockets"?"guns":site].at),"survey placement "+site);
+                            }
+                            if(added.TryGetProperty("armor",out var mbt)){
+                                var lane=chart.Approach(terrain.@base,test.mbt,w.day-1+w.nodes.Keys.ToList().IndexOf(id));
+                                bool moves=mbt.TryGetProperty("from",out var spawn);
+                                Assert(moves==(lane!=null&&test.mbt==4),"route gating");
+                                Assert(mbt.GetProperty("at").EnumerateArray().Select(x=>x.GetInt32()).SequenceEqual(
+                                    moves?lane!.at:chart.sites["armor"].at),"armor destination");
+                                if(moves)Assert(spawn.EnumerateArray().Select(x=>x.GetInt32()).SequenceEqual(lane!.from),"armor departure");
+                            }
+                        }
+                        Assert(test.body.Contains("\"phase2\"")&&(wall||test.body.Contains("\"salvaged\"")),"native objectives");
                         Assert(!test.body.Contains("op_convoy")&&!test.body.Contains("\"truck\""),"no unverified truck routes");
                         foreach(var ev in Json.Parse<System.Text.Json.JsonElement>(test.body).GetProperty("changes").GetProperty("events").EnumerateArray()){
                             foreach(var action in ev.GetProperty("do").EnumerateArray()){
                                 var verb=action[0].GetString();
-                                Assert(verb!="mark" && (verb!="objective" || action.GetArrayLength()==2 && action[1].ValueKind==System.Text.Json.JsonValueKind.String),
+                                Assert((verb!="mark"||terrain.beat=="deploy") && (verb!="objective" || action.GetArrayLength()==2 && action[1].ValueKind==System.Text.Json.JsonValueKind.String),
                                     "custom waypoint redirects native flight lead");
                             }
                             if(ev.GetProperty("when").TryGetProperty("enter",out _))
@@ -280,7 +306,7 @@ static class Checks {
                                 var line=gen.Build(w,id,w.nodes[id],m,kind,tier,s.costs[tier]);
                                 var changes=Json.Parse<System.Text.Json.JsonElement>(line.body).GetProperty("changes");
                                 var events=changes.GetProperty("events").EnumerateArray().ToDictionary(ev=>ev.GetProperty("id").GetString()!);
-                                var hold=600+300*tier;
+                                var hold=900+360*tier;
                                 var units=changes.GetProperty("place").GetProperty("add");
                                 Assert(changes.GetProperty("hold_s").GetInt32()==hold && line.seconds==hold &&
                                     events["hunt_in"].GetProperty("when").GetProperty("t").GetInt32()==hold/4 &&
@@ -293,16 +319,16 @@ static class Checks {
                                     !line.body.Contains("\"win\"")&&!line.body.Contains("\"op_convoy\""),"wall hold and hunt timing");
                                 File.WriteAllText(Path.Combine(dir,$"wall-{tier}-{i}.json"),line.body);
                             }
-                            Assert(test.kind=="Defense" && test.wall_delivery==(kind=="Escort") && test.seconds==900 &&
+                            Assert(test.kind=="Defense" && test.wall_delivery==(kind=="Escort") && test.seconds==1260 &&
                                 !test.body.Contains("\"win\"") && !test.body.Contains("\"kills\"") &&
                                 test.body.Contains("group:op_lookout") && test.body.Contains("post:op_front") &&
                                 (test.mbt==0||test.body.Contains("ally_spawn")),"timed wall defense");
                         }else if(kind=="Escort"){
                             var events=Json.Parse<System.Text.Json.JsonElement>(test.body).GetProperty("changes").GetProperty("events")
                                 .EnumerateArray().ToDictionary(x=>x.GetProperty("id").GetString()!);
-                            Assert(!test.body.Contains("\"enter\"")&&!test.body.Contains("\"mark\"") &&
+                            Assert(!test.body.Contains("\"enter\"")&&(terrain.beat=="deploy"||!test.body.Contains("\"mark\"")) &&
                                 events["arrived"].GetProperty("when").GetProperty("kills").GetInt32()==180 &&
-                                events["fallback"].GetProperty("when").GetProperty("t").GetInt32()==360 &&
+                                events["fallback"].GetProperty("when").GetProperty("t").GetInt32()==1260 &&
                                 events["salvaged"].GetProperty("when").GetProperty("kills").GetInt32()==90,"mobile resupply");
                         }
                         var director=new Director(s);
