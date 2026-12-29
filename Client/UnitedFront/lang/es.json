@@ -291,5 +291,8 @@
   "laserRaid": "Incursión Láser",
   "optionalBattery": "Grupo Láser opcional",
   "culling": "Exterminio",
-  "phasePoint": "Fase"
+  "phasePoint": "Fase",
+  "lanHost": "LAN privada / VPN",
+  "lanHelp": "Usa una LAN de confianza o VPN cifrada. Introduce la IPv4 del anfitrión y el puerto (5089 por defecto). HTTP sin cifrar. Sin invitación.",
+  "lanDenied": "Pide al anfitrión que permita tu IPv4 de LAN o VPN en la configuración."
 }

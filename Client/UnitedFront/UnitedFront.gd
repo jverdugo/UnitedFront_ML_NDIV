@@ -27,7 +27,7 @@ var retry_at=0
 var traffic_rng=RandomNumberGenerator.new()
 
 func hosted():
-	return config.get("url","").begins_with("https://")
+	return config.get("lan",false) or config.get("url","").begins_with("https://")
 
 func poll_delay():
 	if not hosted(): return clampf(config.get("poll_seconds",5),2,60)
@@ -70,7 +70,7 @@ func connect_service():
 	var saved=read_json(PROFILE)
 	if saved.has("url"): config=saved
 	var url=config.get("url","")
-	if not valid_url(url): config={"url":"http://127.0.0.1:5088"}
+	if not valid_url(url,config.get("lan",false)) or (config.get("lan",false) and (config.get("token_file","")!="" or not str(config.get("invite","")).begins_with("lan."))): config={"url":"http://127.0.0.1:5088"}
 	process_mode=Node.PROCESS_MODE_ALWAYS
 	director=load(DIR+"ViewModel.gd").new()
 	rules=director
@@ -101,11 +101,22 @@ func connect_service():
 	connections.setup(self)
 	token=config.get("invite","")
 
-func valid_url(url):
+func lan_ip(host):
+	if not host.is_valid_ip_address(): return false
+	var fields=host.split(".")
+	if fields.size()!=4: return false
+	for part in fields:
+		if str(int(part))!=part: return false
+	var a=int(fields[0])
+	var b=int(fields[1])
+	return a==10 or a==26 or (a==192 and b==168) or (a==172 and b>=16 and b<=31) or (a==100 and b>=64 and b<=127)
+
+func valid_url(url,lan=false):
 	if not url is String: return false
 	var re=RegEx.create_from_string("^https?://([a-zA-Z0-9.-]+):([0-9]{1,5})$")
 	var m=re.search(url)
 	if not m and url.begins_with("https://"): m=re.search(url+":443")
+	if lan: return m!=null and url.begins_with("http://") and lan_ip(m.get_string(1)) and int(m.get_string(2))>=1024 and int(m.get_string(2))<=65535 and int(m.get_string(2))!=5090
 	return m!=null and (url.begins_with("https://") or m.get_string(1)=="127.0.0.1") and int(m.get_string(2))>=1 and int(m.get_string(2))<=65535
 
 func switch_host(profile,credential,data):

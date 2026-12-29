@@ -1,6 +1,6 @@
 extends Node
 var game
-const RELEASE="0.93.0"
+const RELEASE="0.93.1"
 const MIN_DIRECTOR="0.91.0"
 const VERSION_HEADER="X-UF-Client: "+RELEASE
 var report_button=Button.new()
@@ -20,8 +20,8 @@ func version_number(value):
 func outcome(result,http_code,headers,profile):
 	var hosted=profile.url.begins_with("https://")
 	var received=result==HTTPRequest.RESULT_SUCCESS and http_code>=100 and http_code<=599
-	var info={"mode":"guest" if profile.get("guest",false) else "invite" if hosted else "local",
-		"tls":"local" if not hosted else "passed" if received else "failed" if result==HTTPRequest.RESULT_TLS_HANDSHAKE_ERROR else "unknown",
+	var info={"mode":"lan" if profile.get("lan",false) else "guest" if profile.get("guest",false) else "invite" if hosted else "local",
+		"tls":"off" if profile.get("lan",false) else "local" if not hosted else "passed" if received else "failed" if result==HTTPRequest.RESULT_TLS_HANDSHAKE_ERROR else "unknown",
 		"http":http_code if received else 0,"director":"?","minimum":"?","check":"unverified",
 		"outcome":"connected" if received and http_code>=200 and http_code<300 else connection_error(result,http_code,profile)}
 	if not received: return info
@@ -142,6 +142,7 @@ func setup(g):
 	scroll.add_child(box)
 	mode.add_item("")
 	mode.add_item("")
+	mode.add_item("")
 	for code in game.catalog.languages:
 		language.add_item(game.catalog.languages[code].get("language",code))
 	language.item_selected.connect(func(index): game.catalog.select(game.catalog.languages.keys()[index]))
@@ -175,6 +176,7 @@ func refresh_language():
 	mode.set_item_text(0,words.localHost)
 	mode.set_item_text(1,words.remoteHost)
 	mode.set_item_text(2,words.guestHost)
+	mode.set_item_text(3,words.lanHost)
 	guidance.text=words.connectHelp
 	report_button.text=words.reportButton
 	consent.title=words.reportButton
@@ -201,7 +203,7 @@ func refresh_language():
 func _process(_dt):
 	if not dialog.visible or words.is_empty(): return
 	var phase=game.director.phase_text(game.world,words) if game.online else ""
-	guidance.text=phase if phase!="" else words.connectHelp
+	guidance.text=phase if phase!="" else words.lanHelp if mode.selected==3 else words.connectHelp
 
 func show_status(key):
 	status_key=key
@@ -214,7 +216,8 @@ func change(index):
 	if index==0: address.text="127.0.0.1"
 	elif address.text=="127.0.0.1": address.clear()
 	if index==0: port.text="5088"
-	elif port.text=="" or port.text=="5088": port.text="5443"
+	elif index==3: port.text="5089"
+	elif port.text in ["","5088","5089"]: port.text="5443"
 	invite.clear()
 
 func safe_scene():
@@ -236,7 +239,7 @@ func open_connection():
 	if squad.visible: squad.hide()
 	if is_instance_valid(game.panel): game.panel.hide()
 	var url=game.config.url
-	mode.select(2 if game.config.get("guest",false) else 1 if url.begins_with("https://") else 0)
+	mode.select(3 if game.config.get("lan",false) else 2 if game.config.get("guest",false) else 1 if url.begins_with("https://") else 0)
 	change(mode.selected)
 	var host=url.split("://")[1].split(":")
 	address.text=host[0]
@@ -260,13 +263,14 @@ func connection_error(result,http_code,profile):
 	if result==HTTPRequest.RESULT_CANT_RESOLVE: return "dnsError"
 	if result==HTTPRequest.RESULT_TLS_HANDSHAKE_ERROR: return "secureError"
 	if result!=HTTPRequest.RESULT_SUCCESS:
-		if profile.url.begins_with("http://"): return "localOffline"
+		if profile.url.begins_with("http://127.0.0.1:"): return "localOffline"
 		if result==HTTPRequest.RESULT_TIMEOUT: return "connectTimeout"
 		if result in [HTTPRequest.RESULT_CANT_CONNECT,HTTPRequest.RESULT_CONNECTION_ERROR]: return "unreachable"
 		return "badReply"
 	if http_code==429: return "slowDown"
 	if http_code in [401,403]:
-		if profile.url.begins_with("http://"): return "localOffline"
+		if profile.get("lan",false): return "lanDenied"
+		if profile.url.begins_with("http://127.0.0.1:"): return "localOffline"
 		return "guestDenied" if profile.get("guest",false) else "inviteDenied"
 	if http_code>=500: return "serviceDown"
 	return "badReply"
@@ -280,9 +284,10 @@ func test():
 	if not number.is_valid_int() or number.length()>5 or int(number)<1 or int(number)>65535 or number.begins_with("+"):
 		show_status("portError")
 		return
-	var url=("https://" if remote else "http://")+host+":"+str(int(number))
+	var lan=mode.selected==3
+	var url=("https://" if remote and not lan else "http://")+host+":"+str(int(number))
 	var numeric=RegEx.create_from_string("^[0-9.]+$").search(host)!=null
-	if not game.valid_url(url) or host.length()>253 or (numeric and not host.is_valid_ip_address()):
+	if not game.valid_url(url,lan) or host.length()>253 or (numeric and not host.is_valid_ip_address()):
 		show_status("addressError")
 		return
 	for part in host.split("."):
@@ -290,7 +295,12 @@ func test():
 			show_status("addressError")
 			return
 	var profile={"url":url,"poll_seconds":game.config.get("poll_seconds",5)}
-	if remote:
+	if lan:
+		profile.lan=true
+		credential=game.config.get("invite","") if game.config.get("lan",false) and url==game.config.url else ""
+		if not credential.begins_with("lan."): credential="lan."+Crypto.new().generate_random_bytes(32).hex_encode()
+		profile.invite=credential
+	elif remote:
 		profile.guest=mode.selected==2
 		credential=invite.text.strip_edges()
 		if credential=="" and url==game.config.url and profile.guest==game.config.get("guest",false):

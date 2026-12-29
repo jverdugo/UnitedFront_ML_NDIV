@@ -11,10 +11,10 @@ var modeArg=Array.IndexOf(args,"--mode");
 if(modeArg>=0){
     if(modeArg+1>=args.Length||args[modeArg+1] is not ("singleplayer" or "multiplayer"))
         throw new ArgumentException("Use --mode singleplayer or --mode multiplayer");
-    settings=settings with{director=settings.director with{mode=args[modeArg+1]}};
+    settings=settings with{lan=settings.lan && args[modeArg+1]=="multiplayer",director=settings.director with{mode=args[modeArg+1]}};
 }
 if(args.Contains("--front93")){
-    settings=settings with{hosted=false,rules=setup.Template("Japan1998Front"),
+    settings=settings with{hosted=false,lan=false,rules=setup.Template("Japan1998Front"),
         director=settings.director with{mode="singleplayer",scenario="Japan1998Front",campaign="Front93"}};
 }
 var cfg=settings.director;
@@ -68,6 +68,7 @@ var builder=WebApplication.CreateBuilder(args);
 builder.WebHost.ConfigureKestrel(k=>{
     k.Limits.MaxRequestBodySize=16384;
     k.Listen(IPAddress.Loopback,url.Port);
+    if(settings.lan)k.Listen(IPAddress.Parse(settings.lanAddress),settings.lanPort);
     if(settings.hosted){
         void Tls(Microsoft.AspNetCore.Server.Kestrel.Core.ListenOptions l)=>l.UseHttps(o=>HostedTls.Configure(o,setup.Certificate));
         if(settings.address=="127.0.0.1")k.Listen(IPAddress.Loopback,settings.port,Tls);
@@ -96,7 +97,13 @@ app.Use(async (ctx,next)=>{
     if(settings.hosted && settings.allowGuests && ctx.Request.IsHttps && ctx.Connection.LocalPort==settings.port &&
        Regex.IsMatch(token,@"\ABearer guest\.[a-f0-9]{64}\z"))
         name="guest:"+Json.Digest(token);
-    if(name==null || (ctx.Connection.LocalPort!=url.Port && (!settings.hosted || !ctx.Request.IsHttps || name=="solo"))){ctx.Response.StatusCode=401;return;}
+    if(settings.lan && ctx.Connection.LocalPort==settings.lanPort){
+        if(!PrivateLan.Allows(settings,ctx.Connection.RemoteIpAddress)||
+           !Regex.IsMatch(token,@"\ABearer lan\.[a-f0-9]{64}\z")){
+            ctx.Response.StatusCode=403;return;
+        }
+        name="guest:"+Json.Digest(token);
+    }else if(name==null || (ctx.Connection.LocalPort!=url.Port && (!settings.hosted || !ctx.Request.IsHttps || name=="solo"))){ctx.Response.StatusCode=401;return;}
     ctx.Items["pilot"]=name;
     try{await next();}catch(InvalidOperationException e) when(!ctx.Response.HasStarted){
         ctx.Response.StatusCode=409;await ctx.Response.WriteAsJsonAsync(new{error=e.Message});
@@ -114,7 +121,7 @@ app.Use(async (ctx,next)=>{
     }
     await next();
 });
-app.UseWhen(ctx=>ctx.Request.IsHttps && ctx.Request.Path=="/v1/board",
+app.UseWhen(ctx=>(ctx.Request.IsHttps||settings.lan&&ctx.Connection.LocalPort==settings.lanPort) && ctx.Request.Path=="/v1/board",
     branch=>branch.UseResponseCompression());
 string Pilot(HttpContext ctx)=>(string)ctx.Items["pilot"]!;
 app.MapPost("/v1/team",(HttpContext ctx,TeamRequest request)=>{
@@ -155,6 +162,7 @@ var worker=Task.Run(async ()=>{
 });
 Console.WriteLine($"UnitedFront • {cfg.mode} • {scenario.title} • {cfg.listen}");
 Console.WriteLine("Run with --setup while stopped to configure hosting.");
+if(settings.lan)Console.WriteLine($"Private guest endpoint http://{settings.lanAddress}:{settings.lanPort}");
 if(settings.hosted)Console.WriteLine($"Player endpoint https://{settings.address}:{settings.port}");
 Console.WriteLine("Commands: save (checkpoint), stop (save and exit). Ctrl+C also saves.");
 _ = Task.Run(async ()=>{

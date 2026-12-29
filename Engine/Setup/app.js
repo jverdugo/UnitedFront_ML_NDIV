@@ -72,9 +72,13 @@ function rules(reset) {
   $('rules').replaceChildren()
   group($('rules'),settings.rules)
 }
-function network() {
+function network(event) {
+  if(event?.target===$('lan') && $('lan').checked)$('hosted').checked=false
+  if(event?.target===$('hosted') && $('hosted').checked)$('lan').checked=false
+  $('lanOptions').hidden=!$('lan').checked
+  $('lanPort').disabled=!$('lan').checked
   $('remote').hidden=!$('hosted').checked
-  $('endpoint').textContent=$('hosted').checked?'https://'+$('address').value+':'+$('port').value:'http://127.0.0.1:'+$('local').value
+  $('endpoint').textContent=$('lan').checked?'Private HTTP / '+($('lanAddress').value||'select an interface')+':'+$('lanPort').value:$('hosted').checked?'https://'+$('address').value+':'+$('port').value:'http://127.0.0.1:'+$('local').value
 }
 async function player(id,op) {
   if(op!=='create'&&!confirm(op+' access for '+id+'?')) return
@@ -135,6 +139,11 @@ function networkFields(){
   $('local').value=new URL(settings.director.listen).port||80
   $('address').value=settings.address
   $('port').value=settings.port
+  $('lan').checked=!!settings.lan
+  $('lanAddress').replaceChildren(new Option('Select an interface',''),...data.lanAddresses.map(ip=>new Option(ip,ip)))
+  $('lanAddress').value=settings.lanAddress||''
+  $('lanPort').value=settings.lanPort||5089
+  $('lanPeers').value=settings.lanPeers||''
   $('hosted').checked=settings.hosted
   $('guests').checked=settings.allowGuests
   $('network').oninput=network
@@ -154,6 +163,10 @@ $('save').onclick=run(async()=>{
   settings.minimumClientVersion=$('minimumMod').value.trim()
   settings.telemetryMinutes=Number($('interval').value)
   settings.requestsPerMinute=Number($('rate').value)
+  settings.lan=$('lan').checked
+  settings.lanAddress=$('lanAddress').value
+  settings.lanPort=Number($('lanPort').value)||5089
+  settings.lanPeers=$('lanPeers').value.trim()
   settings.hosted=$('hosted').checked
   settings.allowGuests=settings.hosted && $('guests').checked
   settings.address=$('address').value.trim()

@@ -291,5 +291,8 @@
   "laserRaid": "Laser Raid",
   "optionalBattery": "Optional Laser group",
   "culling": "Culling",
-  "phasePoint": "Phase"
+  "phasePoint": "Phase",
+  "lanHost": "Private LAN / VPN",
+  "lanHelp": "Use a trusted LAN or encrypted VPN only. Enter the host’s LAN or VPN IPv4 and port (default 5089). HTTP is unencrypted. No invite needed.",
+  "lanDenied": "Ask the host to allow your LAN or VPN IPv4 address in Setup."
 }

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.93.1 — Private multiplayer preview
+
+- Added optional private LAN or VPN hosting with a specific adapter address and a list of allowed peers. Default TCP port 5089. Public hosting still requires HTTPS.
+- Added F7 private guest connections in English and Spanish. No certificate or player invite is required for private mode.
+- Compatible with existing 0.93.0 campaigns. Hosts and friends need 0.93.1 to use private mode.
+
 ## 0.93.0 — Three-phase operations preview
 
 - Missions rotate through 11 terrain zones. F9 shows the launch method and phase coordinates. Combat targets are 15, 21 and 27 minutes by priority. Actual playtime varies.

@@ -29,6 +29,20 @@ dotnet run --project Engine/UnitedFront.csproj -- --setup
 dotnet run --project Engine/UnitedFront.csproj
 ~~~
 
+## Private LAN or VPN
+
+Use 0.93.1 or later for the host director and every joining client. Public HTTPS and private LAN hosting are mutually exclusive. Connect the VPN before starting Setup or the director.
+
+1. Stop the director. Open Setup and choose multiplayer in Campaign.
+2. Under API & TLS, check **Private LAN / VPN**. Select the host computer’s LAN or VPN IPv4 address. Enter each friend's address on that same network, separated by commas. Only exact source addresses are accepted. Leave the port at TCP 5089 unless occupied.
+3. Save and close Setup. Start the multiplayer director. Allow the selected TCP port only for those peers on that network in the host firewall. Keep ports 5088 and 5090 local. Never forward the private port to the public internet.
+4. On the host PC use F7 Local. Friends use **F7 → Private LAN / VPN**, the host IPv4 and port. No invite or hosted.pfx is needed. Join the same NDIV lobby for a shared sortie.
+5. Update the list and restart if addresses change. If a peer is denied, check which address the VPN presents. Avoid shared relays or source translation that make multiple players appear as one address.
+
+Private mode uses HTTP. The allowed addresses can affect the war and traffic can be read or altered on an untrusted network. Use a trusted LAN or encrypted VPN. Private clients generate separate LAN identities. Public invite credentials and solo credentials are rejected on this port.
+
+Supported host addresses are private IPv4 ranges, shared 100.64.0.0/10 addresses and 26.x addresses on adapters identified as Radmin. A VPN with other address ranges or a public tunnel URL requires HTTPS hosting. Private mode does not set up the VPN itself.
+
 ## HTTPS and invites
 
 - The state directory defaults to the service account's local application data folder under UnitedFront. Set UF_STATE to an absolute private directory to override it. Run setup and play under the same account with the same environment.

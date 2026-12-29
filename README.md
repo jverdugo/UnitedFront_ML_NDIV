@@ -1,12 +1,18 @@
 # UnitedFront
 
-**Community preview · 0.93.0 · Unofficial campaign mod for Never Die in Vain**
+**Community preview · 0.93.1 · Unofficial campaign mod for Never Die in Vain**
 
 UnitedFront gives individual sorties a place in a persistent war. A separate C# director advances the front, assigns reinforcements and generates operations for the game's existing mission board. The Godot client displays the war on an F9 map and reports completed sorties back to the director.
 
 The Northern Supply Front opens with 100,000 deployed personnel facing one million BETA. Reconnaissance limits what you see. Protect airfields and supply routes, respond to installation raids and keep seven objectives and your base through day 90.
 
 **[Published builds](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases) · Players download Mod. Hosts choose Windows or Linux x64 · [Install the client](docs/INSTALLATION.md) · [Host a campaign](docs/HOSTING.md) · [Campaign rules](docs/CONFIGURATION.md)**
+
+## Private LAN or VPN
+
+With **0.93.1** on both ends, friends can join a privately hosted campaign without a certificate. Select **multiplayer** and **Private LAN / VPN** in Setup. Pick the host adapter address and enter your friends’ IPv4 addresses. Friends use **F7 → Private LAN / VPN** and TCP port **5089**. [Private hosting instructions](docs/HOSTING.md#private-lan-or-vpn).
+
+Use a trusted LAN or encrypted VPN. Private mode uses unencrypted HTTP. Keep internet hosting on HTTPS. The 0.93.1 client can still join the 0.93.0 community test.
 
 ## Expanded supply front
 

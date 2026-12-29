@@ -2,9 +2,9 @@ using System.Net;
 using System.Text.RegularExpressions;
 using System.Security.Cryptography.X509Certificates;
 
-record Settings(Config director, Scenario? rules=null, bool hosted=false, string address="", int port=5443, int requestsPerMinute=120, bool allowGuests=false, bool telemetryEnabled=false, int telemetryMinutes=30, string minimumClientVersion="0.91.2");
+record Settings(Config director, Scenario? rules=null, bool hosted=false, string address="", int port=5443, int requestsPerMinute=120, bool allowGuests=false, bool telemetryEnabled=false, int telemetryMinutes=30, string minimumClientVersion="0.91.2", bool lan=false, string lanAddress="", int lanPort=5089, string lanPeers="");
 sealed class Setup(string root,string state){
-    public const string Release="0.93.0";
+    public const string Release="0.93.1";
     public static Version? ParseRelease(string? text)=>text is {Length:<=17} && Regex.IsMatch(text,@"\A[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}\z") ? Version.Parse(text) : null;
     string FileName=>Path.Combine(state,"settings.json");
     public string Certificate=>Path.Combine(state,"hosted.pfx");
@@ -60,6 +60,7 @@ sealed class Setup(string root,string state){
                 throw new InvalidDataException("Rules differ from this save. Choose a new campaign ID.");
         }
         if(value.requestsPerMinute is <30 or >3600)throw new InvalidDataException("Use 30–3600 requests per minute.");
+        if(value.lan)PrivateLan.Validate(value,uri.Port);
         if(!value.hosted)return;
         if(value.port is <1 or >65535||value.port==uri.Port||Uri.CheckHostName(value.address) is not (UriHostNameType.IPv4 or UriHostNameType.Dns))
             throw new InvalidDataException("Use a domain or IPv4 address and a separate HTTPS port.");
@@ -91,7 +92,7 @@ sealed class Setup(string root,string state){
             app.MapGet(path,()=>Results.File(Path.Combine(root,"Setup",file),type+"; charset=utf-8"));
         app.MapGet("/manage",()=>{
             lock(gate)return Results.Json(new{current,online=Online(current,Template("Japan1998")),expanded=Expanded(current),templates=Ids("scenarios").ToDictionary(id=>id,Template),
-                languages=Ids("lang"),players=players.Keys.ToArray(),certificate=File.Exists(Certificate)},Json.Opt);
+                lanAddresses=PrivateLan.Addresses(),languages=Ids("lang"),players=players.Keys.ToArray(),certificate=File.Exists(Certificate)},Json.Opt);
         });
         app.MapPost("/manage/save",async (HttpRequest request)=>{
             try{

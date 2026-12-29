@@ -51,7 +51,7 @@ function board(token,version){
       ca:readFileSync(file('cert.pem')),headers:{Authorization:'Bearer '+token,...(version?{'X-UF-Client':version}:{})}
     },res=>{
       if(version && [200,409].includes(res.statusCode)){
-        assert.equal(res.headers['x-uf-director'],'0.93.0')
+        assert.equal(res.headers['x-uf-director'],'0.93.1')
         assert.equal(res.headers['x-uf-min-client'],'0.93.0')
       }
       res.resume();resolve(res.statusCode)}).on('error',reject)
