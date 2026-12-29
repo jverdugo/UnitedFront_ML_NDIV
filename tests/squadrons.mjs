@@ -18,7 +18,20 @@ async function setup(check){
     const key=output.match(/temporary setup key: (\S+)/)?.[1]
     assert.ok(key,'Setup failed to start')
     const headers={Origin:origin,Authorization:'Bearer '+key,'Content-Type':'application/json'}
-    const get=async()=> (await fetch(origin+'/manage',{headers})).json()
+    // The setup key is printed before Kestrel begins listening.
+    const get=async()=>{
+      for(let attempt=0;attempt<100;attempt++){
+        try{
+          const response=await fetch(origin+'/manage',{headers})
+          assert.equal(response.status,200)
+          return response.json()
+        }catch(error){
+          if(error.cause?.code!=='ECONNREFUSED'||p.exitCode!==null)throw error
+          await wait(100)
+        }
+      }
+      throw Error('Setup did not become ready')
+    }
     const save=async current=>(await fetch(origin+'/manage/save',{headers,method:'POST',body:JSON.stringify(current)})).status
     await check(await get(),save)
   }finally{
@@ -26,7 +39,9 @@ async function setup(check){
   }
 }
 try{
-  await setup(async({current,squadronNames},save)=>{
+  await setup(async({expanded:current,squadronNames},save)=>{
+    assert.equal(current.rotateScenarios,true)
+    assert.equal(current.director.mode,"multiplayer")
     assert.equal(new Set(squadronNames).size,8)
     current.squadrons=[...squadronNames]
     current.squadrons[0]=squadronNames[1].toLowerCase()
@@ -34,6 +49,9 @@ try{
     current.squadrons[0]='Test Wing'
     assert.equal(await save(current),200)
   })
-  await setup(({squadronNames})=>assert.equal(squadronNames[0],'Test Wing'))
+  await setup(({current,squadronNames})=>{
+    assert.equal(current.rotateScenarios,true)
+    assert.equal(squadronNames[0],'Test Wing')
+  })
   console.log('PASS squadron setup and restart')
 }finally{rmSync(dir,{recursive:true,force:true})}
