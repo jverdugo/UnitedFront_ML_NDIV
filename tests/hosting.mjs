@@ -9,7 +9,7 @@ import net from 'node:net'
 import https from 'node:https'
 import assert from 'node:assert/strict'
 const release=readFileSync(new URL('../VERSION',import.meta.url),'utf8').trim()
-const future=release.replace(/\d+$/,p=>String(Number(p)+1))
+const future='999.0.0' // Synthetic unsupported client version for the local setup API
 
 const randomSecret=()=>randomBytes(32).toString('hex')
 const pfxPassword=randomSecret()
