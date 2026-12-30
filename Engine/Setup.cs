@@ -67,7 +67,8 @@ sealed class Setup(string root,string state){
             var language=Language(c.language);
             var hash=Json.Digest(Json.Encode(new{spec,maps,language}));
             var saved=Json.Parse<Snapshot>(Json.Load<Envelope>(world).body).rules;
-            if(saved!=hash&&(alternate==null||saved!=Json.Digest(Json.Encode(new{spec=alternate,maps,language})))&&!Campaign.PriorRadioCatalog(saved,spec,maps,language,c.language))
+            if(saved!=hash&&(alternate==null||saved!=Json.Digest(Json.Encode(new{spec=alternate,maps,language}))&&
+                !Campaign.PriorRadioCatalog(saved,alternate,maps,language,c.language))&&!Campaign.PriorRadioCatalog(saved,spec,maps,language,c.language))
                 throw new InvalidDataException("Rules differ from this save. Choose a new campaign ID.");
         }
         if(value.requestsPerMinute is <30 or >3600)throw new InvalidDataException("Use 30–3600 requests per minute.");

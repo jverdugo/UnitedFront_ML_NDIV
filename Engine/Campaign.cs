@@ -44,10 +44,17 @@ sealed partial class Campaign:IDisposable {
     }
     public World World=>state.world;
     public IReadOnlyDictionary<string,Plan> Offers=>plans;
-    // Prior releases included radio text in the rule fingerprint. Match only the two
+    // Prior releases included radio text in the rule fingerprint. Match only the
     // shipped layouts with identical scenario, terrain and all shared translations.
     internal static bool PriorRadioCatalog(string saved,Scenario spec,Dictionary<string,Terrain> maps,Dictionary<string,string> current,string locale){
         var language=new Dictionary<string,string>(current);
+        // 0.101.0 added only these nine strings. Keep all existing values and their order.
+        foreach(var key in new[]{"huntUltra","huntBattery","huntStart","huntTarget","huntExit","huntDone","huntHeavy","huntClear","huntFallback"})
+            if(!language.Remove(key))return false;
+        if(saved==Json.Digest(Json.Encode(new{spec,maps,language})))return true;
+        return EarlierRadio(saved,spec,maps,language,locale)||EarlierRadio(saved,spec,maps,new(current),locale);
+    }
+    static bool EarlierRadio(string saved,Scenario spec,Dictionary<string,Terrain> maps,Dictionary<string,string> language,string locale){
         foreach(var key in new[]{"wallHold","wallFort","wallLaser","wallArmor","wallSupply","wallReinforced","wallSupplied","wallAlarm"})
             if(!language.Remove(key))return false;
         if(saved==Json.Digest(Json.Encode(new{spec,maps,language})))return true;
@@ -86,7 +93,8 @@ sealed partial class Campaign:IDisposable {
                     state=ReadSnapshot(file+".bak");
                     recovered=true;
                 }
-                if(state.rules!=ruleHash&&this.alternate is Scenario other&&state.rules==Fingerprint(other))
+                if(state.rules!=ruleHash&&this.alternate is Scenario other&&
+                    (state.rules==Fingerprint(other)||PriorRadioCatalog(state.rules,other,maps,language,cfg.language)))
                     SelectScenario(other);
                 if(state.rules!=ruleHash){
                     if(!PriorRadioCatalog(state.rules,spec,maps,language,cfg.language))

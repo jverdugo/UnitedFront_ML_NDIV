@@ -8,7 +8,11 @@ When upgrading from 0.100.x, back up your state and keep your existing campaign 
 
 ## NDIV 0.8
 
-Use the 0.101.0 player and director packages. Set the server minimum client version to 0.101.0 for NDIV 0.8 operations.
+**Existing director saves from 0.100.1** need a one-time upgrade because the published 0.101.0 server ZIP treats new radio lines as a rules change. Stop the director and back up the whole state directory. From the updated main branch, build the director with .NET 10 and run it once with `--upgrade-save` and the existing state directory. This verifies the save and checkpoints it without starting a listener. The 0.101.0 release can then resume it. Normal turn and reservation deadlines still apply. If validation fails, retain the backup and check the original scenario, language and maps before continuing.
+
+From the updated source root, publish the migration helper with `dotnet publish Engine/UnitedFront.csproj -c Release -o upgrade`. Run `dotnet upgrade/UnitedFront.dll --upgrade-save` as the director account with its existing UF_STATE environment and any certificate password configured as usual. The original tagged ZIP does not include this command.
+
+Use the 0.101.0 player and director packages. Set the server minimum client version to 0.101.0 for NDIV 0.8 operations after earlier flights finish.
 
 Use NDIV 0.8 on every participating PC. Update both player folders and the director. The director generates the new enemies, so connecting an updated client to an older host still gives you that host's missions. Previously issued missions keep their original contents.
 

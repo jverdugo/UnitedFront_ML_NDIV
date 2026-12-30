@@ -301,6 +301,13 @@ static class Checks {
             var start=DateTimeOffset.UtcNow;
             if(cfg.scenario=="Japan1998")TestGrace(dir+"-final",cfg,s,maps,lang,start);
             var previous=lang.Where(k=>!k.Key.StartsWith("wall",StringComparison.Ordinal)).ToDictionary();
+            var legacyRadio=lang.Where(k=>k.Key=="hunt"||!k.Key.StartsWith("hunt",StringComparison.Ordinal)).ToDictionary();
+            Assert(legacyRadio.Count==lang.Count-9,"previous release radio keys");
+            using(var old=new Campaign(dir+"-radio",cfg with{mode="multiplayer"},s,maps,legacyRadio,start))old.Checkpoint();
+            using(var migrated=new Campaign(dir+"-radio",cfg with{mode="multiplayer"},s,maps,lang,start)){
+                Assert(migrated.World.day==1,"preserve 0.100.1 save");
+                migrated.Checkpoint();
+            }
             using(var before=new Campaign(dir+"-upgrade",cfg with{mode="multiplayer"},s,maps,previous,start))before.Checkpoint();
             using(var after=new Campaign(dir+"-upgrade",cfg with{mode="multiplayer"},s,maps,lang,start)){
                 Assert(after.World.day==1,"preserve previous radio catalog save");

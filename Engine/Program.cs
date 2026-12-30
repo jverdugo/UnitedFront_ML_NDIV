@@ -56,6 +56,14 @@ var scenario=settings.rules??setup.Template(cfg.scenario);
 
 // Campaign verifies the signed primary or recovery copy before accepting the rules.
 setup.Validate(settings,maps,checkSave:false);
+if(args.Contains("--upgrade-save")){
+    if(args.Length!=1||!File.Exists(StatePaths.Under(folder,"world.json")))
+        throw new InvalidOperationException("Run --upgrade-save alone with an existing campaign.");
+    using var upgrade=new Campaign(folder,cfg,scenario,maps,lang,DateTimeOffset.UtcNow,null,settings.squadrons,setup.Alternate(settings));
+    upgrade.Checkpoint();
+    Console.WriteLine("Verified and checkpointed campaign day "+upgrade.World.day);
+    return;
+}
 if(tokens.TryGetValue("solo",out var solo))Json.Store(StatePaths.Under(stateRoot,"solo.token"),solo);
 var url=new Uri(cfg.listen);
 var metrics=settings.telemetryEnabled?new ServerTelemetry(stateRoot,cfg.mode,settings.telemetryMinutes):null;

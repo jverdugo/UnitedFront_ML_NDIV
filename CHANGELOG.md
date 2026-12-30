@@ -1,5 +1,9 @@
 # Changelog
 
+## After 0.101.0 — director save compatibility
+
+- The source build recognizes the earlier radio catalog on both rotating fronts and supports a [one-time save upgrade](docs/INSTALLATION.md#ndiv-08). The original 0.101.0 archives remain unchanged.
+
 ## 0.101.0 — NDIV 0.8.x
 
 - Required game version is NDIV 0.8.x. Windows setup verifies NDIV.exe before install and repair. Release checks enforce the same game target in the player manifest.
