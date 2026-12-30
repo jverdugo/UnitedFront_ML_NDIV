@@ -8,6 +8,8 @@ import { gunzipSync } from 'node:zlib'
 import net from 'node:net'
 import https from 'node:https'
 import assert from 'node:assert/strict'
+const release=readFileSync(new URL('../VERSION',import.meta.url),'utf8').trim()
+const future=release.replace(/\d+$/,p=>String(Number(p)+1))
 
 const randomSecret=()=>randomBytes(32).toString('hex')
 const pfxPassword=randomSecret()
@@ -51,7 +53,7 @@ function board(token,version){
       ca:readFileSync(file('cert.pem')),headers:{Authorization:'Bearer '+token,...(version?{'X-UF-Client':version}:{})}
     },res=>{
       if(version && [200,409].includes(res.statusCode)){
-        assert.equal(res.headers['x-uf-director'],'0.100.1')
+        assert.equal(res.headers['x-uf-director'],release)
         assert.equal(res.headers['x-uf-min-client'],'0.93.0')
       }
       res.resume();resolve(res.statusCode)}).on('error',reject)
@@ -89,7 +91,7 @@ try {
   assert.equal(online.director.mode,'multiplayer')
   assert.equal((await admin('/save',{...current,director:{...current.director,final_minutes:-1}})).status,400)
   assert.equal(current.minimumClientVersion,'0.91.2')
-  assert.equal((await admin('/save',{...current,minimumClientVersion:'0.100.1'})).status,400)
+  assert.equal((await admin('/save',{...current,minimumClientVersion:future})).status,400)
   assert.equal(current.telemetryEnabled,false)
   assert.equal(current.telemetryMinutes,30)
   for(const telemetryMinutes of [0,1441])
