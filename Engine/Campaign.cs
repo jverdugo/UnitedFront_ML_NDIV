@@ -418,7 +418,9 @@ sealed partial class Campaign:IDisposable {
         if(spec.intelligence!=null&&r.beta==r.flight_kills&&r.beta>lease.plan.beta&&r.beta<=1000000)
             r=r with{beta=lease.plan.beta,flight_kills=lease.plan.beta};
         var report=director.Settle(next.world,lease.plan,r,Score(next,lease,now));
-        next.squadrons.Credit(lease.Roster().Select(PilotKey),report,personal);
+        // An accepted result authenticates the submitting pilot even without a HUD row.
+        // Only matched human rows establish wing participation and individual kills.
+        next.squadrons.Credit(personal.Keys.Append(PilotKey(owner)),report,personal);
         next.leases.RemoveAll(x=>x.sortie==lease.sortie);
         UpdateFinal(next,now);
         Save(next);Refresh();Tick(now);

@@ -67,7 +67,7 @@ sealed class SquadronBoard {
         return true;
     }
     public void Credit(IEnumerable<string> keys,Report result,Dictionary<string,int>? personal=null){
-        var registered=keys.Distinct().Where(k=>pilots.ContainsKey(k)&&(personal==null||personal.ContainsKey(k))).ToArray();
+        var registered=keys.Distinct().Where(pilots.ContainsKey).ToArray();
         var participants=registered.Select(k=>pilots[k]).ToArray();
         foreach(var key in registered){
             var p=pilots[key];
@@ -86,7 +86,7 @@ sealed class SquadronBoard {
             var unit=units[represented[i]];
             unit.Add(result);
             lastCrew[represented[i]]=registered.Where(k=>pilots[k].squadron==represented[i]).ToArray();
-            if(personal!=null)unit.kills+=lastCrew[represented[i]].Sum(k=>(long)personal[k]);
+            if(personal!=null)unit.kills+=lastCrew[represented[i]].Sum(k=>(long)personal.GetValueOrDefault(k));
         }
         if(participants.Length>0)revision++;
     }

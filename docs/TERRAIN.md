@@ -16,9 +16,13 @@ A chart is selected by terrain zone and friendly origin after the mission varian
 
 The Kunihara profile uses open_kunihara with objectives, waves and end conditions. The director only admits the seven explicitly listed open terrain templates with the deploy beat.
 
-## Laser Raid
+## Laserjagd
 
-Coast, Sakaigawa and Kitayama use their terrain templates with scripted attacks. At the start of the second phase a group of two to four Laser-class appears at the ridge. Destroying it grants extra supplies. The phase markers follow the route independently of that group. If it never appears or another flight kills it, continue the cull. At extraction the flight can win through its quota or earn a pyrrhic victory through rear-post recovery. Without either condition the mission ends in defeat after another 90 seconds.
+Coast, Sakaigawa and Kitayama alternate scripted hunts with culling by map rotation cycle. Multiplayer selects the cycle from the shared mission seed. Every hunt places three guarded batteries, with two, three or four standard Lasers per site for P3, P2 or P1. A Heavy Laser joins site three. Each phase activates its own group ten seconds in, even if the preceding site survives. Destroy each standard group for a supply drop. Roaming Lasers do not count toward the sites.
+
+Every second P1 hunt cycle is Ultra Hard. The third site also has one Fort-Laser, one Artillery unit and Alpha and Brute sentries. They wake on approach, even if a pilot visits early. Ordinary escorts arrive before the final battery. These defenders are hazards, not additional kill requirements.
+
+Destroy all three groups and the Heavy, then survive to extraction. If a target is missing, the flight can still qualify at extraction through 120, 180 or 240 kills respectively, or through rear-post recovery. The final grace window lasts 90 seconds before defeat.
 
 ## Launch and phase selection
 

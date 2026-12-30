@@ -26,6 +26,7 @@ namespace UnitedFrontSetup {
     [DataMember] public string browser_download_url;
 }
 [DataContract] class Manifest {
+    [DataMember] public string game_version;
     [DataMember] public string version;
     [DataMember] public string id;
 }
@@ -37,7 +38,11 @@ static class Install {
     public const string Ui="UnitedFrontUI=\"res://UnitedFront/UI.gd\"";
     public const string MainEntry="UnitedFront=\"res://UnitedFront/UnitedFront.gd\"";
     public static readonly string[] Required=("UI.gd UnitedFront.gd Atlas.gd Catalog.gd Connections.gd LobbySync.gd Telemetry.gd ViewModel.gd atlas-icons.json Japan1998.json Kyoto98.json connection.json lang/en.json lang/es.json flags/EU.svg flags/IJA.svg flags/UN.svg flags/US.svg").Split(' ').Select(x=>"UnitedFront/"+x).Concat(new[]{Mod,Active}).ToArray();
-    static readonly string[] PackageFiles=Required.Concat(new[]{
+    static readonly string[] Options={
+        "mods/united_front/options/board_filter/assets/united_front/board_filter.json",
+        "mods/united_front/options/host_share/assets/united_front/host_share.json"
+    };
+    static readonly string[] PackageFiles=Required.Concat(Options).Concat(new[]{
         "UnitedFront/ATLAS.md","UnitedFront/CONTRIBUTORS.md","UnitedFront/VERSION","UnitedFront/LICENSE"
     }).ToArray();
     public static readonly Encoding Utf=new UTF8Encoding(false,true);
@@ -45,7 +50,7 @@ static class Install {
     static T Json<T>(byte[] bytes){
         using(var s=new MemoryStream(bytes))return (T)new DataContractJsonSerializer(typeof(T)).ReadObject(s);
     }
-    public static byte[] Merge(byte[] data){
+    public static byte[] Merge(byte[] data,bool migrate=false){
         var text=Utf.GetString(data);
         Need(!text.Contains("\0"),"Save override.cfg as UTF-8 before repairing it.");
         string bom=text.StartsWith("\uFEFF",StringComparison.Ordinal)?"\uFEFF":"";
@@ -61,6 +66,8 @@ static class Install {
             if(header.Success){
                 inside=header.Groups[1].Value=="autoload";
                 if(inside && pos<0)pos=lines.Count+1;
+            }else if(inside && migrate && Regex.IsMatch(line,@"^\s*(?:XinbaResearch\s*=\s*""res://NDIV_Research/Pilot\.gd""|FrameStats\s*=\s*""res://NDIV_Performance/Flight\.gd"")\s*$")){
+                continue;
             }else if(inside && Regex.IsMatch(line,@"^\s*UnitedFront(?:UI)?\s*=",RegexOptions.IgnoreCase)){
                 if(!lines.Skip(pos).Any(x=>Regex.IsMatch(x,@"^\s*\[")))pos=lines.Count;
                 var note=Regex.Match(line,@"(?<="")\s*[;#].*");
@@ -103,10 +110,21 @@ static class Install {
         }
         return path;
     }
+    public static void RequireGame(int major,int minor){
+        Need(major==0&&minor==8,"UnitedFront requires NDIV 0.8.x. "+
+            (major==0&&minor==0?"Cannot verify the game version.":"Found NDIV "+major+"."+minor+".")+
+            " Select an official 0.8 installation. No files changed.");
+    }
+    public static string GameVersion(string root){
+        var version=FileVersionInfo.GetVersionInfo(PathOf(root,"NDIV.exe"));
+        RequireGame(version.FileMajorPart,version.FileMinorPart);
+        return version.FileMajorPart+"."+version.FileMinorPart+"."+version.FileBuildPart;
+    }
     public static string Root(string input){
         var root=LocalFolder(input.Trim().Trim('"'));
         if(File.Exists(root)&&Path.GetFileName(root).Equals("NDIV.exe",StringComparison.OrdinalIgnoreCase))root=Path.GetDirectoryName(root);
         Need(File.Exists(PathOf(root,"NDIV.exe")),"Select the game folder containing NDIV.exe. Do not select mods, Client or UnitedFront.");
+        GameVersion(root);
         return root;
     }
     public static byte[] Read(string root,string name){
@@ -120,10 +138,15 @@ static class Install {
         var mod=Json<Manifest>(get(Mod));
         var active=Json<Manifest>(get(Active));
         Need(mod.id=="united_front"&&mod.version==active.version,"The two UnitedFront manifests do not match.");
+        Need(mod.game_version=="0.8","This player package does not target NDIV 0.8. Use an NDIV 0.8 release or the offline preview.");
+        foreach(var path in Options){
+            var data=get(path);
+            Need(data!=null&&data.Length>0,"Missing NDIV 0.8 settings file: "+path);
+        }
         return Version.Parse(mod.version);
     }
     public static string Inspect(string root,out bool complete){
-        var b=new StringBuilder("FOUND   NDIV.exe\r\n");
+        var b=new StringBuilder("FOUND   NDIV "+GameVersion(root)+"  /  requires 0.8.x\r\n");
         var missing=Required.Where(n=>{var bytes=Read(root,n);return bytes==null||bytes.Length==0;}).ToArray();
         complete=missing.Length==0;
         if(complete){
@@ -132,7 +155,8 @@ static class Install {
                 var script=Utf.GetString(Read(root,"UnitedFront/Connections.gd"));
                 Need(script.Contains("RELEASE=\""+version+"\""),"Mixed versions");
                 b.AppendLine("FOUND   UnitedFront "+version+"  /  scripts, flags and mod registration");
-            }catch{complete=false;b.AppendLine("REPAIR   Mixed or unreadable mod versions. Install the latest release.");}
+            }catch(InvalidDataException e){complete=false;b.AppendLine("UPDATE   "+e.Message);}
+            catch{complete=false;b.AppendLine("REPAIR   Mixed or unreadable mod versions. Install the latest release.");}
         }else{
             b.AppendLine("MISSING   "+missing.Length+" required files");
             foreach(var name in missing.Take(4))b.AppendLine("    "+name);
@@ -168,7 +192,16 @@ static class Install {
             return ReadBounded(r.GetResponseStream(),max);
         }
     }
+    public static readonly bool Offline=typeof(Install).Assembly.GetManifestResourceNames().Contains("UnitedFront.Player.zip");
     public static Dictionary<string,byte[]> Download(out string tag){
+        if(Offline){
+            using(var stream=typeof(Install).Assembly.GetManifestResourceStream("UnitedFront.Player.zip")){
+                tag=null;
+                var files=Unpack(ReadBounded(stream,16777216),null);
+                tag="v"+VersionOf(n=>files[n]);
+                return files;
+            }
+        }
         ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;
         var all=Json<Release[]>(Fetch("https://api.github.com/repos/"+Repo+"/releases?per_page=20",4194304));
         var release=all.FirstOrDefault(r=>!r.draft&&Regex.IsMatch(r.tag_name,@"^v\d+\.\d+\.\d+$"));
@@ -195,9 +228,12 @@ static class Install {
             }
         }
         foreach(var n in Required)Need(files.ContainsKey(n)&&files[n].Length>0,"Incomplete download. Missing "+n);
-        var version=VersionOf(n=>files[n]);
-        Need("v"+version==tag&&Utf.GetString(files["UnitedFront/Connections.gd"]).Contains("RELEASE=\""+version+"\""),"Package version mismatch.");
+        var version=VersionOf(n=>files.ContainsKey(n)?files[n]:null);
+        Need((tag==null||"v"+version==tag)&&Utf.GetString(files["UnitedFront/Connections.gd"]).Contains("RELEASE=\""+version+"\""),"Package version mismatch.");
         return files;
+    }
+    public static void KeepConnection(string root,Dictionary<string,byte[]> files){
+        if(Read(root,"UnitedFront/connection.json")!=null)files.Remove("UnitedFront/connection.json");
     }
     public static void Closed(){
         Need(Process.GetProcessesByName("NDIV").Length==0,"Close NDIV before applying changes.");
@@ -273,9 +309,9 @@ class Window:Form {
         info.BackColor=Color.FromArgb(24,44,59);info.ForeColor=Color.WhiteSmoke;
         Add(info,"",28,189,673,195);
         Add(check,"Check folder",28,400,133,42);Add(repair,"Repair override.cfg",170,400,181,42);
-        Add(install,"Install / update from GitHub",361,400,340,42);
+        Add(install,Install.Offline?"Install bundled NDIV 0.8 preview":"Install / update from GitHub",361,400,340,42);
         Add(backups,"View backups",28,471,147,34);
-        Add(new Label(),"Player mod only. Includes GitHub previews. No account needed.\r\nYou will review changes before files are written.",188,466,516,60);
+        Add(new Label(),Install.Offline?"Offline player preview. Requires NDIV 0.8.x.\r\nSetup verifies the game version before installation.":"Player mod for NDIV 0.8.x only. Includes GitHub previews.\r\nYou will review changes before files are written.",188,466,516,60);
         foreach(Button b in new[]{browse,check,repair,install,backups}){
             b.FlatStyle=FlatStyle.Flat;b.BackColor=Color.FromArgb(32,58,76);b.Cursor=Cursors.Hand;
         }
@@ -324,13 +360,16 @@ class Window:Form {
             string tag="";
             var changes=new Dictionary<string,byte[]>();
             if(download){
-                info.Text="Checking published releases and verifying the player ZIP from GitHub...";
+                info.Text=Install.Offline?"Checking bundled NDIV 0.8 files...":"Checking published releases and verifying the player ZIP from GitHub...";
                 changes=await Task.Run(()=>Install.Download(out tag));
-                if(Install.Read(root,"UnitedFront/connection.json")!=null)changes.Remove("UnitedFront/connection.json");
+                Install.KeepConnection(root,changes);
                 if(ok)Install.Need(Install.VersionOf(n=>Install.Read(root,n))<=Version.Parse(tag.Substring(1)),"A newer player version is already installed.");
             }
+            var migrated=Install.Merge(original??new byte[0],true);
+            bool migrate=!cfg.SequenceEqual(migrated)&&MessageBox.Show(this,"Switch to built-in Xinba on NDIV 0.8? This removes only matching legacy XinbaResearch and FrameStats autoload lines. Choose No to keep standalone scripts. Back up and move any old standalone mod folder separately.","Optional NDIV 0.8 migration",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)==DialogResult.Yes;
+            if(migrate)cfg=migrated;
             changes[Install.Config]=cfg;
-            var preview=status+"\r\n"+(download?"Install "+tag+" from jverdugo/UnitedFront_ML_NDIV":"Repair only override.cfg")+"\r\n"+root+
+            var preview=status+(migrate?"\r\nRemove recognized standalone Xinba autoloads.":"")+"\r\n"+(download?"Install "+tag+(Install.Offline?" (bundled NDIV 0.8 preview)":" from jverdugo/UnitedFront_ML_NDIV"):"Repair only override.cfg")+"\r\n"+root+
                 "\r\n\r\n"+(original!=null&&original.SequenceEqual(cfg)?"Keep existing autoload entries.":"Set these entries once under [autoload]\r\n"+Install.Ui+"\r\n"+Install.MainEntry)+
                 "\r\n\r\nExisting files are backed up before replacement. Other mods and existing connection.json stay in place. Continue?";
             if(MessageBox.Show(this,preview,"Review changes",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes){Check();return;}

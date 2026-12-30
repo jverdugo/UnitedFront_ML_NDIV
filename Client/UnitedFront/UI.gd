@@ -67,7 +67,7 @@ func _input(e):
 	if not e is InputEventKey or not e.pressed or e.echo: return
 	if panel.visible and e.keycode in [KEY_ESCAPE,KEY_F9]:
 		panel.hide()
-	elif e.keycode==KEY_F9 and allowed():
+	elif e.keycode==KEY_F9 and not (e.alt_pressed or e.ctrl_pressed or e.meta_pressed) and allowed():
 		viewer.opened()
 		opened_in=last_scene
 		panel.show()

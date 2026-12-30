@@ -1,6 +1,12 @@
 # UnitedFront Windows player setup
 
-[Download the installer](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.100.1/UnitedFront-Setup.exe) · [SHA-256 checksum](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.100.1/UnitedFront-Setup.exe.sha256)
+UnitedFront 0.101.0 requires NDIV 0.8.x. Download the new installer before upgrading from 0.100.1.
+
+For an offline build, pass `-Bundle` with the absolute path of the trusted player ZIP to `build.ps1 -Test`. Use the packaged player files from a clean source checkout with the default connection profile. The separate `UnitedFront-Setup-NDIV08-Offline.exe` uses only its bundled files. The normal build fetches published releases and verifies the GitHub asset digest. Both require the 0.8 player manifest, board filter and host sharing files. They check the file version of NDIV.exe and stop before making changes if it is missing or outside 0.8.x.
+
+Close NDIV, select NDIV.exe and review the changes. Repair only fixes override.cfg. Install the player package to replace old or missing files. Move standalone Xinba archives outside mods before opting into legacy autoload removal. Keep the separate director for solo hosting.
+
+[Download the installer](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.101.0/UnitedFront-Setup.exe) · [SHA-256 checksum](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.101.0/UnitedFront-Setup.exe.sha256)
 
 From the download folder, run `Get-FileHash .\UnitedFront-Setup.exe -Algorithm SHA256` in PowerShell. Compare the full hash with the checksum before opening the file. If they differ, stop and download it again from the official release.
 

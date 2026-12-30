@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.101.0 — NDIV 0.8.x
+
+- Required game version is NDIV 0.8.x. Windows setup verifies NDIV.exe before install and repair. Release checks enforce the same game target in the player manifest.
+
+- F9 now shows personal campaign totals above the squadron list. Opening the panel requests a refresh at most once every 15 seconds. Guests also request an update after returning to base.
+- Accepted results credit the host with a flight even if individual scores are missing. Only verified human rows supply kills or guest participation. The first confirmed debrief preserves seat assignments when players leave the results screen.
+
+- Reintroduced Laserjagd with three independently activated batteries, a final Heavy Laser, supply rewards and timed fallback. P1 Ultra Hard adds a fortified final site. F9 distinguishes hunts from culling in English and Spanish.
+
+- Updated the player manifest to target NDIV 0.8. Windows director saves now retry temporary access and sharing failures for up to five retries before reporting a persistent error.
+
+- Added seven prototype BETA types. Easy, medium and hard missions roll once for a rear Tunneler (1%, 3%, 7%) and independently for one or two Artillery units (12%, 18%, 22%). Every mission gets one or two Spitters. Hard missions include one Fort-Laser and four proximity-triggered Reavers.
+- Medium and hard missions pair Alpha and Brute leaders with timed ordinary BETA groups of 30–50 and 20–45 respectively. NDIV allows 12 big BETA per operation, so each strain gets one or two leaders. Only ordinary escorts can arrive on a timer. Big BETA placements prevent native mid-mission joining on otherwise eligible maps.
+
+- Added native switches for the board filter and opt-in host sharing. Selecting a verified order can start team registration without entering a code. The manual path remains available.
+- Rebalanced defenses into an opening screen, a lighter middle phase and a heavier final attack. Seawall now scales native pressure by priority. Standard holds skip the scripted Fort, higher tiers can earn a separate relay supply drop by destroying it. The Laser objective still rewards the wall post. Neither hunt ends the mission.
+- Added optional standalone Xinba migration, shortcut modifier checks and an in-board UnitedFront filter.
+- Wave sets now check the awake population before spawning and budget for the incoming group and 100 slots near pilots. Native herds and timed reserve releases can still exceed this threshold. Existing issued operations retain their original settings.
+
 ## 0.100.1 — Security patch
 
 - Restricted ZIP extraction to approved player files and replaced the Explorer command with a folder dialog. Download the new installer separately. Updating the mod does not update Setup.

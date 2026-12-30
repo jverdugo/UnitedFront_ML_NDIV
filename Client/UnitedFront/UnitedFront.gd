@@ -182,7 +182,88 @@ func connect_service():
 	connections=load(DIR+"Connections.gd").new()
 	add_child(connections)
 	connections.setup(self)
+	get_tree().node_added.connect(board_node_added)
 	token=config.get("invite","")
+
+
+# NDIV 0.8 mounts data/operations only at startup. Keep live user operations
+# on the game's custom board and filter its own launch controls in place.
+func native_option(key, fallback):
+	var mods=get_node_or_null("/root/Mods")
+	if mods==null or not mods.has_method("setting_saved"): return fallback
+	for manifest in mods.active:
+		if manifest.get("id")!="united_front": continue
+		for option in manifest.get("settings",[]):
+			if option.get("id")==key:
+				if not option.get("on",false): return false
+				return read_json("res://assets/united_front/"+key+".json").get(key,false)==true
+	return fallback
+
+func board_node_added(node):
+	if node is ScrollContainer and node.name=="custom_list":
+		attach_orders.call_deferred(node)
+
+func attach_orders(scroll):
+	if not is_instance_valid(scroll) or not scroll.is_inside_tree(): return
+	var rows=scroll.get_child(0) if scroll.get_child_count()>0 else null
+	if not rows is VBoxContainer or rows.has_node("UnitedFrontFilter"): return
+	if not rows.get_children().any(func(x): return x is Button and str(x.name).begins_with("custom_")): return
+	if native_option("host_share",false):
+		for item in rows.get_children():
+			if item is Button and is_front_title(item.text) and str(item.name)=="custom_"+item.text:
+				item.pressed.connect(lobby.native_selected.bind(item.text),CONNECT_DEFERRED)
+	if not native_option("board_filter",true): return
+	var bar=HBoxContainer.new()
+	bar.name="UnitedFrontFilter"
+	var all=Button.new()
+	var front=Button.new()
+	var group=ButtonGroup.new()
+	for button in [all,front]:
+		button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		button.toggle_mode=true
+		button.button_group=group
+		bar.add_child(button)
+	all.button_pressed=true
+	var note=Label.new()
+	note.name="UnitedFrontNotice"
+	note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	note.hide()
+	rows.add_child(bar)
+	rows.move_child(bar,0)
+	rows.add_child(note)
+	rows.move_child(note,1)
+	var update=func():
+		var titles={}
+		if online and Time.get_ticks_msec()<board_limit:
+			for p in plans.values(): titles[p.title]=true
+		var count=0
+		for item in rows.get_children():
+			if item==bar or item==note: continue
+			var match_order=item is Button and titles.has(item.text) and str(item.name)=="custom_"+item.text
+			if match_order: count+=1
+			if front.button_pressed and not match_order:
+				if item.visible:
+					item.set_meta("uf_hidden",true)
+					item.hide()
+			elif item.has_meta("uf_hidden"):
+				item.remove_meta("uf_hidden")
+				item.show()
+		all.text=catalog.text("allMissions")
+		front.text="UnitedFront  (%d)"%count
+		note.visible=front.button_pressed and (count==0 or count<titles.size())
+		if note.visible: note.text=catalog.text("refreshOrders" if online else "connectOrders")
+	var select=func():
+		scroll.scroll_vertical=0
+		update.call()
+	all.pressed.connect(select)
+	front.pressed.connect(select)
+	var refresh=Timer.new()
+	refresh.wait_time=1.0
+	refresh.timeout.connect(func():
+		if scroll.is_visible_in_tree(): update.call())
+	bar.add_child(refresh)
+	refresh.start()
+	update.call()
 
 func lan_ip(host):
 	if not host.is_valid_ip_address(): return false
@@ -520,12 +601,16 @@ func _process(dt):
 			pending=r.sortie_id
 			enqueue("claim","/v1/claim",HTTPClient.METHOD_POST,{"mission_id":r.mission_id,"file_hash":r.operation_hash,"sortie_id":pending,"extensions":extensions})
 		var hud=sc.get("hud")
-		if pending!="" and net!=null and (not flight_peers.is_empty() or (remote and not team.is_empty())):
+		# A guest can leave while the host is reading the debrief. Keep the verified
+		# seat map once results have been captured, never bind new seats at debrief.
+		if not trace.confirmed and pending!="" and net!=null and (not flight_peers.is_empty() or (remote and not team.is_empty())):
 			var rows=hud.get("results") if is_instance_valid(hud) else null
 			record_slots(net,now,rows is Array and not rows.is_empty())
 		if is_instance_valid(hud) and net!=null: trace.read_rows(hud.get("results"),hud.get("grade"),net.get("my_slot"),flight_peers)
 	elif in_battle and is_instance_valid(sc) and sc.scene_file_path in ["res://menu.tscn","res://scenes/chibi_lobby.tscn"]:
 		in_battle=false
+		if not team.is_empty() and not team.get("leader",true):
+			timer=traffic_rng.randf_range(2,5)
 		flight_peers.clear()
 		peer_check_at=0
 		var p=plans.get(r.get("node",""))

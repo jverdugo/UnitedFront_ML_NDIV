@@ -67,6 +67,22 @@ func share(mission):
 	game.enqueue("team","/v1/team",HTTPClient.METHOD_POST,{"action":"share","mission_id":mission,"proof":proof})
 	return true
 
+# Opt-in only. NDIV delivers the playable mission. The director still binds
+# campaign credit to a verified plan and same-lobby proof before takeoff.
+func native_selected(title):
+	if not ready_at_base() or not leader or not game.team.is_empty(): return
+	if game.world.get("mode")!="multiplayer" or Time.get_ticks_msec()>=game.board_limit: return
+	var board=get_tree().current_scene.get("board")
+	if board==null or not board.has_method("custom_doc"): return
+	var doc=board.custom_doc()
+	if not doc is Dictionary or doc.get("title")!=title: return
+	for plan in game.plans.values():
+		if plan.title!=title: continue
+		if doc.get("_uf")!=plan.op.get("_uf") or doc.get("changes")!=plan.op.changes: return
+		if doc.get("base")!=plan.op.base or doc.get("zone")!=plan.op.zone or doc.get("seed")!=plan.seed or doc.get("grade")!=plan.op.grade: return
+		if game.director.verify(plan): share(plan.mission_id)
+		return
+
 func request_offer(code=""):
 	if not ready_at_base() or leader or not multiplayer.get_peers().has(1): return false
 	manual=code

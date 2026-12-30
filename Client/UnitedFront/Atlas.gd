@@ -401,6 +401,17 @@ func last_node(stats):
 
 func roster_rows():
 	if g.squadrons.is_empty(): return
+	var own=int(g.squadrons.squadron)
+	var mine=g.squadrons.get("squadronless",[]) if own<0 else g.squadrons.units[own].members
+	for pilot in mine:
+		if pilot.nickname!=g.squadrons.nickname: continue
+		section("myContribution")
+		row("myRecord","%d / %d"%[pilot.wins,pilot.engagements],GREEN)
+		if pilot.engagements>0:
+			row("lastSector",last_node(pilot),SUB)
+			row("pilotLastKills",digits(pilot.last_kills) if typeof(pilot.get("last_kills")) in [TYPE_FLOAT,TYPE_INT] else t("unmeasured"),SUB)
+			if pilot.get("measured",0)>0: row("creditedKills",digits(pilot.kills),GREEN)
+		break
 	var members=g.squadrons.get("squadronless",[])
 	if unit_index==-1:
 		section("squadronless")
@@ -425,12 +436,16 @@ func roster_rows():
 				row("pilotTotalKills",digits(pilot.kills)+" / "+digits(pilot.measured),GREEN)
 	page=clampi(page,0,maxi(0,rows.size()-COUNT))
 
+var roster_refresh_at=0
 func toggle_roster():
 	roster_open=not roster_open
 	choice=false
 	dragging=false
 	page=0
 	if roster_open:
+		if Time.get_ticks_msec()>=roster_refresh_at:
+			g.timer=0
+			roster_refresh_at=Time.get_ticks_msec()+15000
 		unit_index=int(g.squadrons.squadron) if g.squadrons.has("squadronless") else maxi(0,int(g.squadrons.squadron))
 		g.unit_message=""
 	build_rows()
@@ -824,20 +839,23 @@ func build_rows():
 			if g.plans.has(selected):
 				var p=g.plans[selected]
 				row("P%d"%(3-p.priority),t(g.director.PRIORITY[p.priority]),BRIGHT[2+p.priority])
+				var hunt=p.title.contains(" Laserjagd ") and p.op.changes.place.add.has("battery")
 				var culling=false
 				for ev in p.op.changes.events:
 					if ev.get("id","")=="clearance":
 						culling=true
-						row("routeKills",str(ev["when"]["kills"]))
+						row("huntFallback" if hunt else "routeKills",str(ev["when"]["kills"]))
 				var role="culling" if culling else p.kind
-				if p.title.contains(" Laser Raid ") and p.op.changes.place.add.has("battery"):
+				if hunt:
+					role="laserUltra" if p.title.contains(" Laserjagd Ultra ") else "laserjagd"
+				elif p.title.contains(" Laser Raid ") and p.op.changes.place.add.has("battery"):
 					role="laserRaid"
 				row(role,"%s  /  %s"%[p.op.grade,str(int(p.seconds/60))+" min" if p.seconds else t("stages")])
 				row("operationBase",p.op.base.replace("_"," ").to_upper())
 				row("deploy","%d MLRS"%p.guns)
 				row("activeCap",p.op.changes.active_cap)
 				var assets=p.op.changes.place.add
-				if assets.has("battery") and sight(n)==2:
+				if assets.has("battery") and sight(n)==2 and not hunt:
 					row("optionalBattery","%d, %d"%assets.battery.at)
 				var launch="deckStart" if p.op.base=="hive_landing_horde" else "padStart"
 				if assets.has("insertion"):
@@ -846,7 +864,11 @@ func build_rows():
 				for leg in range(3):
 					var sector=p.op.changes.get("director",{}).get("sets",{}).get("sector"+str(leg),{})
 					if sector.has("toward"):
-						row(t("phasePoint")+" "+str(leg+1),"%d, %d"%sector.toward)
+						var label=t("phasePoint")+" "+str(leg+1)
+						if hunt and sight(n)==2:
+							label=t("huntBattery")+" "+str(leg+1)
+							if leg==2: label+=" + "+t("huntHeavy")
+						row(label,"%d, %d"%sector.toward)
 				var wall=assets.has("infiltrators") and p.op.base=="seawall"
 				var corridor=p.kind=="Escort" and assets.has("raiders")
 				if assets.has("front"): row("postHold","%d, %d"%assets.front.at)
@@ -865,9 +887,9 @@ func build_rows():
 				if wall and sight(n)==0:
 					row("secondary",t("intelBlind"),SHROUD)
 				elif wall:
-					var hunt=assets.lookout
-					row("secondary",t("laserHunt")+" x%d"%hunt.count,Color("62e7ad"))
-					if sight(n)==2: row("targetPos","%d, %d"%hunt.at)
+					var wall_target=assets.lookout
+					row("secondary",t("laserHunt")+" x%d"%wall_target.count,Color("62e7ad"))
+					if sight(n)==2: row("targetPos","%d, %d"%wall_target.at)
 					if sight(n)==2: row("huntStart","%02d:%02d"%[int(p.seconds/240),int(p.seconds/4)%60])
 					if sight(n)==2 and assets.has("guard_fort"): row("fortCover","1",Color("ff9472"))
 				elif corridor:

@@ -23,7 +23,15 @@ const dir=child(source,'MISSION_KIT','operations')
 const charts=read(new URL('../../Engine/terrain.json',import.meta.url))
 const selected=args.find(x=>x.startsWith('--zone='))?.slice(7)
 if(selected!==undefined&&!/^[a-zA-Z0-9_-]{1,64}$/.test(selected))throw Error('Invalid zone')
-const build=['NDIV.exe','NDIV.pck'].map(n=>{let f=fs.statSync(child(source,n));return [f.size,f.mtimeMs]})
+const runtime=['NDIV.exe','NDIV.pck',...fs.readdirSync(source).filter(n=>/^(NDIV_patch\.pck|swarm_native.*\.dll)$/i.test(n)).sort()]
+function fingerprint(file){
+ const digest=createHash('sha256'),buffer=Buffer.allocUnsafe(1024*1024)
+ const fd=fs.openSync(file,'r')
+ try{let n;while((n=fs.readSync(fd,buffer,0,buffer.length,null)))digest.update(buffer.subarray(0,n))}
+ finally{fs.closeSync(fd)}
+ return digest.digest('hex')
+}
+const build=runtime.map(n=>[n,fingerprint(child(source,n))])
 const version=hash([build,...['Survey.gd','sites.mjs','network.mjs','axes.mjs','probe.mjs','evidence.mjs','scan.mjs'].map(n=>fs.readFileSync(new URL(n,import.meta.url),'utf8'))])
 const groups=new Map(),failures=[]
 function failure(file,message){failures.push({file,message});console.error(file,message)}
@@ -43,7 +51,10 @@ let ready=false
 const local=n=>child(tmp,n)
 function launch(mission,request){
  if(!ready){
-  for(let file of ['NDIV.exe','NDIV.pck',...fs.readdirSync(source).filter(n=>/^swarm_native.*\.dll$/i.test(n))])fs.copyFileSync(child(source,file),local(file))
+  for(const [file,digest] of build){
+   fs.copyFileSync(child(source,file),local(file),fs.constants.COPYFILE_EXCL)
+   if(fingerprint(local(file))!==digest)throw Error('Game changed during survey staging. Retry after update.')
+  }
   fs.copyFileSync(new URL('Survey.gd',import.meta.url),local('Survey.gd'))
   ready=true
  }
@@ -129,6 +140,6 @@ try{
   }catch(e){failure(zone,e.message)}
  }
  save(child(out,selected?'terrain-'+selected+'.json':'terrain.json'),compiled)
- save(child(out,selected?'index-'+selected+'.json':'index.json'),{version,inventory,failures})
+ save(child(out,selected?'index-'+selected+'.json':'index.json'),{version,build,inventory,failures})
  if(failures.length||!inventory.length)process.exitCode=1
 } finally {fs.rmSync(tmp,{recursive:true,force:true})}

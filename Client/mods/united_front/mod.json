@@ -1,8 +1,22 @@
 {
   "id": "united_front",
   "name": "UnitedFront",
-  "version": "0.100.1",
+  "version": "0.101.0",
   "author": "UnitedFront contributors",
-  "game_version": "0.7",
+  "game_version": "0.8",
+  "settings": [
+    {
+      "id": "board_filter",
+      "name": "UNITEDFRONT MISSION FILTER",
+      "hint": "Show the UnitedFront filter in Custom Missions.",
+      "default": true
+    },
+    {
+      "id": "host_share",
+      "name": "SHARE SELECTED ORDER AS HOST",
+      "hint": "Register selected UnitedFront missions with the director for this lobby. Guests can still opt out in F7.",
+      "default": false
+    }
+  ],
   "description": "Early prototype. Requires the UnitedFront service. Director and war atlas. F7 to connect. F9 at Sorties or multiplayer headquarters. L changes language. Restart after toggling."
 }

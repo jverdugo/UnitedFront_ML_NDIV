@@ -1,6 +1,6 @@
 extends Node
 var game
-const RELEASE="0.100.1"
+const RELEASE="0.101.0"
 const MIN_DIRECTOR="0.91.0"
 const VERSION_HEADER="X-UF-Client: "+RELEASE
 var disconnect_button=Button.new()
@@ -287,6 +287,7 @@ func allowed():
 
 func _input(event):
 	if not event is InputEventKey or not event.pressed or event.echo: return
+	if event.alt_pressed or event.ctrl_pressed or event.meta_pressed: return
 	if event.keycode!=KEY_F7 and not (event.keycode==KEY_F9 and not game.online): return
 	if not safe_scene(): return
 	get_viewport().set_input_as_handled()

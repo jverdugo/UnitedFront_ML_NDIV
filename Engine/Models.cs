@@ -18,8 +18,18 @@ static class Json {
         using(var f=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None)){
             f.Write(Encoding.UTF8.GetBytes(value)); f.Flush(true);
         }
-        try{File.Move(temp,file,true);}
-        finally{File.Delete(temp);}
+        // Windows readers can briefly deny replacement immediately after a save.
+        void Retry(Action operation){
+            for(int i=0;;i++){
+                try{operation();return;}
+                catch(Exception e) when(OperatingSystem.IsWindows() && i<5 &&
+                    (e is UnauthorizedAccessException || e is IOException && (e.HResult & 0xffff) is 32 or 33)){
+                    Thread.Sleep(20 << i);
+                }
+            }
+        }
+        try{Retry(()=>{StatePaths.RejectLinks(file);File.Move(temp,file,true);});}
+        finally{if(File.Exists(temp))Retry(()=>File.Delete(temp));}
     }
 }
 record Config(string scenario,double minutes_per_day,string campaign="solo",string listen="http://127.0.0.1:5088",string language="en",int grace_minutes=90,string timeout_outcome="discard",int restart_minutes=15,string mode="singleplayer",int final_minutes=90,bool reclaim=false,bool victory_on_clear=false,

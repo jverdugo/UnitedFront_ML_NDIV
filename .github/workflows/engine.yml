@@ -34,6 +34,8 @@ jobs:
         shell: pwsh
         run: |
           $version = (Get-Content VERSION -Raw).Trim()
+          $manifest = Get-Content Client/mods/united_front/mod.json -Raw | ConvertFrom-Json
+          if ($manifest.game_version -ne '0.8') { throw 'Player package must target NDIV 0.8.x' }
           $engine = [xml](Get-Content Engine/UnitedFront.csproj -Raw)
           if ($engine.Project.PropertyGroup.Version -ne $version) { throw 'Version mismatch' }
           if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") { throw 'Unexpected tag' }
@@ -148,4 +150,4 @@ jobs:
           cp UnitedFront-Installer/UnitedFront-Setup.exe .
           sha256sum UnitedFront-Setup.exe > UnitedFront-Setup.exe.sha256
           sha256sum *.zip UnitedFront-Setup.exe > SHA256SUMS.txt
-          gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease --title "UnitedFront $GITHUB_REF_NAME" --notes "Security patch for the installer and director. Windows players can download UnitedFront-Setup.exe separately or install the Mod ZIP manually. Hosts choose one Server ZIP. Solo players need both a player install and the Windows server. Back up state before updating. Keep the same campaign ID and rules to resume 0.100.0. [Installation](https://github.com/$GH_REPO/blob/$GITHUB_REF_NAME/docs/INSTALLATION.md) · [Changes](https://github.com/$GH_REPO/blob/$GITHUB_REF_NAME/CHANGELOG.md)." *.zip UnitedFront-Setup.exe UnitedFront-Setup.exe.sha256 SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease --title "UnitedFront $GITHUB_REF_NAME" --notes "Requires NDIV 0.8.x. Download UnitedFront-Setup.exe separately or use the Mod ZIP. Hosts and solo players also need a Server ZIP. Back up state and retain your campaign ID and rules. Set minimum client to 0.101.0. Includes Laserjagd, specialist BETA, new defenses and squadron credit fixes. [Installation](https://github.com/$GH_REPO/blob/$GITHUB_REF_NAME/docs/INSTALLATION.md) · [Changes](https://github.com/$GH_REPO/blob/$GITHUB_REF_NAME/CHANGELOG.md)." *.zip UnitedFront-Setup.exe UnitedFront-Setup.exe.sha256 SHA256SUMS.txt

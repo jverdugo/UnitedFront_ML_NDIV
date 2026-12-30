@@ -1,12 +1,54 @@
 # Installation
 
+**Required game version for every player in UnitedFront 0.101.0 is NDIV 0.8.x.** Setup reads the file version of NDIV.exe before installing or repairing and stops if the version is missing or outside 0.8.x. Manual installs use the game's mod manifest check. The standalone War Director does not require the game on its host.
+
 [Project overview](../README.md) · [Configuration](CONFIGURATION.md)
 
-When upgrading from 0.100.0, back up your state and keep your existing campaign ID and rules. Use a physical local game folder and a dedicated absolute local UF_STATE directory without linked parents. This patch requires no campaign reset.
+When upgrading from 0.100.x, back up your state and keep your existing campaign ID and rules. Use a physical local game folder and a dedicated absolute local UF_STATE directory without linked parents. This patch requires no campaign reset.
+
+## NDIV 0.8
+
+Use the 0.101.0 player and director packages. Set the server minimum client version to 0.101.0 for NDIV 0.8 operations.
+
+Use NDIV 0.8 on every participating PC. Update both player folders and the director. The director generates the new enemies, so connecting an updated client to an older host still gives you that host's missions. Previously issued missions keep their original contents.
+
+### Specialist encounters
+
+| Enemy | Standard | Medium | High |
+| --- | --- | --- | --- |
+| Tunneler | 1% | 3% | 7% |
+| Artillery | 12% | 18% | 22% |
+| Spitter | 1–2 | 1–2 | 1–2 |
+| Alpha and Brute | None | 1–2 of each | 1–2 of each |
+| Fort-Laser | None | None | 1 |
+| Reaver | None | None | 4 |
+
+The director rolls separately for one rear Tunneler and a battery of one or two Artillery units per mission. A successful roll places enemies in the operation. Pilots may miss proximity encounters if they take another route. Four Reavers wake near the flank on high difficulty.
+
+NDIV limits each mission to 12 big BETA. Alpha and Brute leaders have timed groups of 30–50 and 20–45 ordinary BETA respectively. The leaders themselves cannot be released by a timer. Every new operation includes a Spitter, so assemble the lobby before launch. NDIV disables joining in progress on maps containing big BETA.
+
+Ultra Hard Laserjagd guarantees one Artillery unit alongside the Fort-Laser at the final battery, replacing the usual Artillery roll.
+
+### Setup and controls
+
+- Close NDIV and back up override.cfg and mods. The updated Setup offers migration on install or repair if it finds the exact standalone XinbaResearch or FrameStats autoload paths. Choose Yes only when switching to the built-in 0.8 version. No is the default. Move old standalone Xinba mod packages outside the mods folder separately. Keep unrelated mods and UnitedFront entries. All lobby members must match the built-in tech tree setting.
+- Use F7 for connection settings. Alt+F7 remains available for lighting. In headquarters, use F9 for the map. Open Custom Missions and choose UnitedFront to filter the game's launch rows to current orders. All missions restores the list. Reopen Custom Missions after orders change. The native mod tab reads mounted files at startup, so this filter keeps live orders in user storage.
+- For multiplayer verification, fly one operation with two human pilots and an NPC. Check the host submits one result, both pilots get individual credit, NPCs have no pilot entries and reconnecting does not score the mission twice.
+
+### Native settings and multiplayer
+
+Use the installer built with this development version or merge both player folders manually. Earlier Setup versions reject the new option files. Enable UnitedFront in MODS and restart. Under **Settings → Mod Settings → UnitedFront** there are two switches. Restart after changes.
+
+- **UnitedFront mission filter** starts on. Turn it off to leave the game's Custom Missions list unchanged.
+- **Share selected order as host** starts off. Enable it to register a selected UnitedFront order with the multiplayer director. This works independently of the filter. Select a current order in Custom Missions while at multiplayer headquarters. Leave any existing team before changing orders.
+
+NDIV handles the playable mission transfer. For campaign credit, everyone should connect to the same war with UnitedFront and join the same game lobby. Check the member count in **F7 → Team** before launching. The director records the roster at claim time. If automatic sharing or following is off, use the existing F7 share and team code controls. A code alone cannot replace lobby verification.
+
+The host submits the result once. The director still checks the assigned operation, file hash, reservation and timeout. Guests keep a verified director copy as a fallback. A native transfer alone does not enroll a guest in the campaign.
 
 ## Windows installer
 
-[UnitedFront-Setup.exe](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.100.1/UnitedFront-Setup.exe) is an optional, separate download. It installs the latest numbered player build, including previews. Use the manual ZIP steps below to pin a particular version.
+[UnitedFront-Setup.exe](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.101.0/UnitedFront-Setup.exe) is an optional, separate download. It installs the latest numbered player build, including previews. Use the manual ZIP steps below to pin a particular version.
 
 1. Close NDIV. Select **Browse**, then choose **NDIV.exe**. Check the folder report for missing files and extra nested copies.
 2. Choose **Install / update from GitHub** or **Repair override.cfg** for an offline autoload repair. Review the destination and confirm. **View backups** shows the files saved before changes.
@@ -16,7 +58,7 @@ The executable is unsigned. [Verify the download and review backup instructions]
 
 ## Windows release
 
-Use 0.100.1 on both ends for the Kyoto atlas, pilot records and squadron scoring. Choose a build that matches the host. A hosted director can refuse older clients. Check F7 after upgrading. You do not need to share a token or your configuration file to report a connection error.
+Use 0.101.0 on both ends for the Kyoto atlas, pilot records and squadron scoring. Choose a build that matches the host. A hosted director can refuse older clients. Check F7 after upgrading. You do not need to share a token or your configuration file to report a connection error.
 
 [Published builds](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases) · Players download Mod. Hosts choose the matching Windows or Linux x64 archive
 

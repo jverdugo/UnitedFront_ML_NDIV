@@ -1,6 +1,8 @@
 # UnitedFront
 
-**0.100.1 preview · Unofficial campaign mod for Never Die in Vain**
+**0.101.0 preview · Requires Never Die in Vain 0.8.x**
+
+Every player needs NDIV 0.8.x. Update both player folders and the War Director.
 
 UnitedFront gives individual sorties a place in a persistent war. A separate C# director advances the front, assigns reinforcements and generates operations for the game's existing mission board. The Godot client displays the war on an F9 map and reports completed sorties back to the director.
 
@@ -12,13 +14,13 @@ The Northern Supply Front opens with 100,000 deployed personnel facing one milli
 
 ## Windows player installer
 
-[Download UnitedFront-Setup.exe](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.100.1/UnitedFront-Setup.exe) · [Installer checksum](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.100.1/UnitedFront-Setup.exe.sha256) · [Instructions](Tools/Installer/README.md)
+[Download UnitedFront-Setup.exe](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.101.0/UnitedFront-Setup.exe) · [Installer instructions and checksum](Tools/Installer/README.md)
 
 Close NDIV, select **NDIV.exe** and choose **Install / update from GitHub**. The unsigned installer fetches the latest numbered player release, including previews. Use **Repair override.cfg** offline if you already have the mod files. For a specific version, download its Mod ZIP. Solo players also need the Windows server.
 
-## New in 0.100.1
+## New in 0.101.0
 
-Security update for the Windows installer and director. Download a fresh installer separately. It checks package filenames and linked folders before writing. Hosts should back up state and update the director. Existing 0.100.0 campaigns can continue with the same rules and ID. [Release notes](CHANGELOG.md)
+Laserjagd returns with three guarded batteries and an Ultra Hard variant. F9 shows your personal contribution. NDIV 0.8 settings control mission filtering and optional host sharing. Back up the campaign and retain its ID and rules to resume. [Release notes](CHANGELOG.md)
 
 ## Campaign features
 
@@ -32,7 +34,7 @@ Security update for the Windows installer and director. Download a fresh install
 
 ## Private LAN or VPN
 
-With **0.100.1** on both ends, friends can join a privately hosted campaign without a certificate. Select **multiplayer** and **Private LAN / VPN** in Setup. Pick the host adapter address and enter your friends’ IPv4 addresses. Friends use **F7 → Private LAN / VPN** and TCP port **5089**. [Private hosting instructions](docs/HOSTING.md#private-lan-or-vpn).
+With **0.101.0** on both ends, friends can join a privately hosted campaign without a certificate. Select **multiplayer** and **Private LAN / VPN** in Setup. Pick the host adapter address and enter your friends’ IPv4 addresses. Friends use **F7 → Private LAN / VPN** and TCP port **5089**. [Private hosting instructions](docs/HOSTING.md#private-lan-or-vpn).
 
 Use a trusted LAN or encrypted VPN. Private mode uses unencrypted HTTP. Keep internet hosting on HTTPS.
 
@@ -40,7 +42,7 @@ Use a trusted LAN or encrypted VPN. Private mode uses unencrypted HTTP. Keep int
 
 Run **Start-Front93.bat** to play the expanded solo campaign alongside an older save. Choose Local in F7. Select a sector in F9 to see unit designations, flags and strength. [Customize the order of battle](docs/ATLAS.md#formation-names-and-flags).
 
-Fresh installs select **Japan1998Front**. Hosts can use **Setup → Campaign → Load 25-sector front** for multiplayer. Use a new campaign ID. The original Japan1998 scenario remains selectable. Back up the prior director and state before upgrading. When migrating from older map rules, start a separate war with a fresh campaign ID. Keep the existing ID when upgrading from 0.100.0 with unchanged rules. Use 0.100.1 on both ends for squadron scoring and the Kyoto atlas.
+Fresh installs select **Japan1998Front**. Hosts can use **Setup → Campaign → Load 25-sector front** for multiplayer. Use a new campaign ID. The original Japan1998 scenario remains selectable. Back up the prior director and state before upgrading. When migrating from older map rules, start a separate war with a fresh campaign ID. Keep the existing ID when upgrading from 0.100.0 with unchanged rules. Use 0.101.0 on both ends for squadron scoring and the Kyoto atlas.
 
 F9 shows supply direction, cut routes, and human reconnaissance. Select a sector to trace its supply chain and read the latest contact report. Confirmed reports expose operation details before launch. Fog conceals distant forces and shortens warning time. [Campaign rules](docs/CONFIGURATION.md#expanded-supply-front) · [Map symbols](docs/ATLAS.md#supply-and-reconnaissance)
 
@@ -48,7 +50,7 @@ F9 shows supply direction, cut routes, and human reconnaissance. Select a sector
 
 Use the mod version recommended by your host. F7 reports compatibility after a successful handshake. You can preview and copy a local diagnostic report without sharing your address or credentials.
 
-Missions rotate through 11 terrain zones. F9 lists the launch method and three phase coordinates. Priority targets **10, 15 or 20 minutes** of combat. Rear-post recovery preserves a chance at pyrrhic victory through extraction. Laser Raids use an optional Laser battery and timed extraction instead of the native Laserjagd objective.
+Missions rotate through 11 terrain zones. F9 lists the launch method and three phase coordinates. Priority targets **10, 15 or 20 minutes** of combat. Rear-post recovery preserves a chance at pyrrhic victory through extraction. [Laserjagd](docs/TERRAIN.md#laserjagd) sends pilots after three guarded batteries and a Heavy Laser. Look for the Ultra Hard variant on P1 attacks.
 
 On Seawall, hold the forward post. F9 shows the designated Laser group, its arrival time and the available support. Destroying the group calls reinforcements while the hold continues. A Fort-class may guard the target.
 
@@ -121,7 +123,7 @@ Each GitHub Actions run produces separate `UnitedFront-Mod` and `UnitedFront-Ser
 
 ## Quick start from source
 
-Use Windows x64, a compatible copy of Never Die in Vain and the .NET 10 SDK. The target game version is NDIV 0.7.11-alpha. The game, runtime binaries and personal saves are excluded from this repository.
+Use Windows x64, a compatible copy of Never Die in Vain and the .NET 10 SDK. Use NDIV 0.8.x. [Compatibility and testing](docs/INSTALLATION.md#ndiv-08). The game, runtime binaries and personal saves are excluded from this repository.
 
 1. Check that `VERSION` matches the intended build. Open a terminal at the repository root.
 2. Run the self-tests before starting a campaign.

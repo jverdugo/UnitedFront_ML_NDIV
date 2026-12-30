@@ -136,7 +136,7 @@ The supplied scenarios use regional inventories. Their numbers are balance estim
 - Combat targets are 10, 15 and 20 minutes for P3, P2 and P1. Each third introduces a different direction of attack and a new task. Launch, extraction, native mission endings, defeat and emergency recovery can change the total.
 - Defense rotates through Seawall, The Line and scripted sectors. On Seawall, a supply order becomes a timed defense with delivery credit.
 - Escort screens an off-map route. Score 120 / 180 / 240 flight kills and survive until the final delivery window. At the deadline, half the quota earns pyrrhic extraction with a 75-second last chance. No truck or player proximity check gates the delivery.
-- Hive Beach retains native objectives and can finish independently of the phase schedule. Laser Raid uses an optional group for extra supplies. On scripted attack maps, cull the assigned quota across three waypoints and survive until extraction. A 90-second extension allows a final push.
+- Hive Beach retains native objectives and can finish independently of the phase schedule. Scripted attacks use culling or [Laserjagd](TERRAIN.md#laserjagd) with timed extraction and a 90-second extension.
 - Native grades scale from C to S where supported. Scripted maps use the kit's fixed B grade. Pressure, wave sizes, support, timing and the active cap of 440 to 800 BETA still scale with the war.
 - The director credits the flight's observed kills up to the sector total. A win changes control without erasing unobserved enemies. MBT and MLRS losses cover UnitedFront detachments. The game does not expose a complete allied casualty ledger.
 
@@ -215,7 +215,7 @@ Choose **Interface language** in **F7**, even while disconnected. The **F9** map
 
 ## Expanded supply front
 
-**0.100.1 preview scenario, simulation tested.** Select Japan1998Front and use a new campaign ID. The multiplayer shortcut loads Front93 with 90 two-hour days. The older online preset still selects Japan1998. Setup does not convert a running war.
+**0.101.0 preview scenario, simulation tested.** Select Japan1998Front and use a new campaign ID. The multiplayer shortcut loads Front93 with 90 two-hour days. The older online preset still selects Japan1998. Setup does not convert a running war.
 
 The director derives a supply tree from Saga. The base must retain 40 control. Each node uses the shortest reachable path, with alphabetical tie breaks. Positive-control locations can receive stock. Only sectors meeting relay_control can supply further nodes. A broken route blocks normal reserve assignments, ammunition support, artillery and NPC flights. Existing local ground forces can fight at reduced strength. Isolated contested sectors prioritize relief, with delayed mission supply drops. Winning restores reconnaissance and can improve control. The route reopens when the graph permits it.
 
@@ -262,12 +262,16 @@ The intelligence.contact_limit setting limits simultaneous daily pressure and co
 
 ## Missing orders and F7 recovery
 
+Use F9 → TSF Squadrons → My contribution to see wins, flights and verified kills for this war, including squadronless flights. A squadron gets one engagement per represented sortie. Joining later does not transfer earlier flights to the new squadron.
+
+The host must return to base and submit the result. Guests must be registered on the shared reservation before launch and matched to a human result row. A missing kill measurement appears as Unverified. The director never substitutes flight-wide kills. If credit is missing, report the mission identifier, war day, host or guest role and whether the host returned to base. Keep invites and tokens private.
+
 Local play reads solo.token from the configured token_file, the shared UF_STATE folder or the default local data folder. Run NDIV and the director as the same user. Never share the token. A compatibility result only checks versions.
 
 Disconnect stops polling until you reconnect or restart the game. Unexpected drops retry automatically. At HQ, use F7 → Release abandoned flight after a crash. Only the reservation owner can release it. This forfeits the flight for the team under the server timeout policy. Pending reports must finish first.
 
 Multiplayer rotates orders after settlement. A reserved flight can hide the owner’s other orders. When only small BETA remnants remain, the strongest group of at least ten gets a sweep. Solo retains one attempt per sector per day. No new orders appear during final settlement or reset.
 
-Non-wall missions schedule an optional battery of two to four Lasers ten seconds into phase two. Destroying it calls in supplies. Extraction never depends on that battery. Seawall keeps its separate timed hunt.
+Outside Laserjagd and Seawall, missions schedule an optional battery of two to four Lasers ten seconds into phase two. Destroying it calls in supplies. Seawall keeps its separate timed hunt.
 
 [Wave timing and Laser formations](TERRAIN.md#wave-pacing-and-laser-screens) are built into the generator. The current setup page does not expose individual wave intervals or special formation probabilities.

@@ -13,6 +13,21 @@ for(const file of files){
  const {changes:c,zone,base,grade}=JSON.parse(fs.readFileSync(child(dir,file)))
  const tier=Number(file.at(-6)),seconds=600+tier*300
  const units=c.place.add,events=new Map(c.events.map(e=>[e.id,e]))
+ const big=Object.values(units).filter(v=>v.kind==='big')
+ const count=id=>big.filter(v=>v.beta===id).length
+ assert.ok(big.length<=12&&big.every(v=>!v.reserve&&!v.count),file)
+ assert.ok(count('tunneler')<=1&&count('artillery')<=2)
+ assert.ok([1,2].includes(count('spitter')))
+ assert.equal(count('fort_laser'),tier===2?1:0)
+ assert.equal(count('reaver'),tier===2?4:0)
+ for(const [i,id,min,max] of [[1,'aberrant_alpha',30,50],[2,'aberrant_brute',20,45]]){
+  assert.ok((tier?[1,2]:[0]).includes(count(id)))
+  for(let j=0;j<count(id);j++){
+   const key='pack'+i+j, pack=units[key]
+   assert.ok(pack.reserve&&pack.count>=min&&pack.count<=max)
+   assert.deepEqual(events.get(key+'_in').do,[['release','op_'+key]])
+  }
+ }
  const scripted=base.startsWith('open_')||['ashfall_city','sado_island'].includes(base)
  assert.equal(events.size,c.events.length)
  assert.ok(events.size<=128&&Object.keys(units).length<=64)
@@ -50,7 +65,7 @@ for(const file of files){
  const sets=Object.values(c.director.sets)
  const pool=sets.reduce((sum,s)=>sum+s.size*Math.min(s.waves,5,Math.ceil(s.max_alive/s.size)+1),0)
  assert.ok(sets.length<=6&&pool<=4000,file+' formation budget '+pool)
- assert.ok(sets.every(s=>s.max_total>0&&s.max_total<=6000))
+ assert.ok(sets.every(s=>s.max_total>0&&s.max_total+s.size+(s.lasers??0)+100<=c.active_cap))
  assert.equal(c.lasers??true,true)
  assert.equal(flank.lasers,2+tier)
  assert.equal(flank.toward,'flight')
@@ -86,7 +101,14 @@ for(const file of files){
  for(const name of ['vanguard','flank']){
   assert.ok(events.get('flank_on').do.some(a=>a.join('/')==='waves/'+name+'/on'))
  }
+ if(base==="line_cull"&&file.includes("-Defense-"))assert.ok(Math.abs(units.battery.at[1])>=4000)
  const wall=base==='seawall'
+ if(wall||file.includes('-Defense-')){
+  const {sector0:a,sector1:b,sector2:d}=sectors
+  assert.ok(b.every>a.every&&a.every>d.every&&b.size<a.size&&a.size<d.size)
+  assert.equal(b.max_alive,b.size*2)
+  assert.equal(d.max_alive,d.size*3)
+ }
  assert.deepEqual(units.bodyguard.at,units[wall?'lookout':'battery'].at)
  assert.equal(units.bodyguard.orders,'hold')
  assert.equal(events.get('guard_in').when.t+8,events.get(wall?'hunt_in':'battery_in').when.t)
@@ -117,7 +139,7 @@ for(const file of files){
   assert.ok(charts[zone].axes.some(a=>String(a.start)===String(start)))
   for(const [key,v] of Object.entries(units)){
    if(key==='insertion')continue
-   const min=['herd','laser','fort','spawn'].includes(v.kind)?1200:200
+   const min=['herd','laser','fort','spawn','big'].includes(v.kind)?1200:200
    assert.ok(distance(start,v.at)>=min,file+' '+key)
   }
  }
@@ -129,4 +151,42 @@ assert.equal(seen.size,11)
 assert.equal(modes.size,3)
 assert.equal(profiles.size,33)
 assert.equal(files.length,75)
+const hunts=fs.readdirSync(dir).filter(f=>/^hunt-.*-[02]-[012]\.json$/.test(f))
+assert.equal(hunts.length,18)
+for(const file of hunts){
+ const {title,changes:c}=JSON.parse(fs.readFileSync(child(dir,file)))
+ const tier=Number(file.at(-6)),ultra=file.endsWith('-2-2.json')
+ assert.ok(title.includes(' Laserjagd ')&&title.length<=60)
+ assert.equal(title.includes('Laserjagd Ultra'),ultra)
+ const u=c.place.add,e=Object.fromEntries(c.events.map(v=>[v.id,v]))
+ const sites=['battery1','battery','battery3']
+ assert.equal(new Set(sites.map(k=>String(u[k].at))).size,3)
+ for(const [i,k] of sites.entries()){
+  assert.equal(u[k].kind,'laser')
+  assert.equal(u[k].count,tier+2)
+  assert.ok(u[k].asleep)
+  assert.deepEqual(u[k].at,c.director.sets['sector'+i].toward)
+  assert.deepEqual(u[k.replace('battery','bodyguard')].at,u[k].at)
+  assert.deepEqual(e[k+'_in'].do[0],['wake','op_'+k])
+  assert.equal(e[k+'_in'].when.t+2,e['phase'+i].when.t)
+  assert.deepEqual(e[k+'_down'].when.loss,{of:'group:op_'+k,pct:100})
+  assert.ok(e.hunt_complete.after.includes(k+'_down'))
+ }
+ assert.ok(u.heavy.reserve&&u.heavy.kind==='heavy'&&distance(u.heavy.at,u.battery3.at)<150)
+ assert.deepEqual(e.heavy_in.do[0],['raise','op_heavy'])
+ assert.equal(e.heavy_down.when.loss.of,'heavy:op_heavy')
+ assert.ok(e.hunt_complete.after.includes('heavy_down'))
+ assert.deepEqual(e.hunt_extract.after,['hunt_complete','extract'])
+ assert.equal(e.withdraw.when.t,e.extract.when.t+90)
+ const big=Object.values(u).filter(v=>v.kind==='big')
+ assert.ok(big.length<=12)
+ if(ultra){
+  for(const type of ['fort_laser','artillery','aberrant_alpha','aberrant_brute'])
+   assert.ok(big.some(v=>v.beta===type&&v.asleep&&distance(v.at,u.battery3.at)<600),file+' '+type)
+  assert.equal(big.filter(v=>v.beta==='fort_laser').length,1)
+  assert.equal(u.bodyguard3.mix,'heavy')
+  assert.ok(e.siege_warning.when.t<e.guard3_in.when.t)
+ }
+}
+console.log('PASS',hunts.length,'Laserjagd variants including 3 Ultra Hard sites')
 console.log('PASS',files.length,'variants on',seen.size,'zones with',profiles.size,'zone/launch combinations')

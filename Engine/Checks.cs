@@ -121,6 +121,8 @@ static class Checks {
             Reject(()=>c.Reserve("two",Pick(a),start));
             var first=Pick(a);
             var second=Pick(b);
+            c.Board("one",start,null);
+            c.Squadron("one",new(war,squadron:1),start);
             c.Reserve("one",first,start);
             c.Reserve("two",second,start);
             var proof=Json.Random(32);
@@ -148,6 +150,13 @@ static class Checks {
             var r1=c.Submit("two",Win(b,second),start);
             var r2=c.Submit("one",Win(a,first),start);
             c.Submit("one",Win(a,first),start);
+            var missingRows=System.Text.Json.JsonSerializer.SerializeToElement(c.Board("one",start,null),Json.Opt)
+                .GetProperty("squadrons").GetProperty("units")[1];
+            var submittingPilot=missingRows.GetProperty("members")[0];
+            Assert(missingRows.GetProperty("stats").GetProperty("engagements").GetInt32()==1&&
+                submittingPilot.GetProperty("engagements").GetInt32()==1&&
+                submittingPilot.GetProperty("measured").GetInt32()==0&&
+                submittingPilot.GetProperty("kills").GetInt32()==0,"accepted host credited once without borrowing NPC kills");
             Assert(c.World.reports.Count==2&&c.World.nodes[s.beach].beta==count-5,"normalized casualties and replay");
             Assert(r1.delta!.weight==.25&&r2.delta!.weight==.25&&r2.delta.operation==2,"equal contribution per pilot");
             Assert(!c.World.played.Contains(s.beach),"no daily lock");
@@ -343,6 +352,17 @@ static class Checks {
                             var run=gen.Build(sample,id,sample.nodes[id],m,kind,variant,s.costs[variant]);
                             Assert(run.seconds==600+300*variant&&run.map_id==test.map_id,"rotation and duration");
                             File.WriteAllText(StatePaths.Under(dir,$"route-{run.map_id}-{kind}-{variant}.json"),run.body);
+                            if(kind=="Attack"&&maps[run.map_id].zone is "sakaigawa" or "coast" or "kitayama"){
+                                for(int spin=0;spin<4;spin++){
+                                    sample.day=w.day+m.attacks.Length*spin;
+                                    var hunt=gen.Build(sample,id,sample.nodes[id],m,kind,variant,s.costs[variant]);
+                                    var doc=Json.Parse<System.Text.Json.JsonElement>(hunt.body);
+                                    var add=doc.GetProperty("changes").GetProperty("place").GetProperty("add");
+                                    Assert(add.TryGetProperty("heavy",out _)==(spin%2==0),"Laserjagd rotation");
+                                    Assert(doc.GetProperty("title").GetString()!.Contains("Laserjagd Ultra")==(variant==2&&spin==2),"Ultra rotation");
+                                    if(spin%2==0)File.WriteAllText(StatePaths.Under(dir,$"hunt-{run.map_id}-{spin}-{variant}.json"),hunt.body);
+                                }
+                            }
                         }
                         bool wall=maps[test.map_id].@base=="seawall";
                         var terrain=maps[test.map_id];
@@ -383,6 +403,9 @@ static class Checks {
                                 var events=changes.GetProperty("events").EnumerateArray().ToDictionary(ev=>ev.GetProperty("id").GetString()!);
                                 var hold=600+300*tier;
                                 var units=changes.GetProperty("place").GetProperty("add");
+                                Assert(events.ContainsKey("fort_down")==units.TryGetProperty("guard_fort",out _) &&
+                                    (tier!=2||events["fort_down"].GetProperty("when").GetProperty("loss").GetProperty("of").GetString()=="fort:op_guard_fort") &&
+                                    (tier!=0||!events.ContainsKey("fort_in")),"tiered independent Fort relief");
                                 Assert(changes.GetProperty("hold_s").GetInt32()==hold && line.seconds==hold &&
                                     events["hunt_in"].GetProperty("when").GetProperty("t").GetInt32()==hold/4 &&
                                     events["wall_in"].GetProperty("when").GetProperty("t").GetInt32()==hold*2/3 &&

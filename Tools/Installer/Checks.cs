@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Collections.Generic;
+[assembly: System.Reflection.AssemblyFileVersion("0.8.12.0")]
 namespace UnitedFrontSetup {
 class Checks {
     static void Assert(bool b,string test){if(!b)throw new Exception(test);}
@@ -20,12 +21,24 @@ class Checks {
                     zip.CreateEntry("UnitedFront/UI.gd");
                     zip.CreateEntry(name);
                 }
-                try{Install.Unpack(bytes.ToArray(),"v0.100.1");throw new Exception("Invalid ZIP accepted");}
+                try{Install.Unpack(bytes.ToArray(),"v0.101.0");throw new Exception("Invalid ZIP accepted");}
                 catch(InvalidDataException e){Assert(e.Message.StartsWith("Unexpected or duplicate"),"ZIP rejected at manifest");}
             }
         }
-        File.WriteAllBytes(Path.Combine(root,"NDIV.exe"),new byte[0]);
+        Reject(()=>Install.RequireGame(0,7));
+        Reject(()=>Install.RequireGame(0,9));
+        Reject(()=>Install.RequireGame(1,8));
+        Install.RequireGame(0,8);
+        var exe=Path.Combine(root,"NDIV.exe");
+        File.WriteAllBytes(exe,new byte[0]);
+        Reject(()=>Install.Root(root));
+        File.Copy(typeof(Checks).Assembly.Location,exe,true);
+        Assert(Install.GameVersion(root)=="0.8.12","accept 0.8 patch");
+        Console.WriteLine("PASS 0.8.x only, reject missing version and unsupported branches");
         Assert(Install.Root(Path.Combine(root,"NDIV.exe"))==root,"NDIV path");
+        var legacy=enc.GetBytes("[autoload]\nXinbaResearch=\"res://NDIV_Research/Pilot.gd\"\nFrameStats=\"res://NDIV_Performance/Flight.gd\"\nOther=\"res://other.gd\"\n[other]\nFrameStats=\"res://NDIV_Performance/Flight.gd\"\n");
+        var clean=enc.GetString(Install.Merge(legacy,true));
+        Assert(enc.GetString(Install.Merge(legacy)).Contains("XinbaResearch")&&!clean.Contains("XinbaResearch")&&clean.Contains("Other=")&&clean.IndexOf("FrameStats")>clean.IndexOf("[other]"),"Opt-in 0.8 migration");
         var old="\uFEFF; existing\r\n[autoload]\r\nOther=\"res://other.gd\"\r\nUnitedFront=\"wrong\"\r\nUnitedFrontUI=\"wrong\"\r\nUnitedFront=\"wrong\"\r\n[graphics]\r\nsize=1";
         var original=enc.GetBytes(old);
         string good=enc.GetString(Install.Merge(original));
@@ -36,7 +49,11 @@ class Checks {
         }
         Console.WriteLine("PASS config merge, missing sections, BOM, idempotence, game selection");
         string tag;
-        var files=args.Length>0?Install.Unpack(File.ReadAllBytes(args[0]),"v0.100.1"):Install.Download(out tag);
+        var files=args.Length>0?Install.Unpack(File.ReadAllBytes(args[0]),null):Install.Download(out tag);
+        var oldManifest=enc.GetBytes(enc.GetString(files[Install.Mod]).Replace("\"0.8\"","\"0.7\""));
+        Reject(()=>Install.VersionOf(n=>n==Install.Mod?oldManifest:files[n]));
+        Reject(()=>Install.VersionOf(n=>n.Contains("/options/")?null:files[n]));
+        Console.WriteLine("PASS reject old game target and missing NDIV settings");
         Console.WriteLine("PASS package "+files.Count);
         var nested=Directory.CreateDirectory(Path.Combine(root,"Client","UnitedFront")).FullName;
         File.WriteAllText(Path.Combine(nested,"UI.gd"),"keep");
@@ -52,6 +69,20 @@ class Checks {
         try{Install.Apply(root,broken,files[Install.Config],testBackups);throw new Exception("expected rollback");}catch(IOException){}
         Install.Inspect(root,out ok);
         Assert(ok&&File.ReadAllText(Path.Combine(nested,"UI.gd"))=="keep","rollback and isolation");
+        var profile=Path.Combine(root,"UnitedFront","connection.json");
+        File.WriteAllText(profile,"{\"poll_seconds\":17}");
+        File.WriteAllBytes(Path.Combine(root,Install.Mod),oldManifest);
+        File.WriteAllBytes(Path.Combine(root,Install.Config),legacy);
+        Install.Inspect(root,out ok);
+        Assert(!ok,"reject older installation");
+        files[Install.Config]=Install.Merge(legacy,true);
+        Install.KeepConnection(root,files);
+        var prior=Install.Apply(root,files,legacy,testBackups);
+        Install.Inspect(root,out ok);
+        Assert(ok&&File.ReadAllText(profile)=="{\"poll_seconds\":17}"&&
+            File.ReadAllBytes(Path.Combine(prior,Install.Config)).SequenceEqual(legacy)&&
+            File.ReadAllText(Path.Combine(root,Install.Config))==clean,"upgrade to 0.8 and preserve profile");
+        Console.WriteLine("PASS upgrade, opt-in Xinba migration and connection preservation");
         Console.WriteLine("PASS folder scan, backup, install, repeat, rollback");
         System.Windows.Forms.Application.EnableVisualStyles();
         using(var app=new Window()){
