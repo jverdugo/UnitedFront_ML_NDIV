@@ -2,7 +2,9 @@
 
 ### Tech Tree 4.2.0
 
-The working-tree helper keeps XinbaModules and the Xinba420 Mods loader ahead of both UnitedFront entries when installing or repairing. The published 0.101.0 installer predates this ordering fix. Install Tech Tree over NDIV 0.8.0 first and retain its startup configuration. Laser Rework v24 is optional. Match the patch revision and settings across multiplayer clients.
+Download the refreshed v0.101.0 helper even if you already have the original installer. It keeps XinbaModules and the Xinba420 Mods loader ahead of both UnitedFront entries when installing or repairing. Install Tech Tree over NDIV 0.8.0 first and retain its startup configuration. Laser Rework v24 is optional. Match the patch revision and settings across multiplayer clients.
+
+For a manual install with Tech Tree already configured, select **Repair override.cfg** to correct the startup order. If the helper detects an NDIV Mod Manager block it stops without editing the file. Use the manager package in that case. Thanks to **Luna Ariadust** for the configuration guidance and compatibility patch foundation.
 
 Verified with a headless startup of NDIV 0.8.0, Tech Tree 4.2.0 and UnitedFront 0.101.0 without Laser Rework. In-game menus, rewards and multiplayer still need interactive testing.
 
