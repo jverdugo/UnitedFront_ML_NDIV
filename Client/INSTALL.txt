@@ -28,6 +28,6 @@ original director before changing servers.
 
 https://github.com/jverdugo/UnitedFront_ML_NDIV/blob/main/docs/INSTALLATION.md
 
-For private multiplayer with 0.100.0, join the host’s trusted LAN or encrypted VPN.
+For private multiplayer with 0.100.1, join the host’s trusted LAN or encrypted VPN.
 In F7 choose Private LAN / VPN and enter the host IPv4 and port (default 5089).
 The host must list your LAN or VPN address in Setup. No invite is required.

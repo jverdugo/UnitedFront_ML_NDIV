@@ -1,4 +1,4 @@
-param([switch]$Test)
+param([switch]$Test,[switch]$BuildChecks)
 $ErrorActionPreference='Stop'
 Push-Location $PSScriptRoot
 try {
@@ -7,9 +7,10 @@ try {
     New-Item -ItemType Directory -Force bin | Out-Null
     & $compiler @shared /target:winexe /out:bin\UnitedFront-Setup.exe Setup.cs
     if($LASTEXITCODE){throw 'Installer build failed'}
-    if($Test){
+    if($Test -or $BuildChecks){
         & $compiler @shared /target:exe /main:UnitedFrontSetup.Checks /out:bin\Checks.exe Setup.cs Checks.cs
         if($LASTEXITCODE){throw 'Test build failed'}
+        if(!$Test){return}
         & .\bin\Checks.exe
         if($LASTEXITCODE){throw 'Installer checks failed'}
     }

@@ -215,7 +215,7 @@ Choose **Interface language** in **F7**, even while disconnected. The **F9** map
 
 ## Expanded supply front
 
-**0.100.0 preview scenario, simulation tested.** Select Japan1998Front and use a new campaign ID. The multiplayer shortcut loads Front93 with 90 two-hour days. The older online preset still selects Japan1998. Setup does not convert a running war.
+**0.100.1 preview scenario, simulation tested.** Select Japan1998Front and use a new campaign ID. The multiplayer shortcut loads Front93 with 90 two-hour days. The older online preset still selects Japan1998. Setup does not convert a running war.
 
 The director derives a supply tree from Saga. The base must retain 40 control. Each node uses the shortest reachable path, with alphabetical tie breaks. Positive-control locations can receive stock. Only sectors meeting relay_control can supply further nodes. A broken route blocks normal reserve assignments, ammunition support, artillery and NPC flights. Existing local ground forces can fight at reduced strength. Isolated contested sectors prioritize relief, with delayed mission supply drops. Winning restores reconnaissance and can improve control. The route reopens when the graph permits it.
 

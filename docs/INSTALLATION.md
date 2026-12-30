@@ -2,19 +2,21 @@
 
 [Project overview](../README.md) · [Configuration](CONFIGURATION.md)
 
+When upgrading from 0.100.0, back up your state and keep your existing campaign ID and rules. Use a physical local game folder and a dedicated absolute local UF_STATE directory without linked parents. This patch requires no campaign reset.
+
 ## Windows installer
 
-[UnitedFront-Setup.exe](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.100.0/UnitedFront-Setup.exe) is an optional, separate download. It installs the latest numbered player build, including previews. Use the manual ZIP steps below to pin a particular version.
+[UnitedFront-Setup.exe](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.100.1/UnitedFront-Setup.exe) is an optional, separate download. It installs the latest numbered player build, including previews. Use the manual ZIP steps below to pin a particular version.
 
 1. Close NDIV. Select **Browse**, then choose **NDIV.exe**. Check the folder report for missing files and extra nested copies.
-2. Choose **Install / update from GitHub** or **Repair override.cfg** for an offline autoload repair. Review the destination and confirm. **Open backups** (**View backups** in development builds) shows the files saved before changes.
+2. Choose **Install / update from GitHub** or **Repair override.cfg** for an offline autoload repair. Review the destination and confirm. **View backups** shows the files saved before changes.
 3. Enable UnitedFront in **MODS**, restart NDIV and press **F7**. For solo play, install and start the Windows director separately.
 
 The executable is unsigned. [Verify the download and review backup instructions](../Tools/Installer/README.md). No GitHub token or player invite is needed for installation.
 
 ## Windows release
 
-Use 0.100.0 on both ends for the Kyoto atlas, pilot records and squadron scoring. Choose a build that matches the host. A hosted director can refuse older clients. Check F7 after upgrading. You do not need to share a token or your configuration file to report a connection error.
+Use 0.100.1 on both ends for the Kyoto atlas, pilot records and squadron scoring. Choose a build that matches the host. A hosted director can refuse older clients. Check F7 after upgrading. You do not need to share a token or your configuration file to report a connection error.
 
 [Published builds](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases) · Players download Mod. Hosts choose the matching Windows or Linux x64 archive
 
@@ -89,7 +91,7 @@ Use the Ready Room board or **Custom Missions → Yours**. Select **Fly**. Watch
 1. Close NDIV and the director. Back up your game profile, override.cfg, client and private director state. Keep the old release folder until you have verified the upgrade.
 2. Extract the new director into a fresh folder. Install the matching client on every participating computer. For alpha.3 and alpha.4, the two autoload names above are unchanged. For older versions, replace the previous campaign autoloads and move the previous mod entry outside the active mods folder. Leave unrelated mods intact.
 3. For default storage, use the **UnitedFront** folder in the service account’s local application data. If migrating from a differently named folder, copy the complete saved state only to an unused destination. Keep the world, signing key, settings and player registry together. Preserve UF_STATE if configured.
-4. **0.100.0 upgrade** — Back up the previous installation and state. The map rules changed. Use a new campaign ID. For the 90-day test, select **Setup → Campaign → Load 25-sector front**, review and save. Keep the prior release and its state backup together for rollback.
+4. **Upgrading from before 0.100.0** — Back up the previous installation and state. The map rules changed. Use a new campaign ID. For the 90-day test, select **Setup → Campaign → Load 25-sector front**, review and save. Keep the prior release and its state backup together for rollback.
 5. Start the director and check the board on F9. A matching scenario and campaign ID resume that world. Choose a new ID for a clean test. Confirm F7 and the lobby handshake before a shared sortie.
 
 Disable the entry in MODS and restart NDIV to stop the client. Stop the director separately with Ctrl+C. To revert a manual install, restore the backed-up folders and the matching configuration. Never overwrite another mod's changes to the same configuration file.

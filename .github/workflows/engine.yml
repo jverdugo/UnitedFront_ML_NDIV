@@ -96,8 +96,34 @@ jobs:
           name: UnitedFront-Server-Windows-x64
           path: artifacts/server/
           if-no-files-found: error
-  release:
+  installer:
     needs: test
+    runs-on: windows-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: UnitedFront-Mod
+          path: player
+      - name: Build and test standalone installer against this player package
+        shell: pwsh
+        run: |
+          ./Tools/Installer/build.ps1 -BuildChecks
+          [IO.Compression.ZipFile]::CreateFromDirectory("$PWD/player", "$PWD/player.zip")
+          ./Tools/Installer/bin/Checks.exe "$PWD/player.zip"
+          if ($LASTEXITCODE) { throw 'Installer tests failed' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: UnitedFront-Installer
+          path: Tools/Installer/bin/UnitedFront-Setup.exe
+          if-no-files-found: error
+  release:
+    needs: [test, installer]
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
@@ -113,5 +139,7 @@ jobs:
           for component in Mod Server-Windows-x64 Server-Linux-x64; do
             (cd "UnitedFront-$component" && zip -qr "../UnitedFront-$GITHUB_REF_NAME-$component.zip" .)
           done
-          sha256sum *.zip > SHA256SUMS.txt
-          gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease --title "UnitedFront $GITHUB_REF_NAME" --notes "Joining a host? Download Mod. Hosts choose Server-Windows-x64 or Server-Linux-x64. [Linux setup](https://github.com/$GH_REPO/blob/$GITHUB_REF_NAME/docs/LINUX.md). Solo players need Mod and Server-Windows-x64. Use matching 0.100.0 builds for squadron scoring and the Kyoto atlas. The expanded multiplayer preset rotates both fronts. Back up saves and use a fresh campaign ID for changed scenario rules. [Hosting](https://github.com/$GH_REPO/blob/$GITHUB_REF_NAME/docs/HOSTING.md#private-lan-or-vpn). See [installation](https://github.com/$GH_REPO/blob/$GITHUB_REF_NAME/docs/INSTALLATION.md)." *.zip SHA256SUMS.txt
+          cp UnitedFront-Installer/UnitedFront-Setup.exe .
+          sha256sum UnitedFront-Setup.exe > UnitedFront-Setup.exe.sha256
+          sha256sum *.zip UnitedFront-Setup.exe > SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease --title "UnitedFront $GITHUB_REF_NAME" --notes "Security patch for the installer and director. Windows players can download UnitedFront-Setup.exe separately or install the Mod ZIP manually. Hosts choose one Server ZIP. Solo players need both a player install and the Windows server. Back up state before updating. Keep the same campaign ID and rules to resume 0.100.0. [Installation](https://github.com/$GH_REPO/blob/$GITHUB_REF_NAME/docs/INSTALLATION.md) · [Changes](https://github.com/$GH_REPO/blob/$GITHUB_REF_NAME/CHANGELOG.md)." *.zip UnitedFront-Setup.exe UnitedFront-Setup.exe.sha256 SHA256SUMS.txt

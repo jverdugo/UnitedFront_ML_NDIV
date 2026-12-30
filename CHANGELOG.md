@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.100.1 — Security patch
+
+- Restricted ZIP extraction to approved player files and replaced the Explorer command with a folder dialog. Download the new installer separately. Updating the mod does not update Setup.
+- Added local path and link checks for director state, saves and telemetry. Use an absolute, dedicated local state folder. Existing 0.100.0 campaigns need no reset.
+- Hardened survey file writes and isolated test credentials. Added path regression tests and a separate Windows installer build with package checks.
+
 ## 0.100.0 — Squadrons and scenario rotation
 
 - Added an optional [Windows player installer](Tools/Installer/README.md) as a separate release download. It checks folder layout, downloads the latest player build, backs up replaced files and repairs autoload entries offline. The original ZIPs are unchanged.

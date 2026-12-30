@@ -20,7 +20,7 @@ class Checks {
                     zip.CreateEntry("UnitedFront/UI.gd");
                     zip.CreateEntry(name);
                 }
-                try{Install.Unpack(bytes.ToArray(),"v0.100.0");throw new Exception("Invalid ZIP accepted");}
+                try{Install.Unpack(bytes.ToArray(),"v0.100.1");throw new Exception("Invalid ZIP accepted");}
                 catch(InvalidDataException e){Assert(e.Message.StartsWith("Unexpected or duplicate"),"ZIP rejected at manifest");}
             }
         }
@@ -36,7 +36,7 @@ class Checks {
         }
         Console.WriteLine("PASS config merge, missing sections, BOM, idempotence, game selection");
         string tag;
-        var files=args.Length>0?Install.Unpack(File.ReadAllBytes(args[0]),"v0.100.0"):Install.Download(out tag);
+        var files=args.Length>0?Install.Unpack(File.ReadAllBytes(args[0]),"v0.100.1"):Install.Download(out tag);
         Console.WriteLine("PASS package "+files.Count);
         var nested=Directory.CreateDirectory(Path.Combine(root,"Client","UnitedFront")).FullName;
         File.WriteAllText(Path.Combine(nested,"UI.gd"),"keep");

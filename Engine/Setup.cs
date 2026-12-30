@@ -4,7 +4,7 @@ using System.Security.Cryptography.X509Certificates;
 
 record Settings(Config director, Scenario? rules=null, bool hosted=false, string address="", int port=5443, int requestsPerMinute=120, bool allowGuests=false, bool telemetryEnabled=false, int telemetryMinutes=30, string minimumClientVersion="0.91.2", bool lan=false, string lanAddress="", int lanPort=5089, string lanPeers="",string[]? squadrons=null,bool rotateScenarios=false);
 sealed class Setup(string root,string state){
-    public const string Release="0.100.0";
+    public const string Release="0.100.1";
     public static Version? ParseRelease(string? text)=>text is {Length:<=17} && Regex.IsMatch(text,@"\A[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}\z") ? Version.Parse(text) : null;
     string FileName=>StatePaths.Under(state,"settings.json");
     public string Certificate=>StatePaths.Under(state,"hosted.pfx");
