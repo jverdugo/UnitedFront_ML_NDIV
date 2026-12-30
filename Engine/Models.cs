@@ -13,15 +13,18 @@ static class Json {
     public static string Random(int n=16)=>Hex(RandomNumberGenerator.GetBytes(n));
     public static string Digest(string body)=>Hex(SHA256.HashData(Encoding.UTF8.GetBytes(body)));
     public static void Store(string file,string value){
-        using(var f=new FileStream(file+".tmp",FileMode.Create,FileAccess.Write,FileShare.None)){
+        StatePaths.RejectLinks(file);
+        var temp=file+"."+Random(10)+".tmp";
+        using(var f=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None)){
             f.Write(Encoding.UTF8.GetBytes(value)); f.Flush(true);
         }
-        File.Move(file+".tmp",file,true);
+        try{File.Move(temp,file,true);}
+        finally{File.Delete(temp);}
     }
 }
 record Config(string scenario,double minutes_per_day,string campaign="solo",string listen="http://127.0.0.1:5088",string language="en",int grace_minutes=90,string timeout_outcome="discard",int restart_minutes=15,string mode="singleplayer",int final_minutes=90,bool reclaim=false,bool victory_on_clear=false,
     bool defeat_on_exhaustion=false,bool defeat_on_base_loss=false,bool repeat_waves=false){
-    public string Folder(string root)=>mode=="multiplayer"?Path.Combine(root,"multiplayer",scenario,campaign):Path.Combine(root,scenario,campaign);
+    public string Folder(string root)=>mode=="multiplayer"?StatePaths.Under(root,"multiplayer",scenario,campaign):StatePaths.Under(root,scenario,campaign);
 }
 record Terrain(string id,string @base,string zone,string beat,int[] allies,int[] enemy,string[] attacks,string[] defenses);
 record Calendar(string start_date,int first_war_day);

@@ -1,14 +1,16 @@
+import {localPath,child,saveText} from '../local-paths.mjs'
 // Stage the known operation profiles without replacing measured armor routes.
 import fs from 'node:fs'
 import path from 'node:path'
 import {axes} from './axes.mjs'
 import {network} from './network.mjs'
 import {findSites} from './sites.mjs'
-const [source,dest]=process.argv.slice(2)
+const source=localPath(process.argv[2]), dest=localPath(process.argv[3])
+if(path.extname(dest)!=='.json')throw Error('Select a JSON output file')
 const read=f=>JSON.parse(fs.readFileSync(f))
 let charts=read(new URL('../../Engine/terrain.json',import.meta.url))
 for(const zone of ['asagiri','ashfall','coast','dustbowl','hive_naval','kitayama','kunihara','sado','sakaigawa','seawall','takane']){
- const f=path.join(source,'zone-'+zone,'terrain.survey')
+ const f=child(source,'zone-'+zone,'terrain.survey')
  const s=read(f)
  if(s.zone!==zone||!s.pads)throw Error(zone)
  const side=zone==='sakaigawa'?'east':'south'
@@ -19,4 +21,4 @@ for(const zone of ['asagiri','ashfall','coast','dustbowl','hive_naval','kitayama
  c.axes=axes({...s,center:c.center},side)
  console.log(zone,c.axes.length)
 }
-fs.writeFileSync(dest,JSON.stringify(charts,null,2)+'\n')
+saveText(dest,JSON.stringify(charts,null,2)+'\n')

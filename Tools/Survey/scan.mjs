@@ -1,3 +1,4 @@
+import {localPath,child,saveText} from '../local-paths.mjs'
 import {axes} from './axes.mjs'
 // Node 22+. Supply a local NDIV directory and an output directory outside the game.
 import fs from 'node:fs'
@@ -12,17 +13,17 @@ import {probe} from './probe.mjs'
 const [game,destination,...args]=process.argv.slice(2)
 if(!game||!destination)throw Error('Usage: node scan.mjs GAME_DIR OUTPUT_DIR [--probe] [--zone=ZONE] [--refresh]')
 const read=p=>JSON.parse(fs.readFileSync(p,'utf8').replace(/^\uFEFF/,''))
-const save=(p,x)=>{fs.writeFileSync(p+'.tmp',JSON.stringify(x,null,2));fs.renameSync(p+'.tmp',p)}
+const save=(p,x)=>saveText(p,JSON.stringify(x,null,2))
 const hash=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex')
-const source=path.resolve(game),out=path.resolve(destination)
-if(out===source||out.startsWith(source+path.sep))throw Error('Use a separate output directory')
+const source=localPath(game),out=localPath(destination)
+if(!path.relative(source,out)||(!path.isAbsolute(path.relative(source,out))&&path.relative(source,out).split(path.sep)[0]!=='..'))throw Error('Use a separate output directory')
 fs.mkdirSync(out,{recursive:true})
 
-const dir=path.join(source,'MISSION_KIT','operations')
+const dir=child(source,'MISSION_KIT','operations')
 const charts=read(new URL('../../Engine/terrain.json',import.meta.url))
 const selected=args.find(x=>x.startsWith('--zone='))?.slice(7)
 if(selected!==undefined&&!/^[a-zA-Z0-9_-]{1,64}$/.test(selected))throw Error('Invalid zone')
-const build=['NDIV.exe','NDIV.pck'].map(n=>{let f=fs.statSync(path.join(source,n));return [f.size,f.mtimeMs]})
+const build=['NDIV.exe','NDIV.pck'].map(n=>{let f=fs.statSync(child(source,n));return [f.size,f.mtimeMs]})
 const version=hash([build,...['Survey.gd','sites.mjs','network.mjs','axes.mjs','probe.mjs','evidence.mjs','scan.mjs'].map(n=>fs.readFileSync(new URL(n,import.meta.url),'utf8'))])
 const groups=new Map(),failures=[]
 function failure(file,message){failures.push({file,message});console.error(file,message)}
@@ -30,7 +31,7 @@ const valid=s=>typeof s==='string'&&/^[a-zA-Z0-9_-]{1,64}$/.test(s)
 const pair=a=>Array.isArray(a)&&a.length===2&&a.every(x=>Number.isFinite(x)&&Math.abs(x)<1e6)
 for(const file of fs.readdirSync(dir).filter(x=>x.endsWith('.json')).sort()){
  try{
-  let op=read(path.join(dir,file))
+  let op=read(child(dir,file))
   if(selected&&selected!==op.zone)continue
   if(!valid(op.zone)||!valid(op.base))throw Error('Unknown operation identity')
   if(!groups.has(op.zone))groups.set(op.zone,[])
@@ -39,10 +40,10 @@ for(const file of fs.readdirSync(dir).filter(x=>x.endsWith('.json')).sort()){
 }
 const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'uf-survey-'))
 let ready=false
-const local=n=>path.join(tmp,n)
+const local=n=>child(tmp,n)
 function launch(mission,request){
  if(!ready){
-  for(let file of ['NDIV.exe','NDIV.pck',...fs.readdirSync(source).filter(n=>/^swarm_native.*\.dll$/i.test(n))])fs.copyFileSync(path.join(source,file),local(file))
+  for(let file of ['NDIV.exe','NDIV.pck',...fs.readdirSync(source).filter(n=>/^swarm_native.*\.dll$/i.test(n))])fs.copyFileSync(child(source,file),local(file))
   fs.copyFileSync(new URL('Survey.gd',import.meta.url),local('Survey.gd'))
   ready=true
  }
@@ -68,16 +69,16 @@ function analyze(zone,entries){
  const side=front.safe_side,known=['north','south','east','west'].includes(side)
  const vec=({north:[0,-1],south:[0,1],east:[1,0],west:[-1,0]})[side]??[0,0]
  const center=charts[zone]?.center??(pair(front.line)?front.line.map((x,j)=>Math.round(x+450*vec[j])):[front.home,primary.flight_start].find(pair)?.map(Math.round)??[0,0])
- const folder=path.join(out,'zone-'+zone)
+ const folder=child(out,'zone-'+zone)
  fs.mkdirSync(folder,{recursive:true})
  const surveyKey=hash([build,entries,center,fs.readFileSync(new URL('Survey.gd',import.meta.url),'utf8')])
  const key=hash([version,entries,charts[zone],args.includes('--probe')])
- const output=path.join(folder,'network.json')
+ const output=child(folder,'network.json')
  if(!args.includes('--refresh')&&fs.existsSync(output)){
-  try{const prior=read(output);if(prior.key===key&&!prior.retry&&hash(read(path.join(folder,'terrain.survey')))===prior.surveyHash)return prior}catch{}
+  try{const prior=read(output);if(prior.key===key&&!prior.retry&&hash(read(child(folder,'terrain.survey')))===prior.surveyHash)return prior}catch{}
  }
  let s,sheet,unavailable=[]
- const raw=path.join(folder,'terrain.survey')
+ const raw=child(folder,'terrain.survey')
  if(!args.includes('--refresh')&&fs.existsSync(output)&&fs.existsSync(raw)){
   try{
    const prior=read(output)
@@ -95,7 +96,7 @@ function analyze(zone,entries){
   }catch{unavailable.push(file);failure(file,'Survey unavailable')}
  }
  if(!s||!pair(s.center)||String(s.center)!==String(center))throw Error('No matching survey')
- fs.writeFileSync(path.join(folder,'terrain.survey'),JSON.stringify(s))
+ saveText(child(folder,'terrain.survey'),JSON.stringify(s))
  const {sites,warnings}=findSites(s,known?side:'south')
  const graph=network(s,known?side:'south',sites)
  const record={zone,key,surveyKey,surveyHash:hash(s),unavailable,sheet,center,side:known?side:null,sites,warnings,buildings:s.buildings,roadSegments:s.lanes.length,kinds:s.kinds,...graph,axes:axes(s,known?side:'south'),operations:[],retry:unavailable.length>0}
@@ -127,7 +128,7 @@ try{
    console.log(zone,r.lines.length,'lines',r.corridors.length,'corridors')
   }catch(e){failure(zone,e.message)}
  }
- save(path.join(out,selected?'terrain-'+selected+'.json':'terrain.json'),compiled)
- save(path.join(out,selected?'index-'+selected+'.json':'index.json'),{version,inventory,failures})
+ save(child(out,selected?'terrain-'+selected+'.json':'terrain.json'),compiled)
+ save(child(out,selected?'index-'+selected+'.json':'index.json'),{version,inventory,failures})
  if(failures.length||!inventory.length)process.exitCode=1
 } finally {fs.rmSync(tmp,{recursive:true,force:true})}

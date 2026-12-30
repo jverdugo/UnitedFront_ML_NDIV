@@ -7,7 +7,7 @@
 [UnitedFront-Setup.exe](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.100.0/UnitedFront-Setup.exe) is an optional, separate download. It installs the latest numbered player build, including previews. Use the manual ZIP steps below to pin a particular version.
 
 1. Close NDIV. Select **Browse**, then choose **NDIV.exe**. Check the folder report for missing files and extra nested copies.
-2. Choose **Install / update from GitHub** or **Repair override.cfg** for an offline autoload repair. Review the destination and confirm. **Open backups** shows the files saved before changes.
+2. Choose **Install / update from GitHub** or **Repair override.cfg** for an offline autoload repair. Review the destination and confirm. **Open backups** (**View backups** in development builds) shows the files saved before changes.
 3. Enable UnitedFront in **MODS**, restart NDIV and press **F7**. For solo play, install and start the Windows director separately.
 
 The executable is unsigned. [Verify the download and review backup instructions](../Tools/Installer/README.md). No GitHub token or player invite is needed for installation.

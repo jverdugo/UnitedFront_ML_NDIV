@@ -75,7 +75,7 @@ static class Checks {
             Assert(c.World.outcome!=""&&c.World.restart_at==restart&&c.Offers.Count==0,"intermission");
             c.Checkpoint();
         }
-        File.WriteAllText(Path.Combine(dir,"world.json"),"{");
+        File.WriteAllText(StatePaths.Under(dir,"world.json"),"{");
         using(var c=new Campaign(dir,cfg,rules,maps,lang,restart.AddSeconds(-1))){
             Assert(c.World.campaign==war&&c.World.restart_at==restart,"backup restores countdown");
             c.Tick(restart);
@@ -288,7 +288,7 @@ static class Checks {
                 Assert(w.day==90&&w.outcome=="loss"&&empty==0&&preset.director.minutes_per_day==120,"online campaign duration and offers");
                 Console.WriteLine($"PASS Online91 day {w.day} objectives {w.held} empty boards {empty}");
             }
-            string dir=Path.Combine(Environment.GetEnvironmentVariable("UF_STATE")??Path.GetTempPath(),"checks-"+Json.Random());
+            string dir=StatePaths.Under(StatePaths.Root(Environment.GetEnvironmentVariable("UF_STATE")??Path.GetTempPath()),"checks-"+Json.Random());
             var start=DateTimeOffset.UtcNow;
             if(cfg.scenario=="Japan1998")TestGrace(dir+"-final",cfg,s,maps,lang,start);
             var previous=lang.Where(k=>!k.Key.StartsWith("wall",StringComparison.Ordinal)).ToDictionary();
@@ -323,7 +323,7 @@ static class Checks {
             using(var c=new Campaign(dir,cfg,s,maps,lang,start)){
                 var offers=c.Offers.Values.ToArray();
                 Assert(offers.Length>=2,"opening");
-                foreach(var p in offers)File.WriteAllText(Path.Combine(dir,p.title+".json"),p.body);
+                foreach(var p in offers)File.WriteAllText(StatePaths.Under(dir,p.title+".json"),p.body);
                 var gen=new Generator(s,maps,lang,new byte[32]);
                 var remnant=Json.Clone(c.World);
                 foreach(var sector in remnant.nodes.Values)sector.beta=999;
@@ -342,14 +342,14 @@ static class Checks {
                             sample.day+=(kind=="Attack"?m.attacks.Length:m.defenses.Length+1)*variant;
                             var run=gen.Build(sample,id,sample.nodes[id],m,kind,variant,s.costs[variant]);
                             Assert(run.seconds==600+300*variant&&run.map_id==test.map_id,"rotation and duration");
-                            File.WriteAllText(Path.Combine(dir,$"route-{run.map_id}-{kind}-{variant}.json"),run.body);
+                            File.WriteAllText(StatePaths.Under(dir,$"route-{run.map_id}-{kind}-{variant}.json"),run.body);
                         }
                         bool wall=maps[test.map_id].@base=="seawall";
                         var terrain=maps[test.map_id];
                         var chart=GroundSurvey.For(terrain);
                         var added=Json.Parse<System.Text.Json.JsonElement>(test.body).GetProperty("changes").GetProperty("place").GetProperty("add");
                         if(chart!=null){
-                            File.WriteAllText(Path.Combine(dir,$"survey-{terrain.id}-{test.kind}.json"),test.body);
+                            File.WriteAllText(StatePaths.Under(dir,$"survey-{terrain.id}-{test.kind}.json"),test.body);
                             foreach(var site in new[]{"front","rear","relay","garrison","support","rockets"}){
                                 if(!added.TryGetProperty(site,out var item))continue;
                                 var coords=item.GetProperty("at").EnumerateArray().Select(x=>x.GetInt32());
@@ -392,7 +392,7 @@ static class Checks {
                                     events["bonus"].GetProperty("when").GetProperty("loss").GetProperty("of").GetString()=="group:op_lookout" &&
                                     events["overrun"].GetProperty("do")[1][0].GetString()=="lose" &&
                                     !line.body.Contains("\"win\"")&&!line.body.Contains("\"op_convoy\""),"wall hold and hunt timing");
-                                File.WriteAllText(Path.Combine(dir,$"wall-{tier}-{i}.json"),line.body);
+                                File.WriteAllText(StatePaths.Under(dir,$"wall-{tier}-{i}.json"),line.body);
                             }
                             Assert(test.kind=="Defense" && test.wall_delivery==(kind=="Escort") && test.seconds==900 &&
                                 !test.body.Contains("\"win\"") && !test.body.Contains("\"kills\"") &&
@@ -413,7 +413,7 @@ static class Checks {
                         var partial=director.Settle(w,test,recovery);
                         Assert(partial.pyrrhic&&partial.bonus&&partial.setback&&partial.ammo==-test.cost&&
                                partial.after.control<=full.after.control,"fallback and delivery");
-                        File.WriteAllText(Path.Combine(dir,$"sample-{m.id}-{i}.json"),test.body);
+                        File.WriteAllText(StatePaths.Under(dir,$"sample-{m.id}-{i}.json"),test.body);
                     }
                 }
                 var a=offers[0];var b=offers[1];

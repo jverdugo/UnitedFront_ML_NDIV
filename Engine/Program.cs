@@ -3,7 +3,7 @@ using System.Net;
 using System.Text.RegularExpressions;
 Formations.Validate();
 var root=AppContext.BaseDirectory;
-var stateRoot=Environment.GetEnvironmentVariable("UF_STATE")??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"UnitedFront");
+var stateRoot=StatePaths.Root(Environment.GetEnvironmentVariable("UF_STATE")??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"UnitedFront"));
 Directory.CreateDirectory(stateRoot);
 var setup=new Setup(root,stateRoot);
 var settings=setup.Read();
@@ -22,7 +22,7 @@ foreach(var id in new[]{cfg.scenario,cfg.campaign,cfg.language})
     if(!Regex.IsMatch(id,"^[A-Za-z0-9_-]{1,64}$"))throw new InvalidDataException("Invalid identifier");
 var maps=Directory.GetFiles(Path.Combine(root,"maps"),"*.json").Order().Select(Json.Load<Terrain>).ToDictionary(m=>m.id);
 if(args.Contains("--self-test")){Checks.Run(root,maps,setup.Language(cfg.language));return;}
-using var hostLock=File.Open(Path.Combine(stateRoot,"host.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);
+using var hostLock=File.Open(StatePaths.Under(stateRoot,"host.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);
 if(args.Contains("--apply-online91")){
     if(modeArg>=0||args.Contains("--setup"))throw new ArgumentException("Run the preset command separately.");
     var previous=Path.Combine(cfg.Folder(stateRoot),"world.json");
@@ -30,13 +30,13 @@ if(args.Contains("--apply-online91")){
         throw new InvalidOperationException("Finish outstanding operations before switching campaigns.");
     var updated=Setup.Online(settings,setup.Template("Japan1998"));
     setup.Validate(updated,maps);
-    Json.Store(Path.Combine(stateRoot,"settings.json"),Json.Encode(updated));
+    Json.Store(StatePaths.Under(stateRoot,"settings.json"),Json.Encode(updated));
     Console.WriteLine("Online91 configured. Start the director to play.");
     return;
 }
 var folder=cfg.Folder(stateRoot);
 Directory.CreateDirectory(stateRoot);
-var tokensPath=Path.Combine(stateRoot,"players.json");
+var tokensPath=StatePaths.Under(stateRoot,"players.json");
 if(!File.Exists(tokensPath))Json.Store(tokensPath,Json.Encode(new Dictionary<string,string>{{"solo",Json.Random(32)}}));
 var tokens=Json.Load<Dictionary<string,string>>(tokensPath);
 if(tokens.Values.Any(x=>x.Length<32)||tokens.Values.Distinct().Count()!=tokens.Count)throw new InvalidDataException("Use unique long player tokens");
@@ -46,7 +46,7 @@ if(playerOption>=0){
     var id=args[playerOption+1];
     tokens.Add(id,Json.Random(32));
     Json.Store(tokensPath,Json.Encode(tokens));
-    Json.Store(Path.Combine(stateRoot,"invite-"+id+".token"),tokens[id]);
+    Json.Store(StatePaths.Under(stateRoot,"invite-"+id+".token"),tokens[id]);
     Console.WriteLine("Private invite saved in the service state directory.");
     return;
 }
@@ -56,7 +56,7 @@ var scenario=settings.rules??setup.Template(cfg.scenario);
 
 // Campaign verifies the signed primary or recovery copy before accepting the rules.
 setup.Validate(settings,maps,checkSave:false);
-if(tokens.TryGetValue("solo",out var solo))Json.Store(Path.Combine(stateRoot,"solo.token"),solo);
+if(tokens.TryGetValue("solo",out var solo))Json.Store(StatePaths.Under(stateRoot,"solo.token"),solo);
 var url=new Uri(cfg.listen);
 var metrics=settings.telemetryEnabled?new ServerTelemetry(stateRoot,cfg.mode,settings.telemetryMinutes):null;
 using var service=new Campaign(folder,cfg,scenario,maps,lang,DateTimeOffset.UtcNow,metrics,settings.squadrons,setup.Alternate(settings));

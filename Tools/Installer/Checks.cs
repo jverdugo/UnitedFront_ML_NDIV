@@ -8,9 +8,22 @@ class Checks {
     static void Reject(Action a){try{a();}catch(InvalidDataException){return;}throw new Exception("Expected rejection");}
     [STAThread] static void Main(string[] args){
         var enc=Install.Utf;
-        var root=Path.Combine(Path.GetTempPath(),"uf-installer-"+Guid.NewGuid().ToString("N"));
+        var root=Install.LocalFolder(Path.Combine(Path.GetTempPath(),"uf-installer-"+Guid.NewGuid().ToString("N")));
         Directory.CreateDirectory(root);
         Reject(()=>Install.Root(root));
+        Reject(()=>Install.LocalFolder(@"\\server\share\NDIV"));
+        Reject(()=>Install.PathOf(root,"../escape"));
+        Reject(()=>Install.PathOf(root,"UnitedFront/file:stream"));
+        foreach(var name in new[]{"UnitedFront/../escape.gd","UnitedFront/extra.gd","mods/united_front/../../escape","UnitedFront/UI.gd"}){
+            using(var bytes=new MemoryStream()){
+                using(var zip=new System.IO.Compression.ZipArchive(bytes,System.IO.Compression.ZipArchiveMode.Create,true)){
+                    zip.CreateEntry("UnitedFront/UI.gd");
+                    zip.CreateEntry(name);
+                }
+                try{Install.Unpack(bytes.ToArray(),"v0.100.0");throw new Exception("Invalid ZIP accepted");}
+                catch(InvalidDataException e){Assert(e.Message.StartsWith("Unexpected or duplicate"),"ZIP rejected at manifest");}
+            }
+        }
         File.WriteAllBytes(Path.Combine(root,"NDIV.exe"),new byte[0]);
         Assert(Install.Root(Path.Combine(root,"NDIV.exe"))==root,"NDIV path");
         var old="\uFEFF; existing\r\n[autoload]\r\nOther=\"res://other.gd\"\r\nUnitedFront=\"wrong\"\r\nUnitedFrontUI=\"wrong\"\r\nUnitedFront=\"wrong\"\r\n[graphics]\r\nsize=1";

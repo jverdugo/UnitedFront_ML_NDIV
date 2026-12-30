@@ -13,7 +13,7 @@ Run UnitedFront-Setup.exe on Windows with .NET Framework 4.8. Close NDIV first.
 3. If your player files are complete, **Repair override.cfg** works offline. It creates the file or autoload section if missing, corrects duplicate or reversed UnitedFront entries and keeps unrelated entries. Save the config as UTF-8. Windows can hide the .txt extension, so check for override.cfg.txt if other mods are missing.
 4. Start the game, enable UnitedFront in **MODS**, restart NDIV and press **F7**. Solo players need the separate Windows director.
 
-Setup keeps existing connection.json and never deletes nested copies. Updates can replace custom artwork and translations. **Open backups** shows timestamped folders under %LOCALAPPDATA%\UnitedFrontInstaller\Backups. To restore, close the game, copy backed-up files to their original relative paths and review new-files.txt for files created during that install. Keep backups private. If a write fails, Setup attempts rollback.
+Setup keeps existing connection.json and never deletes nested copies. Updates can replace custom artwork and translations. **Open backups** (**View backups** in development builds) shows timestamped folders under %LOCALAPPDATA%\UnitedFrontInstaller\Backups. To restore, close the game, copy backed-up files to their original relative paths and review new-files.txt for files created during that install. Keep backups private. If a write fails, Setup attempts rollback.
 
 The installer is unsigned. Obtain it from a trusted distribution and check its published checksum. It requires write access to the selected game folder.
 

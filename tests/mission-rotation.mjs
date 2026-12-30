@@ -1,15 +1,16 @@
+import {localPath,child} from '../Tools/local-paths.mjs'
 // Pass one checks-* directory written by the director self-test.
 import fs from 'node:fs'
 import path from 'node:path'
 import assert from 'node:assert/strict'
-const dir=process.argv[2]
+const dir=localPath(process.argv[2])
 if(!dir)throw Error('Expected director self-test output directory')
 const charts=JSON.parse(fs.readFileSync(new URL('../Engine/terrain.json',import.meta.url)))
 const seen=new Set(),modes=new Set(),profiles=new Set()
 const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])
 const files=fs.readdirSync(dir).filter(f=>/^route-.*-[012]\.json$/.test(f))
 for(const file of files){
- const {changes:c,zone,base,grade}=JSON.parse(fs.readFileSync(path.join(dir,file)))
+ const {changes:c,zone,base,grade}=JSON.parse(fs.readFileSync(child(dir,file)))
  const tier=Number(file.at(-6)),seconds=600+tier*300
  const units=c.place.add,events=new Map(c.events.map(e=>[e.id,e]))
  const scripted=base.startsWith('open_')||['ashfall_city','sado_island'].includes(base)

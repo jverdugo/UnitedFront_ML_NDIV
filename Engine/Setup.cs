@@ -6,9 +6,9 @@ record Settings(Config director, Scenario? rules=null, bool hosted=false, string
 sealed class Setup(string root,string state){
     public const string Release="0.100.0";
     public static Version? ParseRelease(string? text)=>text is {Length:<=17} && Regex.IsMatch(text,@"\A[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}\z") ? Version.Parse(text) : null;
-    string FileName=>Path.Combine(state,"settings.json");
-    public string Certificate=>Path.Combine(state,"hosted.pfx");
-    string Data(string dir,string id)=>Path.Combine(root,dir,id+".json");
+    string FileName=>StatePaths.Under(state,"settings.json");
+    public string Certificate=>StatePaths.Under(state,"hosted.pfx");
+    string Data(string dir,string id)=>StatePaths.Under(root,dir,id+".json");
     string[] Ids(string dir)=>Directory.GetFiles(Path.Combine(root,dir),"*.json").Select(p=>Path.GetFileNameWithoutExtension(p)).ToArray();
     internal static Settings Online(Settings current,Scenario japan){
         var rules=Json.Clone(japan);
@@ -127,7 +127,7 @@ sealed class Setup(string root,string state){
                 var updated=new Dictionary<string,string>(players);
                 if(operation=="revoke")updated.Remove(id);
                 else updated[id]=Json.Random(32);
-                Json.Store(Path.Combine(state,"players.json"),Json.Encode(updated));
+                Json.Store(StatePaths.Under(state,"players.json"),Json.Encode(updated));
                 players=updated;
                 return Results.Ok(new{invite=id=="solo"?null:players.GetValueOrDefault(id)});
             }

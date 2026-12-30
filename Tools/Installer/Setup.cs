@@ -37,6 +37,9 @@ static class Install {
     public const string Ui="UnitedFrontUI=\"res://UnitedFront/UI.gd\"";
     public const string MainEntry="UnitedFront=\"res://UnitedFront/UnitedFront.gd\"";
     public static readonly string[] Required=("UI.gd UnitedFront.gd Atlas.gd Catalog.gd Connections.gd LobbySync.gd Telemetry.gd ViewModel.gd atlas-icons.json Japan1998.json Kyoto98.json connection.json lang/en.json lang/es.json flags/EU.svg flags/IJA.svg flags/UN.svg flags/US.svg").Split(' ').Select(x=>"UnitedFront/"+x).Concat(new[]{Mod,Active}).ToArray();
+    static readonly string[] PackageFiles=Required.Concat(new[]{
+        "UnitedFront/ATLAS.md","UnitedFront/CONTRIBUTORS.md","UnitedFront/VERSION","UnitedFront/LICENSE"
+    }).ToArray();
     public static readonly Encoding Utf=new UTF8Encoding(false,true);
     public static void Need(bool ok,string msg){if(!ok)throw new InvalidDataException(msg);}
     static T Json<T>(byte[] bytes){
@@ -75,18 +78,33 @@ static class Install {
         lines.Insert(pos,Ui+nl+MainEntry+nl);
         return Utf.GetBytes(bom+string.Concat(lines));
     }
+    // A root is selected locally. Only drive-qualified Windows folders can be targets.
+    public static string LocalFolder(string input){
+        if(string.IsNullOrWhiteSpace(input)||!Regex.IsMatch(input,@"\A[A-Za-z]:[\\/][^:*?""<>|\x00-\x1F]+\z"))
+            throw new InvalidDataException("Select a local folder on a drive.");
+        var full=Path.GetFullPath(input).TrimEnd(Path.DirectorySeparatorChar);
+        if(full.Length<4||!Path.IsPathRooted(full))throw new InvalidDataException("Choose a folder below the drive root.");
+        for(var dir=new DirectoryInfo(full);dir!=null;dir=dir.Parent){
+            if(dir.Exists&&(dir.Attributes&FileAttributes.ReparsePoint)!=0)
+                throw new InvalidDataException("Select a physical directory without linked parents.");
+        }
+        return full;
+    }
     public static string PathOf(string root,string relative){
+        root=LocalFolder(root);
         string path=root;
         foreach(var part in relative.Split('/')){
             Need(Regex.IsMatch(part,@"^[A-Za-z0-9_.-]+$")&&!part.EndsWith(".")&&!Regex.IsMatch(part,@"^(CON|NUL|PRN|AUX|LPT\d|COM\d)(\.|$)",RegexOptions.IgnoreCase),"Unexpected file name.");
-            path=Path.Combine(path,part);
+            path=Path.GetFullPath(Path.Combine(path,part));
+            if(!path.StartsWith(root+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("File outside the selected directory.");
             try{Need((File.GetAttributes(path)&FileAttributes.ReparsePoint)==0,"Linked file or folder found. Check "+relative);}
             catch(FileNotFoundException){} catch(DirectoryNotFoundException){}
         }
         return path;
     }
     public static string Root(string input){
-        var root=Path.GetFullPath(input.Trim().Trim('"'));
+        var root=LocalFolder(input.Trim().Trim('"'));
         if(File.Exists(root)&&Path.GetFileName(root).Equals("NDIV.exe",StringComparison.OrdinalIgnoreCase))root=Path.GetDirectoryName(root);
         Need(File.Exists(PathOf(root,"NDIV.exe")),"Select the game folder containing NDIV.exe. Do not select mods, Client or UnitedFront.");
         return root;
@@ -169,11 +187,10 @@ static class Install {
         using(var zip=new ZipArchive(new MemoryStream(bytes),ZipArchiveMode.Read)){
             int left=33554432;
             foreach(var e in zip.Entries){
-                var n=e.FullName;
-                if(n.EndsWith("/")||n=="INSTALL.txt")continue;
-                Need((n.StartsWith("UnitedFront/",StringComparison.Ordinal)||n.StartsWith("mods/united_front/",StringComparison.Ordinal))&&
-                    Regex.IsMatch(n,@"\.(gd|json|svg|md|png|txt)$|^UnitedFront/(VERSION|LICENSE)$")&&files.Count<512,"Unexpected ZIP layout.");
-                Need(!n.Contains("\\")&&!n.Contains("..")&&!n.Contains(":")&&!files.ContainsKey(n),"Invalid ZIP path.");
+                if(e.FullName=="INSTALL.txt"||e.FullName.EndsWith("/",StringComparison.Ordinal))continue;
+                // Resolve to a trusted manifest entry. Archive names never become output paths.
+                var n=PackageFiles.SingleOrDefault(allowed=>allowed==e.FullName);
+                if(n==null||files.ContainsKey(n))throw new InvalidDataException("Unexpected or duplicate package file. Check for a newer installer.");
                 using(var stream=e.Open()){var data=ReadBounded(stream,left);left-=data.Length;files.Add(n,data);}
             }
         }
@@ -195,15 +212,17 @@ static class Install {
         }finally{if(File.Exists(temp))File.Delete(temp);}
     }
     public static string Apply(string root,Dictionary<string,byte[]> changes,byte[] original,string testBackups=null){
-        Root(root);Closed();
+        root=Root(root);Closed();
         var old=new Dictionary<string,byte[]>();
         foreach(var pair in changes){
+            if(pair.Key!=Config&&!PackageFiles.Contains(pair.Key))throw new InvalidDataException("Unrecognized installation file.");
             var data=Read(root,pair.Key);
             if(data==null||!data.SequenceEqual(pair.Value))old.Add(pair.Key,data);
         }
         Need(Enumerable.SequenceEqual(original??new byte[0],Read(root,Config)??new byte[0]),"override.cfg changed. Check the folder again.");
         if(old.Count==0)return "";
         var backup=Path.Combine(testBackups??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"UnitedFrontInstaller","Backups"),DateTime.Now.ToString("yyyyMMdd-HHmmss")+"-"+Guid.NewGuid().ToString("N").Substring(0,6));
+        backup=LocalFolder(backup);
         Directory.CreateDirectory(backup);
         foreach(var pair in old)if(pair.Value!=null)WriteFile(PathOf(backup,pair.Key),pair.Value);
         if(original!=null&&!old.ContainsKey(Config))WriteFile(PathOf(backup,Config),original);
@@ -255,7 +274,7 @@ class Window:Form {
         Add(info,"",28,189,673,195);
         Add(check,"Check folder",28,400,133,42);Add(repair,"Repair override.cfg",170,400,181,42);
         Add(install,"Install / update from GitHub",361,400,340,42);
-        Add(backups,"Open backups",28,471,147,34);
+        Add(backups,"View backups",28,471,147,34);
         Add(new Label(),"Player mod only. Includes GitHub previews. No account needed.\r\nYou will review changes before files are written.",188,466,516,60);
         foreach(Button b in new[]{browse,check,repair,install,backups}){
             b.FlatStyle=FlatStyle.Flat;b.BackColor=Color.FromArgb(32,58,76);b.Cursor=Cursors.Hand;
@@ -270,8 +289,12 @@ class Window:Form {
         repair.Click+=delegate{Run(false);};install.Click+=delegate{Run(true);};
         backups.Click+=delegate{
             var path=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"UnitedFrontInstaller","Backups");
-            if(Directory.Exists(path))Process.Start("explorer.exe","\""+path+"\"");
-            else MessageBox.Show("No backups have been made yet.");
+            try{
+                path=Install.LocalFolder(path);
+                if(!Directory.Exists(path)){MessageBox.Show("No backups have been made yet.");return;}
+                using(var picker=new FolderBrowserDialog{Description="Browse saved copies. Cancel to return to Setup.",SelectedPath=path,ShowNewFolderButton=false})
+                    picker.ShowDialog(this);
+            }catch(Exception ex){MessageBox.Show(ex.Message);}
         };
         FormClosing+=(s,e)=>{if(busy)e.Cancel=true;};
         folder.TextChanged+=delegate{info.Text="Press Check folder to verify this location.";repair.Enabled=false;};

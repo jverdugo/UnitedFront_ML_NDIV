@@ -8,11 +8,13 @@ import { randomUUID } from 'node:crypto'
 import assert from 'node:assert/strict'
 
 const root=mkdtempSync(join(tmpdir(),'uf-recovery-'))
+const token=randomUUID().replaceAll('-','')
+writeFileSync(join(root,'players.json'),JSON.stringify({solo:token}))
 const listen='http://127.0.0.1:19591'
 writeFileSync(join(root,'settings.json'),JSON.stringify({director:{scenario:'Japan1998',campaign:'test',minutes_per_day:10,listen}}))
 let child,log
 async function api(path='board',payload){
-  const token=readFileSync(join(root,'solo.token'),'utf8').trim()
+
   const response=await fetch(listen+'/v1/'+path,{
     method:payload?'POST':'GET',
     headers:{'X-UF-Client':'0.91.2',Authorization:'Bearer '+token,'Content-Type':'application/json'},

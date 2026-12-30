@@ -1,6 +1,7 @@
+import {localPath,child} from '../Tools/local-paths.mjs'
 // Run on a clean source export or an unpacked release. Never echo matched values.
 import { readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+
 
 const privateFile=/^(?:\.env(?:\..*)?|players\.json|world\.json(?:\..*)?|settings\.json|uf_connection\.json|uf_board\.json|id_rsa|id_ed25519|.*\.(?:log|jsonl|token|key|pem|pfx|p12|ppk|jks|keystore|bak|dmp|pdb))$/i
 const rules=[
@@ -13,7 +14,7 @@ const rules=[
 ]
 function scan(dir){
   for(const entry of readdirSync(dir,{withFileTypes:true})){
-    const path=join(dir,entry.name)
+    const path=child(dir,entry.name)
     if(entry.isDirectory()){
       if(entry.name!=='.git')scan(path)
       continue
@@ -31,5 +32,5 @@ function scan(dir){
     })
   }
 }
-scan(process.argv[2]||'.')
+scan(localPath(process.argv[2]||'.'))
 console.log('PASS public file checks')

@@ -10,6 +10,8 @@ const ip=Object.values(networkInterfaces()).flat().find(a=>a.family==='IPv4'&&/^
 assert.ok(ip,'A private adapter is required')
 const state=mkdtempSync(join(tmpdir(),'uf-lan-'))
 const director={...JSON.parse(readFileSync('Engine/director.json')),mode:'multiplayer',listen:'http://127.0.0.1:25088'}
+const solo=randomBytes(32).toString("hex")
+writeFileSync(join(state,"players.json"),JSON.stringify({solo}))
 const token=randomBytes(32).toString('hex')
 const board=(port,key)=>fetch('http://'+(port===25089?ip:'127.0.0.1')+':'+port+'/v1/board',{headers:{Authorization:'Bearer '+key,'X-UF-Client':'0.100.0'},signal:AbortSignal.timeout(3000)})
 async function run(lanPeers,allowed){
@@ -21,7 +23,7 @@ async function run(lanPeers,allowed){
   p.stdout.on('data',b=>log+=b)
   for(let i=0;i<100&&!log.includes('Commands:')&&p.exitCode===null;i++)await new Promise(r=>setTimeout(r,100))
   assert.ok(log.includes('Commands:'))
-  const solo=readFileSync(join(state,'solo.token'),'utf8').trim()
+
   assert.equal((await board(25088,solo)).status,200)
   for(const key of [solo,'guest.'+token,token])assert.equal((await board(25089,key)).status,403)
   assert.equal((await board(25088,'lan.'+token)).status,401)

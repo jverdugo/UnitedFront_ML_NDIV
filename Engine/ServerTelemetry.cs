@@ -34,8 +34,8 @@ sealed class ServerTelemetry(string root,string mode,int minutes) {
         try{
             var utc=DateTimeOffset.UtcNow;
             lock(eventLock){
-                var dir=Directory.CreateDirectory(Path.Combine(root,"telemetry","events"));
-                File.AppendAllText(Path.Combine(dir.FullName,$"{mode}-{utc:yyyy-MM-dd}.jsonl"),Json.Encode(row)+"\n");
+                var dir=Directory.CreateDirectory(StatePaths.Under(root,"telemetry","events"));
+                File.AppendAllText(StatePaths.Under(dir.FullName,$"{mode}-{utc:yyyy-MM-dd}.jsonl"),Json.Encode(row)+"\n");
             }
         }catch(Exception ex){Console.Error.WriteLine($"Event log skipped ({ex.GetType().Name}).");}
     }
@@ -140,9 +140,9 @@ sealed class ServerTelemetry(string root,string mode,int minutes) {
                 clients.Clear();
                 sample=new(){peak_slots=slots};
             }
-            var folder=Path.Combine(root,"telemetry");
+            var folder=StatePaths.Under(root,"telemetry");
             Directory.CreateDirectory(folder);
-            File.AppendAllText(Path.Combine(folder,$"{mode}-{now:yyyy-MM-dd}.jsonl"),line+"\n");
+            File.AppendAllText(StatePaths.Under(folder,$"{mode}-{now:yyyy-MM-dd}.jsonl"),line+"\n");
         }catch(Exception ex){
             Console.Error.WriteLine($"Telemetry sample skipped ({ex.GetType().Name}).");
         }

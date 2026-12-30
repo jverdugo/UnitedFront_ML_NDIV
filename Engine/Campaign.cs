@@ -67,10 +67,13 @@ sealed partial class Campaign:IDisposable {
         this.alternate?.Validate(maps);
         spec.Validate(maps);
         if(cfg.final_minutes is <0 or >1440||cfg.mode is not ("singleplayer" or "multiplayer")||cfg.restart_minutes is <0 or >10080||cfg.minutes_per_day is <0.05 or >1440||cfg.grace_minutes is <1 or >1440||cfg.timeout_outcome is not ("discard" or "failed"))throw new InvalidDataException("Clock settings");
+        folder=StatePaths.Root(folder);
         Directory.CreateDirectory(folder);
-        ownerLock=File.Open(Path.Combine(folder,"director.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);
-        file=Path.Combine(folder,"world.json");
-        string keyPath=Path.Combine(folder,"engine.key");
+        ownerLock=File.Open(StatePaths.Under(folder,"director.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);
+        file=StatePaths.Under(folder,"world.json");
+        StatePaths.RejectLinks(file+".bak");
+        StatePaths.RejectLinks(file+".damaged");
+        string keyPath=StatePaths.Under(folder,"engine.key");
         if(!File.Exists(keyPath)&&!File.Exists(file)&&!File.Exists(file+".bak"))Json.Store(keyPath,Json.Random(32));
         secret=Convert.FromHexString(File.ReadAllText(keyPath));
         ruleHash=Json.Digest(Json.Encode(new{spec,maps,language}));
@@ -168,12 +171,12 @@ sealed partial class Campaign:IDisposable {
     }
     void Archive(){
         var folder=Path.GetDirectoryName(file)!;
-        var archive=Path.Combine(folder,"archive");
+        var archive=StatePaths.Under(folder,"archive");
         Directory.CreateDirectory(archive);
         var raw=Json.Encode(state with{squadrons=new SquadronBoard()});
         string body=Json.Encode(new Envelope(raw,Json.Hex(Mac(raw))));
-        Json.Store(Path.Combine(archive,World.campaign+".json"),body);
-        Json.Store(Path.Combine(folder,"last-war.json"),body);
+        Json.Store(StatePaths.Under(archive,World.campaign+".json"),body);
+        Json.Store(StatePaths.Under(folder,"last-war.json"),body);
     }
     void UpdateFinal(Snapshot next,DateTimeOffset now){
         if(next.world.final_until is not {} limit)return;
