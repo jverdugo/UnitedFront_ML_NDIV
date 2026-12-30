@@ -2,6 +2,7 @@
 
 ## 0.100.0 — Squadrons and scenario rotation
 
+- Added an optional [Windows player installer](Tools/Installer/README.md) as a separate release download. It checks folder layout, downloads the latest player build, backs up replaced files and repairs autoload entries offline. The original ZIPs are unchanged.
 - F9 has an explicit Back to map button in the pilot view. Esc also returns to the map.
 - Multiplayer hosts can alternate Northern Supply Front and Kyoto after each war. The active front survives director restarts. The 25-sector multiplayer preset enables rotation.
 - Back up the previous state and use a fresh campaign ID when upgrading changed scenario rules. Use matching 0.100.0 builds for pilot scoring.

@@ -10,6 +10,12 @@ The Northern Supply Front opens with 100,000 deployed personnel facing one milli
 
 **[Published builds](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases) · Players download Mod. Hosts choose Windows or Linux x64 · [Install the client](docs/INSTALLATION.md) · [Host a campaign](docs/HOSTING.md) · [Campaign rules](docs/CONFIGURATION.md)**
 
+## Windows player installer
+
+[Download UnitedFront-Setup.exe](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.100.0/UnitedFront-Setup.exe) · [Installer checksum](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.100.0/UnitedFront-Setup.exe.sha256) · [Instructions](Tools/Installer/README.md)
+
+Close NDIV, select **NDIV.exe** and choose **Install / update from GitHub**. The unsigned installer fetches the latest numbered player release, including previews. Use **Repair override.cfg** offline if you already have the mod files. For a specific version, download its Mod ZIP. Solo players also need the Windows server.
+
 ## New in 0.100.0
 
 - **F9 → TSF Squadrons** lists pilots, personal kills and each squadron’s latest deployment. Choose **Back to map** or press Esc to return.

@@ -2,6 +2,16 @@
 
 [Project overview](../README.md) · [Configuration](CONFIGURATION.md)
 
+## Windows installer
+
+[UnitedFront-Setup.exe](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.100.0/UnitedFront-Setup.exe) is an optional, separate download. It installs the latest numbered player build, including previews. Use the manual ZIP steps below to pin a particular version.
+
+1. Close NDIV. Select **Browse**, then choose **NDIV.exe**. Check the folder report for missing files and extra nested copies.
+2. Choose **Install / update from GitHub** or **Repair override.cfg** for an offline autoload repair. Review the destination and confirm. **Open backups** shows the files saved before changes.
+3. Enable UnitedFront in **MODS**, restart NDIV and press **F7**. For solo play, install and start the Windows director separately.
+
+The executable is unsigned. [Verify the download and review backup instructions](../Tools/Installer/README.md). No GitHub token or player invite is needed for installation.
+
 ## Windows release
 
 Use 0.100.0 on both ends for the Kyoto atlas, pilot records and squadron scoring. Choose a build that matches the host. A hosted director can refuse older clients. Check F7 after upgrading. You do not need to share a token or your configuration file to report a connection error.
