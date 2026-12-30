@@ -23,7 +23,7 @@ class Checks {
                     zip.CreateEntry("UnitedFront/UI.gd");
                     zip.CreateEntry(name);
                 }
-                try{Install.Unpack(bytes.ToArray(),"v0.101.0");throw new Exception("Invalid ZIP accepted");}
+                try{Install.Unpack(bytes.ToArray(),"v0.101.1");throw new Exception("Invalid ZIP accepted");}
                 catch(InvalidDataException e){Assert(e.Message.StartsWith("Unexpected or duplicate"),"ZIP rejected at manifest");}
             }
         }
@@ -71,6 +71,16 @@ class Checks {
         File.WriteAllBytes(Path.Combine(root,Install.Config),original);
         files[Install.Config]=Install.Merge(original);
         var testBackups=Path.Combine(root,"backups");
+        // The longest option file fits, but appending a GUID to it exceeds MAX_PATH.
+        var deep=root.Length<165?Path.Combine(root,new string('d',165-root.Length)):root;
+        if(deep!=root){
+            Directory.CreateDirectory(deep);
+            File.Copy(Path.Combine(root,"NDIV.exe"),Path.Combine(deep,"NDIV.exe"));
+            Install.Apply(deep,files,null,testBackups);
+            Install.Inspect(deep,out ok);
+            Assert(ok,"deep game directory");
+            Console.WriteLine("PASS deep game directory");
+        }
         var backup=Install.Apply(root,files,original,testBackups);
         Assert(File.ReadAllBytes(Path.Combine(backup,Install.Config)).SequenceEqual(original),"backup");
         Assert(Install.Apply(root,files,files[Install.Config],testBackups)=="","no-op");

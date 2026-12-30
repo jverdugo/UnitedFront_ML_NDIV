@@ -11,7 +11,7 @@ const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])
 const files=fs.readdirSync(dir).filter(f=>/^route-.*-[012]\.json$/.test(f))
 for(const file of files){
  const {changes:c,zone,base,grade}=JSON.parse(fs.readFileSync(child(dir,file)))
- const tier=Number(file.at(-6)),seconds=600+tier*300
+ const tier=Number(file.at(-6)),seconds=[600,720,900][tier]
  const units=c.place.add,events=new Map(c.events.map(e=>[e.id,e]))
  const big=Object.values(units).filter(v=>v.kind==='big')
  const count=id=>big.filter(v=>v.beta===id).length
@@ -74,6 +74,8 @@ for(const file of files){
  assert.ok(vanguard.speed>=flank.speed)
  const parity=(flank.first-vanguard.first-8)/vanguard.every
  assert.ok(parity===0||parity===1)
+ const lastFlank=events.get('flank_on').when.t+(vanguard.waves-1)*vanguard.every
+ assert.ok(seconds-lastFlank>=90&&seconds-lastFlank<90+vanguard.waves,file)
  assert.equal(flank.every,2*vanguard.every)
  assert.equal(flank.waves,Math.ceil((vanguard.waves-parity)/2))
  assert.ok(flank.waves>0)
@@ -118,7 +120,10 @@ for(const file of files){
   let event=events.get('phase'+i),set=c.director.sets['sector'+i]
   assert.equal(event.when.t,12+i*seconds/3)
   assert.ok(set.every>=10&&set.every<=30)
-  assert.ok(set.waves*set.every>=seconds/3)
+  const window=seconds/3-(i===2?12:1)
+  assert.equal(set.waves,Math.ceil(window/set.every))
+  assert.equal(set.every,(wall||file.includes('-Defense-'))?[24,30,19][i]-4*tier:[30,22,17][tier]-2*i)
+  if(i)assert.equal(events.get('cache'+i).when.t,event.when.t+8)
   assert.ok(event.do.length<=4)
   if(i){
    const retire=events.get('retire'+i)

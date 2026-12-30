@@ -249,12 +249,18 @@ static class Install {
     }
     static void WriteFile(string path,byte[] bytes){
         Directory.CreateDirectory(Path.GetDirectoryName(path));
-        string temp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
+        // Keep atomic replacement on the same volume without extending long asset names.
+        string temp=Path.Combine(Path.GetDirectoryName(path),Path.GetRandomFileName());
+        bool created=false;
         try{
-            File.WriteAllBytes(temp,bytes);
+            using(var stream=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None)){
+                created=true;
+                stream.Write(bytes,0,bytes.Length);
+            }
             if(File.Exists(path))File.Replace(temp,path,null);
             else File.Move(temp,path);
-        }finally{if(File.Exists(temp))File.Delete(temp);}
+            created=false;
+        }finally{if(created&&File.Exists(temp))File.Delete(temp);}
     }
     public static string Apply(string root,Dictionary<string,byte[]> changes,byte[] original,string testBackups=null){
         root=Root(root);Closed();
@@ -384,7 +390,8 @@ class Window:Form {
             if(MessageBox.Show(this,preview,"Review changes",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes){Check();return;}
             var saved=Install.Apply(root,changes,original);
             info.Text=(saved==""?"Already up to date.":"Verified successfully. Backup folder\r\n"+saved)+"\r\n\r\n"+Next;
-        }catch(Exception e){info.Text="Setup stopped.\r\n"+e.Message;}
+        }catch(PathTooLongException){info.Text="Setup stopped. A file path is too long. Move the game closer to the drive root and try again.";}
+        catch(Exception e){info.Text="Setup stopped.\r\n"+e.Message;}
         finally{
             busy=false;
             foreach(Control c in new Control[]{check,browse,repair,install,folder})c.Enabled=true;

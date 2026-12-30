@@ -148,7 +148,50 @@ func _ready():
 	if probe==null or not probe.enabled() or DisplayServer.get_name()=="headless": return
 	connect_service()
 
+var mod_hp=false
+var special_hp={}
+var hp_candidates=[]
+const SPECIAL_IDS=["aberrant_alpha","aberrant_brute","artillery","fort_laser","reaver","spitter","tunneler"]
+
+func read_health(values):
+	special_hp={}
+	if not values is Dictionary: return
+	for id in SPECIAL_IDS:
+		var v=values.get(id)
+		if typeof(v) not in [TYPE_INT,TYPE_FLOAT] or not is_finite(v) or v!=floor(v) or v<(100 if id=="tunneler" else 50) or v>20000: return
+	special_hp=values.duplicate()
+
+func apply_health(unit):
+	if not is_instance_valid(unit) or unit.has_meta("uf_hp") or unit.get("puppet")==true or unit.get("dead")==true: return
+	var kind=unit.get_script().resource_path.get_file().get_basename()
+	var definition=unit.get("def")
+	var id=definition.get("id","") if definition is Dictionary else ""
+	if kind=="alpha_tank": id=unit.get("mod_id")
+	if kind=="reaver": id="reaver"
+	if not special_hp.has(id): return
+	var field="body_hp" if id=="fort_laser" else "hp"
+	var old=unit.get(field)
+	if typeof(old) not in [TYPE_INT,TYPE_FLOAT] or old<=0: return
+	var target=float(special_hp[id])
+	unit.set_meta("uf_hp",true)
+	unit.set(field,target)
+	for key in ["hp_max","hp0","_hp_seen"]:
+		if unit.get(key)==old: unit.set(key,target)
+	if definition is Dictionary:
+		var copy=definition.duplicate()
+		copy.hp=target
+		unit.set("def",copy)
+
+func balance_spawns(scene,report,remote,net):
+	if hp_candidates.is_empty(): return
+	if mod_hp and not report.is_empty() and not report.watch and (not remote or (net.has_method("is_host") and net.is_host())):
+		for ref in hp_candidates:
+			var unit=ref.get_ref()
+			if unit!=null and scene.is_ancestor_of(unit): apply_health(unit)
+	hp_candidates.clear()
+
 func connect_service():
+	mod_hp=read_json("user://uf_special_hp.json").get("enabled",false)==true
 	config=read_json(DIR+"connection.json")
 	var saved=read_json(PROFILE)
 	if saved.has("url"): config=saved
@@ -200,6 +243,9 @@ func native_option(key, fallback):
 	return fallback
 
 func board_node_added(node):
+	if mod_hp and not special_hp.is_empty() and node is Node3D and node.get_script()!=null:
+		if node.get_script().resource_path.get_file().get_basename() in ["alpha_tank","reaver","big_artillery","big_fort_laser","big_tunneler","big_spitter"]:
+			hp_candidates.append(weakref(node))
 	if node is ScrollContainer and node.name=="custom_list":
 		attach_orders.call_deferred(node)
 
@@ -446,6 +492,7 @@ func response(result,code,_headers,body):
 	connections.availability_changed()
 
 func apply_board(data):
+	read_health(data.get("specialHp"))
 	receive_units(data.get("squadrons"))
 	var mine=data.get("mine",[])
 	own_flight=mine[0] if mine is Array and mine.size()==1 and mine[0] is String and mine[0].length()==32 and mine[0].is_valid_hex_number(false) else ""
@@ -585,7 +632,9 @@ func _process(dt):
 		rev=""
 		timer=0
 		notice="expired"
-	if not combat: lobby.update()
+	if not combat:
+		if is_instance_valid(sc) and sc.scene_file_path in ["res://menu.tscn","res://scenes/chibi_lobby.tscn"]: hp_candidates.clear()
+		lobby.update()
 	if combat:
 		if not in_battle and hosted(): next_pulse=now+traffic_rng.randi_range(60000,75000)
 		in_battle=true
@@ -595,6 +644,7 @@ func _process(dt):
 			pulse.request(config.url+"/v1/presence",[connections.VERSION_HEADER,"Authorization: Bearer "+token],HTTPClient.METHOD_POST)
 		var net=get_node_or_null("/root/Net")
 		var remote=net!=null and net.has_method("online") and net.online()
+		balance_spawns(sc,r,remote,net)
 		var can_claim=team.get("leader",true) and (not remote or (net.has_method("is_host") and net.is_host()))
 		if not r.is_empty() and not r.watch and pending=="" and can_claim:
 			claim_limit=now+timeout_seconds*1000

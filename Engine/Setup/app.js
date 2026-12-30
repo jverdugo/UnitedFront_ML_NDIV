@@ -107,6 +107,11 @@ $('unlock').onclick=run(async()=>{
   data=await api()
   $('key').value=''
   settings=data.current
+  $('hpFields').replaceChildren()
+  for(const [id,hp] of Object.entries(data.specialHp)){
+    const field=add(add($('hpFields'),'label',id.replaceAll('_',' ').toUpperCase()+' HP'),'input')
+    Object.assign(field,{name:id,type:'number',value:hp,min:id==='tunneler'?100:50,max:20000,step:1,required:true})
+  }
   $('unitNames').replaceChildren()
   data.squadronNames.forEach((name,i)=>{
     const input=add(add($('unitNames'),'label','Squadron '+(i+1)),'input')
@@ -179,6 +184,7 @@ $('save').onclick=run(async()=>{
   settings.allowGuests=settings.hosted && $('guests').checked
   settings.address=$('address').value.trim()
   settings.port=Number($('port').value)
+  settings.specialHp=Object.fromEntries(Array.from($('hpFields').querySelectorAll('input'),f=>[f.name,Number(f.value)]))
   settings.squadrons=Array.from($('unitNames').querySelectorAll('input'),input=>input.value.trim())
   await api('/save',settings)
   $('message').textContent='Saved. Stop setup and start the director normally.'

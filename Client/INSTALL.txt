@@ -4,6 +4,20 @@ Required game version for every player: NDIV 0.8.x only.
 This mod runs GDScript for the F7 connection menu, F9 map, mission
 downloads and reporting results to the director you choose.
 
+F7 lets guests enter a nickname before connecting. Enable Special BETA
+without Stalinium armor to use director HP in UnitedFront missions.
+Original HP is the default. In co-op the flight host chooses.
+Download the updated Setup helper for the long directory path fix.
+
+NDIV Mod Manager 0.5.x only
+Close NDIV. Back up override.cfg. Extract MM05_Scripts beside NDIV.exe.
+Merge the two UnitedFront entries shown below under [autoload] once,
+after any Tech Tree entries. Keep all other loaders. Move any manual
+mods/united_front folder outside the game to avoid duplicate IDs.
+Drag only the unopened MM05_Companion ZIP into the manager, enable
+UnitedFront and launch. Update both packages together. The manager
+controls activation only. Leave the scripts installed while using 0.5.
+
 NDIV Mod Manager 0.6.0 or later
 Thanks to Luna Ariadust for flagging the override.cfg issue and providing
 the basis for the manager compatibility patch.
@@ -13,7 +27,8 @@ warning, enable UnitedFront under MODS WITH CODE and enable its ordinary
 UnitedFront mod too. Press Launch. Do not also run the standalone helper.
 Keep the Tech Tree startup configuration if installed.
 
-Moving from a manual installation
+Moving from manual or 0.5 to manager 0.6
+Disable and remove any MM05_Companion in the manager first.
 Back up override.cfg and any custom UnitedFront files. Move UnitedFront/
 and mods/united_front/ outside the game. Remove only the two UnitedFront
 autoload entries shown below. Leave user://uf_connection.json in place.
@@ -52,6 +67,6 @@ original director before changing servers.
 
 https://github.com/jverdugo/UnitedFront_ML_NDIV/blob/main/docs/INSTALLATION.md
 
-For private multiplayer with 0.101.0, join the host’s trusted LAN or encrypted VPN.
+For private multiplayer with 0.101.1, join the host’s trusted LAN or encrypted VPN.
 In F7 choose Private LAN / VPN and enter the host IPv4 and port (default 5089).
 The host must list your LAN or VPN address in Setup. No invite is required.

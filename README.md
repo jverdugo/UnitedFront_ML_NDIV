@@ -1,6 +1,6 @@
 # UnitedFront
 
-**0.101.0 preview · Requires Never Die in Vain 0.8.x**
+**0.101.1 preview · Requires Never Die in Vain 0.8.x**
 
 Every player needs NDIV 0.8.x. Update both player folders and the War Director.
 
@@ -14,19 +14,21 @@ The Northern Supply Front opens with 100,000 deployed personnel facing one milli
 
 ## NDIV Mod Manager
 
-[Download the v0.101.0 manager ZIP](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.101.0/UnitedFront_Manager_v0.101.0.zip) for NDIV Mod Manager 0.6.0 or later. [Follow the manager setup instructions](docs/INSTALLATION.md#ndiv-mod-manager-060-and-later) and use only one installation method.
+**0.5.x** requires [two packages](docs/INSTALLATION.md#ndiv-mod-manager-05x). Extract [MM05_Scripts](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.101.1/UnitedFront_MM05_Scripts_v0.101.1.zip) manually and import only [MM05_Companion](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.101.1/UnitedFront_MM05_Companion_v0.101.1.zip). Both manager versions require NDIV 0.8.x.
+
+[Download the v0.101.1 manager ZIP](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.101.1/UnitedFront_Manager_v0.101.1.zip) for NDIV Mod Manager 0.6.0 or later. [Follow the manager setup instructions](docs/INSTALLATION.md#ndiv-mod-manager-060-and-later) and use only one installation method.
 
 Thanks to **Luna Ariadust** for flagging the `override.cfg` issue and providing the basis for the compatibility patch.
 
 ## Windows player installer
 
-[Download UnitedFront-Setup.exe](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.101.0/UnitedFront-Setup.exe) · [Installer instructions and checksum](Tools/Installer/README.md)
+[Download UnitedFront-Setup.exe](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.101.1/UnitedFront-Setup.exe) · [Installer instructions and checksum](Tools/Installer/README.md)
 
 Close NDIV, select **NDIV.exe** and choose **Install / update from GitHub**. The unsigned installer fetches the latest numbered player release, including previews. Use **Repair override.cfg** offline if you already have the mod files. For a specific version, download its Mod ZIP. Solo players also need the Windows server.
 
-## New in 0.101.0
+## New in 0.101.1
 
-Laserjagd returns with three guarded batteries and an Ultra Hard variant. F9 shows your personal contribution. NDIV 0.8 settings control mission filtering and optional host sharing. Back up the campaign and retain its ID and rules to resume. [Release notes](CHANGELOG.md)
+Combat targets are now **10, 12 and 15 minutes**. F7 shows guest nicknames and offers [optional special BETA HP](docs/BETA-HEALTH.md). Download the refreshed installer for the long-path fix. Back up the campaign and retain its ID and rules to resume. [Release notes](CHANGELOG.md)
 
 ## Campaign features
 
@@ -40,7 +42,7 @@ Laserjagd returns with three guarded batteries and an Ultra Hard variant. F9 sho
 
 ## Private LAN or VPN
 
-With **0.101.0** on both ends, friends can join a privately hosted campaign without a certificate. Select **multiplayer** and **Private LAN / VPN** in Setup. Pick the host adapter address and enter your friends’ IPv4 addresses. Friends use **F7 → Private LAN / VPN** and TCP port **5089**. [Private hosting instructions](docs/HOSTING.md#private-lan-or-vpn).
+With **0.101.1** on both ends, friends can join a privately hosted campaign without a certificate. Select **multiplayer** and **Private LAN / VPN** in Setup. Pick the host adapter address and enter your friends’ IPv4 addresses. Friends use **F7 → Private LAN / VPN** and TCP port **5089**. [Private hosting instructions](docs/HOSTING.md#private-lan-or-vpn).
 
 Use a trusted LAN or encrypted VPN. Private mode uses unencrypted HTTP. Keep internet hosting on HTTPS.
 
@@ -48,7 +50,7 @@ Use a trusted LAN or encrypted VPN. Private mode uses unencrypted HTTP. Keep int
 
 Run **Start-Front93.bat** to play the expanded solo campaign alongside an older save. Choose Local in F7. Select a sector in F9 to see unit designations, flags and strength. [Customize the order of battle](docs/ATLAS.md#formation-names-and-flags).
 
-Fresh installs select **Japan1998Front**. Hosts can use **Setup → Campaign → Load 25-sector front** for multiplayer. Use a new campaign ID. The original Japan1998 scenario remains selectable. Back up the prior director and state before upgrading. When migrating from older map rules, start a separate war with a fresh campaign ID. Keep the existing ID when upgrading from 0.100.0 with unchanged rules. Use 0.101.0 on both ends for squadron scoring and the Kyoto atlas.
+Fresh installs select **Japan1998Front**. Hosts can use **Setup → Campaign → Load 25-sector front** for multiplayer. Use a new campaign ID. The original Japan1998 scenario remains selectable. Back up the prior director and state before upgrading. When migrating from older map rules, start a separate war with a fresh campaign ID. Keep the existing ID when upgrading from 0.100.0 with unchanged rules. Use 0.101.1 on both ends for squadron scoring and the Kyoto atlas.
 
 F9 shows supply direction, cut routes, and human reconnaissance. Select a sector to trace its supply chain and read the latest contact report. Confirmed reports expose operation details before launch. Fog conceals distant forces and shortens warning time. [Campaign rules](docs/CONFIGURATION.md#expanded-supply-front) · [Map symbols](docs/ATLAS.md#supply-and-reconnaissance)
 
@@ -56,7 +58,7 @@ F9 shows supply direction, cut routes, and human reconnaissance. Select a sector
 
 Use the mod version recommended by your host. F7 reports compatibility after a successful handshake. You can preview and copy a local diagnostic report without sharing your address or credentials.
 
-Missions rotate through 11 terrain zones. F9 lists the launch method and three phase coordinates. Priority targets **10, 15 or 20 minutes** of combat. Rear-post recovery preserves a chance at pyrrhic victory through extraction. [Laserjagd](docs/TERRAIN.md#laserjagd) sends pilots after three guarded batteries and a Heavy Laser. Look for the Ultra Hard variant on P1 attacks.
+Missions rotate through 11 terrain zones. F9 lists the launch method and three phase coordinates. Priority targets **10, 12 or 15 minutes** of combat. Rear-post recovery preserves a chance at pyrrhic victory through extraction. [Laserjagd](docs/TERRAIN.md#laserjagd) sends pilots after three guarded batteries and a Heavy Laser. Look for the Ultra Hard variant on P1 attacks.
 
 On Seawall, hold the forward post. F9 shows the designated Laser group, its arrival time and the available support. Destroying the group calls reinforcements while the hold continues. A Fort-class may guard the target.
 

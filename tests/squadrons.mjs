@@ -39,10 +39,13 @@ async function setup(check){
   }
 }
 try{
-  await setup(async({expanded:current,squadronNames},save)=>{
+  await setup(async({expanded:current,squadronNames,specialHp},save)=>{
     assert.equal(current.rotateScenarios,true)
     assert.equal(current.director.mode,"multiplayer")
     assert.equal(new Set(squadronNames).size,8)
+    assert.deepEqual(specialHp,{aberrant_alpha:130,reaver:400,fort_laser:1600,aberrant_brute:280,artillery:300,spitter:250,tunneler:3600})
+    assert.equal(await save({...current,specialHp:{tunneler:0}}),400)
+    current.specialHp={...specialHp,reaver:525}
     current.squadrons=[...squadronNames]
     current.squadrons[0]=squadronNames[1].toLowerCase()
     assert.equal(await save(current),400)
@@ -51,6 +54,7 @@ try{
   })
   await setup(({current,squadronNames})=>{
     assert.equal(current.rotateScenarios,true)
+    assert.equal(current.specialHp.reaver,525)
     assert.equal(squadronNames[0],'Test Wing')
   })
   console.log('PASS squadron setup and restart')

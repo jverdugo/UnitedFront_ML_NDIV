@@ -133,7 +133,7 @@ Use matching client and director builds. Keep the current ID for an unchanged al
 
 The supplied scenarios use regional inventories. Their numbers are balance estimates based on squadron and battalion sizes and massed BETA assaults. For example, Moji starts with 27,000 BETA against 120 tanks, 18 rocket launchers and 24 TSFs. The director resolves daily combat across the whole region. Sectors below 1,000 BETA leave the board for the daily simulation.
 
-- Combat targets are 10, 15 and 20 minutes for P3, P2 and P1. Each third introduces a different direction of attack and a new task. Launch, extraction, native mission endings, defeat and emergency recovery can change the total.
+- Combat targets are 10, 12 and 15 minutes for P3, P2 and P1. Each third introduces a different direction of attack and a new task. Launch, extraction, native mission endings, defeat and emergency recovery can change the total.
 - Defense rotates through Seawall, The Line and scripted sectors. On Seawall, a supply order becomes a timed defense with delivery credit.
 - Escort screens an off-map route. Score 120 / 180 / 240 flight kills and survive until the final delivery window. At the deadline, half the quota earns pyrrhic extraction with a 75-second last chance. No truck or player proximity check gates the delivery.
 - Hive Beach retains native objectives and can finish independently of the phase schedule. Scripted attacks use culling or [Laserjagd](TERRAIN.md#laserjagd) with timed extraction and a 90-second extension.
@@ -215,7 +215,7 @@ Choose **Interface language** in **F7**, even while disconnected. The **F9** map
 
 ## Expanded supply front
 
-**0.101.0 preview scenario, simulation tested.** Select Japan1998Front and use a new campaign ID. The multiplayer shortcut loads Front93 with 90 two-hour days. The older online preset still selects Japan1998. Setup does not convert a running war.
+**0.101.1 preview scenario, simulation tested.** Select Japan1998Front and use a new campaign ID. The multiplayer shortcut loads Front93 with 90 two-hour days. The older online preset still selects Japan1998. Setup does not convert a running war.
 
 The director derives a supply tree from Saga. The base must retain 40 control. Each node uses the shortest reachable path, with alphabetical tie breaks. Positive-control locations can receive stock. Only sectors meeting relay_control can supply further nodes. A broken route blocks normal reserve assignments, ammunition support, artillery and NPC flights. Existing local ground forces can fight at reduced strength. Isolated contested sectors prioritize relief, with delayed mission supply drops. Winning restores reconnaissance and can improve control. The route reopens when the graph permits it.
 
@@ -275,3 +275,7 @@ Multiplayer rotates orders after settlement. A reserved flight can hide the owne
 Outside Laserjagd and Seawall, missions schedule an optional battery of two to four Lasers ten seconds into phase two. Destroying it calls in supplies. Seawall keeps its separate timed hunt.
 
 [Wave timing and Laser formations](TERRAIN.md#wave-pacing-and-laser-screens) are built into the generator. The current setup page does not expose individual wave intervals or special formation probabilities.
+
+## Special BETA health
+
+Use **06 Special BETA** in setup to set the seven HP values. Players opt in through F7. [Defaults, limits and co-op behavior](BETA-HEALTH.md).

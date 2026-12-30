@@ -59,7 +59,7 @@ setup.Validate(settings,maps,checkSave:false);
 if(args.Contains("--upgrade-save")){
     if(args.Length!=1||!File.Exists(StatePaths.Under(folder,"world.json")))
         throw new InvalidOperationException("Run --upgrade-save alone with an existing campaign.");
-    using var upgrade=new Campaign(folder,cfg,scenario,maps,lang,DateTimeOffset.UtcNow,null,settings.squadrons,setup.Alternate(settings));
+    using var upgrade=new Campaign(folder,cfg,scenario,maps,lang,DateTimeOffset.UtcNow,null,settings.squadrons,setup.Alternate(settings),settings.specialHp);
     upgrade.Checkpoint();
     Console.WriteLine("Verified and checkpointed campaign day "+upgrade.World.day);
     return;
@@ -67,7 +67,7 @@ if(args.Contains("--upgrade-save")){
 if(tokens.TryGetValue("solo",out var solo))Json.Store(StatePaths.Under(stateRoot,"solo.token"),solo);
 var url=new Uri(cfg.listen);
 var metrics=settings.telemetryEnabled?new ServerTelemetry(stateRoot,cfg.mode,settings.telemetryMinutes):null;
-using var service=new Campaign(folder,cfg,scenario,maps,lang,DateTimeOffset.UtcNow,metrics,settings.squadrons,setup.Alternate(settings));
+using var service=new Campaign(folder,cfg,scenario,maps,lang,DateTimeOffset.UtcNow,metrics,settings.squadrons,setup.Alternate(settings),settings.specialHp);
 using var tlsMetrics=settings.hosted && metrics!=null?HostedTls.Listen(metrics):null;
 var minimumClient=Version.Parse(settings.minimumClientVersion);
 if((scenario.intelligence!=null||scenario.nodes.Count+scenario.detachments.Count>24)&&minimumClient<new Version(0,93,0))

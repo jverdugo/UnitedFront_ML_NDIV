@@ -1,4 +1,7 @@
 {
+  "specialHp": "BETA especiales sin blindaje de Stalinium",
+  "specialHelp": "Desactivado = PV originales. Activado = PV del director para los BETA especiales en misiones de UnitedFront. Algunos serán más resistentes. Los BETA normales no cambian. En cooperativo decide el anfitrión.",
+  "specialMissing": "Se usan los PV originales hasta recibir valores de un director compatible.",
   "allMissions": "Todas las misiones",
   "refreshOrders": "Vuelve a abrir Misiones personalizadas tras actualizarse las órdenes.",
   "connectOrders": "Conéctate con F7 para ver las órdenes.",

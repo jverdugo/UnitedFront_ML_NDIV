@@ -1,5 +1,22 @@
 # Installation
 
+## NDIV Mod Manager 0.5.x
+
+Use matching **MM05_Scripts** and **MM05_Companion** ZIPs for NDIV 0.8.x. [Manager 0.5](https://github.com/Moistbobo/ndiv-mod-manager/blob/v0.5.0/README.md) manages the activation marker and options. The startup scripts require manual installation.
+
+1. Close the game and back up override.cfg. Extract MM05_Scripts beside NDIV.exe. Check that UnitedFront/UI.gd is directly under the game folder.
+2. In override.cfg, append these lines once inside the existing [autoload] section, after any Tech Tree entries. Create the section if missing. Preserve other mods.
+
+   ```ini
+   UnitedFrontUI="res://UnitedFront/UI.gd"
+   UnitedFront="res://UnitedFront/UnitedFront.gd"
+   ```
+
+3. Move any manually installed mods/united_front folder outside the game. Drag only the intact MM05_Companion ZIP into the manager. Enable UnitedFront and launch. A warning about external startup scripts is expected. Review them before launching.
+4. Update both packages together. To uninstall, remove the companion through the manager, remove the two lines above and move UnitedFront/ outside the game. Do this before switching to 0.6.
+
+If the manager reports a missing root mod.json, check the ZIP name. Only MM05_Companion has a root manifest. Keep the server separate.
+
 ## NDIV Mod Manager 0.6.0 and later
 
 Use the separate UnitedFront_Manager_vX.Y.Z.zip when available. Drag the intact ZIP into the manager, review the scripts and enable UnitedFront under **MODS WITH CODE**. Also enable the ordinary UnitedFront mod for its activation marker and options. Launch through the manager. Keep the director separate.
@@ -8,7 +25,7 @@ If switching from a manual install, close the game, back up override.cfg and any
 
 [Manager packaging guide](https://github.com/Moistbobo/ndiv-mod-manager/blob/master/docs/packaging-code-mods.md)
 
-**Required game version for every player in UnitedFront 0.101.0 is NDIV 0.8.x.** Setup reads the file version of NDIV.exe before installing or repairing and stops if the version is missing or outside 0.8.x. Manual installs use the game's mod manifest check. The standalone War Director does not require the game on its host.
+**Required game version for every player in UnitedFront 0.101.1 is NDIV 0.8.x.** Setup reads the file version of NDIV.exe before installing or repairing and stops if the version is missing or outside 0.8.x. Manual installs use the game's mod manifest check. The standalone War Director does not require the game on its host.
 
 [Project overview](../README.md) · [Configuration](CONFIGURATION.md)
 
@@ -16,11 +33,11 @@ When upgrading from 0.100.x, back up your state and keep your existing campaign 
 
 ## NDIV 0.8
 
-**Existing director saves from 0.100.1** need a one-time upgrade because the published 0.101.0 server ZIP treats new radio lines as a rules change. Stop the director and back up the whole state directory. From the updated main branch, build the director with .NET 10 and run it once with `--upgrade-save` and the existing state directory. This verifies the save and checkpoints it without starting a listener. The 0.101.0 release can then resume it. Normal turn and reservation deadlines still apply. If validation fails, retain the backup and check the original scenario, language and maps before continuing.
+**Existing director saves** — Stop the director and back up the state directory before updating. Keep the same campaign ID, rules and state directory for 0.101.0 saves. For a 0.100.1 save, run the new director once with `--upgrade-save` using the existing state directory. It verifies and checkpoints the save without starting a listener. If validation fails, retain the backup and check the original scenario, language and maps. Normal turn and reservation deadlines still apply.
 
 From the updated source root, publish the migration helper with `dotnet publish Engine/UnitedFront.csproj -c Release -o upgrade`. Run `dotnet upgrade/UnitedFront.dll --upgrade-save` as the director account with its existing UF_STATE environment and any certificate password configured as usual. The original tagged ZIP does not include this command.
 
-Use the 0.101.0 player and director packages. Set the server minimum client version to 0.101.0 for NDIV 0.8 operations after earlier flights finish.
+Use the 0.101.1 player and director packages. Set the server minimum client version to 0.101.1 for NDIV 0.8 operations after earlier flights finish.
 
 Use NDIV 0.8 on every participating PC. Update both player folders and the director. The director generates the new enemies, so connecting an updated client to an older host still gives you that host's missions. Previously issued missions keep their original contents.
 
@@ -60,7 +77,7 @@ The host submits the result once. The director still checks the assigned operati
 
 ## Windows installer
 
-[UnitedFront-Setup.exe](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.101.0/UnitedFront-Setup.exe) is an optional, separate download. It installs the latest numbered player build, including previews. Use the manual ZIP steps below to pin a particular version.
+[UnitedFront-Setup.exe](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.101.1/UnitedFront-Setup.exe) is an optional, separate download. It installs the latest numbered player build, including previews. Use the manual ZIP steps below to pin a particular version.
 
 1. Close NDIV. Select **Browse**, then choose **NDIV.exe**. Check the folder report for missing files and extra nested copies.
 2. Choose **Install / update from GitHub** or **Repair override.cfg** for an offline autoload repair. Review the destination and confirm. **View backups** shows the files saved before changes.
@@ -70,7 +87,7 @@ The executable is unsigned. [Verify the download and review backup instructions]
 
 ## Windows release
 
-Use 0.101.0 on both ends for the Kyoto atlas, pilot records and squadron scoring. Choose a build that matches the host. A hosted director can refuse older clients. Check F7 after upgrading. You do not need to share a token or your configuration file to report a connection error.
+Use 0.101.1 on both ends for the Kyoto atlas, pilot records and squadron scoring. Choose a build that matches the host. A hosted director can refuse older clients. Check F7 after upgrading. You do not need to share a token or your configuration file to report a connection error.
 
 [Published builds](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases) · Players download Mod. Hosts choose the matching Windows or Linux x64 archive
 

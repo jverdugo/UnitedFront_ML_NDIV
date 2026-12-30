@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.101.1 — Shorter missions and installer fixes
+
+- Windows Setup uses short temporary filenames to prevent failures in deeply nested game folders. Download the updated helper for this fix.
+- F7 shows the guest nickname before connecting. The director receives an edited nickname after connection.
+- F7 adds **Special BETA without Stalinium armor**. The original HP setting remains the default. Hosts can edit all seven values in **06 Special BETA**. [HP comparison](docs/BETA-HEALTH.md)
+- Manager 0.5.x users get separate Scripts and Companion packages. Only Companion goes into the manager. Manager 0.6.x users get a single Manager ZIP.
+
+- New missions target 10 minutes of combat at P3, 12 at P2 and 15 at P1. Launch, recovery and extraction can add time. P2 and P1 have shorter gaps between waves. The final flank has time to approach before extraction.
+
 ## 0.101.0 — additional manager download
 
 - Added a separate ZIP for NDIV Mod Manager 0.6.0 and later. Thanks to **Luna Ariadust** for flagging the `override.cfg` issue and providing the basis for the compatibility patch.

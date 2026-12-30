@@ -259,6 +259,12 @@ static class Checks {
         Console.WriteLine("PASS final grace, reversal, recovery, replay, expiry and archive");
     }
     public static void Run(string root,Dictionary<string,Terrain> maps,Dictionary<string,string> lang){
+        var hp=Setup.Health(new(){["spitter"]=555});
+        Assert(hp.Count==7 && hp["spitter"]==555 && hp["tunneler"]==3600 && Setup.Health(null)["spitter"]==250,"special HP defaults and override");
+        foreach(var invalid in new[]{"unknown","tunneler","reaver"}){
+            try{Setup.Health(new(){[invalid]=invalid=="unknown"?300:1});throw new Exception("Invalid HP accepted");}
+            catch(InvalidDataException){}
+        }
         foreach(string path in Directory.GetFiles(Path.Combine(root,"scenarios"),"*.json")){
             var s=Json.Load<Scenario>(path);
             var cfg=new Config(Path.GetFileNameWithoutExtension(path),10);
@@ -357,7 +363,7 @@ static class Checks {
                             var sample=Json.Clone(w);
                             sample.day+=(kind=="Attack"?m.attacks.Length:m.defenses.Length+1)*variant;
                             var run=gen.Build(sample,id,sample.nodes[id],m,kind,variant,s.costs[variant]);
-                            Assert(run.seconds==600+300*variant&&run.map_id==test.map_id,"rotation and duration");
+                            Assert(run.seconds==new[]{600,720,900}[variant]&&run.map_id==test.map_id,"rotation and duration");
                             File.WriteAllText(StatePaths.Under(dir,$"route-{run.map_id}-{kind}-{variant}.json"),run.body);
                             if(kind=="Attack"&&maps[run.map_id].zone is "sakaigawa" or "coast" or "kitayama"){
                                 for(int spin=0;spin<4;spin++){
@@ -408,7 +414,7 @@ static class Checks {
                                 var line=gen.Build(w,id,w.nodes[id],m,kind,tier,s.costs[tier]);
                                 var changes=Json.Parse<System.Text.Json.JsonElement>(line.body).GetProperty("changes");
                                 var events=changes.GetProperty("events").EnumerateArray().ToDictionary(ev=>ev.GetProperty("id").GetString()!);
-                                var hold=600+300*tier;
+                                var hold=new[]{600,720,900}[tier];
                                 var units=changes.GetProperty("place").GetProperty("add");
                                 Assert(events.ContainsKey("fort_down")==units.TryGetProperty("guard_fort",out _) &&
                                     (tier!=2||events["fort_down"].GetProperty("when").GetProperty("loss").GetProperty("of").GetString()=="fort:op_guard_fort") &&
@@ -424,7 +430,7 @@ static class Checks {
                                     !line.body.Contains("\"win\"")&&!line.body.Contains("\"op_convoy\""),"wall hold and hunt timing");
                                 File.WriteAllText(StatePaths.Under(dir,$"wall-{tier}-{i}.json"),line.body);
                             }
-                            Assert(test.kind=="Defense" && test.wall_delivery==(kind=="Escort") && test.seconds==900 &&
+                            Assert(test.kind=="Defense" && test.wall_delivery==(kind=="Escort") && test.seconds==720 &&
                                 !test.body.Contains("\"win\"") && !test.body.Contains("\"kills\"") &&
                                 test.body.Contains("group:op_lookout") && test.body.Contains("post:op_front") &&
                                 (test.mbt==0||test.body.Contains("ally_spawn")),"timed wall defense");
@@ -433,7 +439,7 @@ static class Checks {
                                 .EnumerateArray().ToDictionary(x=>x.GetProperty("id").GetString()!);
                             Assert(!test.body.Contains("\"enter\"")&&(terrain.beat=="deploy"||!test.body.Contains("\"mark\"")) &&
                                 events["arrived"].GetProperty("when").GetProperty("kills").GetInt32()==180 &&
-                                events["fallback"].GetProperty("when").GetProperty("t").GetInt32()==900 &&
+                                events["fallback"].GetProperty("when").GetProperty("t").GetInt32()==720 &&
                                 events["salvaged"].GetProperty("when").GetProperty("kills").GetInt32()==90,"mobile resupply");
                         }
                         var director=new Director(s);

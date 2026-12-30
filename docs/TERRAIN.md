@@ -30,17 +30,19 @@ The generator rotates between the game's opening, a screened ground start and an
 
 Each axis has a start, a screen position, a ridge position and an approach point. These are tactical roles assigned to clear terrain. Three timed wave sets change the battle direction, with supply drops during transitions. F9 shows phase coordinates. Scripted templates move the map marker as the fight progresses. Native operations retain their own flight guidance and get radio coordinates to avoid trapping the AI leader. A pilot can fight away from a waypoint. The optional scout bonus still requires proximity.
 
-Priority controls target combat duration (10, 15 or 20 minutes). Each phase lasts approximately one third. Native attack objectives can resolve earlier or later. Rear-post recovery cannot order an early return. Times are design targets pending player measurements. Wide-area points do not certify vehicle paths. Armor movement stays restricted to the measured local lanes.
+Priority controls target combat duration (10, 12 or 15 minutes). Each phase lasts approximately one third. Native attack objectives can resolve earlier or later. Rear-post recovery cannot order an early return. Times are design targets pending player measurements. Wide-area points do not certify vehicle paths. Armor movement stays restricted to the measured local lanes.
 
 ## Wave pacing and Laser screens
 
-Combat targets remain 10, 15 and 20 minutes. The three sector clocks accelerate through the sortie. Intervals are scheduled spawn times in seconds, before travel time and population limits.
+Combat targets remain 10, 12 and 15 minutes. The three sector clocks accelerate through the sortie. Intervals are scheduled spawn times in seconds, before travel time and population limits.
 
-| Priority | Opening / middle / final | Lasers per regular escort | Flank interval |
-|---|---|---:|---:|
-| P3 | 30 / 28 / 26 | 2 | 150 s |
-| P2 | 25 / 23 / 21 | 3 | 135 s |
-| P1 | 20 / 18 / 16 | 4 | 120 s |
+| Priority | Attack and supply gaps (s) | Defense gaps (s) | Lasers per regular escort | Maximum flank gap, attack / defense (s) |
+|---|---|---|---:|---:|
+| P3 | 30 / 28 / 26 | 24 / 30 / 19 | 2 | 150 / 135 |
+| P2 | 22 / 20 / 18 | 20 / 26 / 15 | 3 | 110 / 100 |
+| P1 | 17 / 15 / 13 | 16 / 22 / 11 | 4 | 90 / 80 |
+
+Gaps are listed in opening, middle and final order. The last flanking vanguard is scheduled about 90 seconds before the target to allow travel. Sector waves continue into the final minute. Supplies arrive eight seconds after each sector transition. Recovery and extraction can extend combat beyond the target.
 
 The first flank starts 60–80 seconds after the combat beat, sooner if intelligence is poor. A heavy vanguard heads for the flight. On alternating flanks, a mixed formation with Laser-class follows from the same point eight seconds later. The mission seed determines which flank starts the pattern. At least one flank is a plain heavy push without attached Lasers. Other BETA already on the map can still be present. Each formation has its own population gate, so actual spacing varies. The second formation includes its own escort even if the vanguard is delayed. A separate heavy guard holds the optional battery site eight seconds before activation, including Seawall. No Laser kill is required for extraction.
 

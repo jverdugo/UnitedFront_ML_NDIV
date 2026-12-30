@@ -62,7 +62,7 @@ sealed class Generator(Scenario s, Dictionary<string,Terrain> maps, Dictionary<s
         bool strike=(attack||escort)&&picture.AirCover(id)&&w.stock.ammo>=cost+3;
         if(strike)cost+=3;
         bool defense=!attack&&!escort;
-        int seconds=600+300*priority;
+        int seconds=priority switch { 0=>600, 1=>720, 2=>900, _=>throw new ArgumentOutOfRangeException(nameof(priority)) };
         bool scripted=m.beat=="deploy";
         bool laserRaid=attack&&scripted&&cycle%2==0&&m.zone is "sakaigawa" or "coast" or "kitayama";
         bool ultra=laserRaid&&priority==2&&cycle%4==2;
@@ -272,8 +272,11 @@ sealed class Generator(Scenario s, Dictionary<string,Terrain> maps, Dictionary<s
         // Alternate screened Laser formations with plain heavy pushes. All pilots share the roll.
         place["flank_gate"]=new{kind="spawn",at=flankGate,pace="flank"};
         place["screen_gate"]=new{kind="spawn",at=flankGate,pace="vanguard"};
-        int interval=defense?135-priority*15:150-priority*15;
-        int groups=1+(seconds-flankAt-90)/interval;
+        // Anchor the last flank about 90 s before extraction, leaving travel time.
+        int span=seconds-flankAt-90;
+        int maxGap=(defense?new[]{135,100,80}:new[]{150,110,90})[priority];
+        int groups=1+(span+maxGap-1)/maxGap;
+        int interval=span/(groups-1);
         var screen=new{label="VANGUARD",start=false,size=screenSize,mix="heavy",
             first=0,every=interval,waves=groups,max_alive=320,max_total=Threshold(screenSize),toward="flight",speed=28};
         int parity=pattern[0]%2;
@@ -344,17 +347,18 @@ sealed class Generator(Scenario s, Dictionary<string,Terrain> maps, Dictionary<s
             int[] origin=leg switch{0=>axis?.gate??Site("cluster",1100,800),1=>axis?.ridge??Offset(-1400,1400),_=>axis?.screen??Offset(1550,1000)};
             if(origin.SequenceEqual(point))origin=Site("cluster",1050,600);
             place[name]=new{kind="spawn",at=origin,pace=name};
-            int gap=30-5*priority-2*leg;
+            int gap=new[]{30,22,17}[priority]-2*leg;
             int size=(scripted||m.@base is "ashfall_city" or "sado_island"?110:85)+priority*24+leg*12;
             // Opening screen, lighter centre while the pilot hunts, then a short heavy push.
             // The wall has its own waves and a land-side release, so send smaller groups.
             if(defense){
                 int[] cadence=[24,30,19];
-                gap=cadence[leg]-priority*3;
+                gap=cadence[leg]-priority*4;
                 size=(wall?72:92)+priority*22+(leg==1?-16:leg==2?24:0);
             }
+            int phaseWindow=seconds/3-(leg==2?12:1);
             sets[name]=new{label="SECTOR "+(leg+1),start=false,size,
-                mix=leg==2?"heavy":leg==1?"mixed":"light",first=0,every=gap,waves=(seconds/3+gap-1)/gap,
+                mix=leg==2?"heavy":leg==1?"mixed":"light",first=0,every=gap,waves=(phaseWindow+gap-1)/gap,
                 max_alive=(defense&&leg!=2?2:3)*size,max_total=Threshold(size),toward=point,speed=26+priority*3};
             string order=$"{leg+1}/3  {T(attack?"hunt":escort?"corridorPoint":leg==1?"screen":"postHold")}  [{point[0]}, {point[1]}]";
             var actions=new List<object[]>{new object[]{"waves",name,"on"},new object[]{"packsay","HQ",order}};

@@ -1,4 +1,7 @@
 {
+  "specialHp": "Special BETA without Stalinium armor",
+  "specialHelp": "Off = original HP. On = director HP for special BETA in UnitedFront missions. Some enemies get tougher. Regular BETA stay unchanged. In co-op the host decides.",
+  "specialMissing": "Original HP applies until a compatible director supplies values.",
   "allMissions": "All missions",
   "refreshOrders": "No matching orders on this list. Reopen Custom Missions after the board updates.",
   "connectOrders": "Connect with F7 to see campaign orders.",

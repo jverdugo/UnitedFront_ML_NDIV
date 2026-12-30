@@ -2,9 +2,21 @@ using System.Net;
 using System.Text.RegularExpressions;
 using System.Security.Cryptography.X509Certificates;
 
-record Settings(Config director, Scenario? rules=null, bool hosted=false, string address="", int port=5443, int requestsPerMinute=120, bool allowGuests=false, bool telemetryEnabled=false, int telemetryMinutes=30, string minimumClientVersion="0.91.2", bool lan=false, string lanAddress="", int lanPort=5089, string lanPeers="",string[]? squadrons=null,bool rotateScenarios=false);
+record Settings(Config director, Scenario? rules=null, bool hosted=false, string address="", int port=5443, int requestsPerMinute=120, bool allowGuests=false, bool telemetryEnabled=false, int telemetryMinutes=30, string minimumClientVersion="0.91.2", bool lan=false, string lanAddress="", int lanPort=5089, string lanPeers="",string[]? squadrons=null,bool rotateScenarios=false,Dictionary<string,int>? specialHp=null);
 sealed class Setup(string root,string state){
-    public const string Release="0.101.0";
+    internal static Dictionary<string,int> Health(Dictionary<string,int>? overrides){
+        var hp=new Dictionary<string,int>{
+            ["aberrant_alpha"]=130,["reaver"]=400,["fort_laser"]=1600,["aberrant_brute"]=280,
+            ["artillery"]=300,["spitter"]=250,["tunneler"]=3600
+        };
+        if(overrides!=null)foreach(var (id,value) in overrides){
+            if(!hp.ContainsKey(id)||value<(id=="tunneler"?100:50)||value>20000)
+                throw new InvalidDataException("Invalid special BETA or HP outside the allowed range.");
+            hp[id]=value;
+        }
+        return hp;
+    }
+    public const string Release="0.101.1";
     public static Version? ParseRelease(string? text)=>text is {Length:<=17} && Regex.IsMatch(text,@"\A[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}\z") ? Version.Parse(text) : null;
     string FileName=>StatePaths.Under(state,"settings.json");
     public string Certificate=>StatePaths.Under(state,"hosted.pfx");
@@ -47,6 +59,7 @@ sealed class Setup(string root,string state){
     }
     public void Validate(Settings value,Dictionary<string,Terrain> maps,bool checkSave=true){
         SquadronBoard.Names(value.squadrons);
+        Health(value.specialHp);
         if(ParseRelease(value.minimumClientVersion) is not Version minimum || minimum<new Version(0,91,2) || minimum>Version.Parse(Release))
             throw new InvalidDataException($"Minimum mod must be between 0.91.2 and {Release}.");
         if(value.telemetryMinutes is <1 or >1440)throw new InvalidDataException("Telemetry interval must be 1–1440 minutes.");
@@ -103,7 +116,7 @@ sealed class Setup(string root,string state){
         foreach(var (path,file,type) in new[]{("/","index.html","text/html"),("/app.js","app.js","text/javascript"),("/app.css","app.css","text/css")})
             app.MapGet(path,()=>Results.File(Path.Combine(root,"Setup",file),type+"; charset=utf-8"));
         app.MapGet("/manage",()=>{
-            lock(gate)return Results.Json(new{current,squadronNames=SquadronBoard.Names(current.squadrons),online=Online(current,Template("Japan1998")),expanded=Expanded(current),templates=Ids("scenarios").ToDictionary(id=>id,Template),
+            lock(gate)return Results.Json(new{current,specialHp=Health(current.specialHp),squadronNames=SquadronBoard.Names(current.squadrons),online=Online(current,Template("Japan1998")),expanded=Expanded(current),templates=Ids("scenarios").ToDictionary(id=>id,Template),
                 lanAddresses=PrivateLan.Addresses(),languages=Ids("lang"),players=players.Keys.ToArray(),certificate=File.Exists(Certificate)},Json.Opt);
         });
         app.MapPost("/manage/save",async (HttpRequest request)=>{
