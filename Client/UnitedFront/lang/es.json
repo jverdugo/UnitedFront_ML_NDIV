@@ -4,6 +4,7 @@
   "specialMissing": "Se usan los PV originales hasta recibir valores de un director compatible.",
   "allMissions": "Todas las misiones",
   "refreshOrders": "Vuelve a abrir Misiones personalizadas tras actualizarse las órdenes.",
+  "partialOrders": "Se muestran %d de %d órdenes. Vuelve a abrir Misiones personalizadas para actualizar la lista.",
   "connectOrders": "Conéctate con F7 para ver las órdenes.",
   "uf_personnel": "efectivos",
   "uf_combined": "Fuerza conjunta",

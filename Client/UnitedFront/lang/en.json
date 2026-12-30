@@ -4,6 +4,7 @@
   "specialMissing": "Original HP applies until a compatible director supplies values.",
   "allMissions": "All missions",
   "refreshOrders": "No matching orders on this list. Reopen Custom Missions after the board updates.",
+  "partialOrders": "Showing %d of %d orders. Reopen Custom Missions to refresh the list.",
   "connectOrders": "Connect with F7 to see campaign orders.",
   "uf_personnel": "personnel",
   "uf_combined": "Combined force",

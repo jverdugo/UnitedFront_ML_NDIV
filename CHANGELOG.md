@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.101.1 — client hotfix
+
+- Fixed mission verification when NDIV adds a per-flight luck roll. Previously the mismatch could prevent contribution reporting and optional special BETA HP adjustments.
+- The mission filter now shows how many orders are visible when only part of the board has loaded.
+- Close NDIV and rerun **Install / update from GitHub** or reinstall the refreshed player package. Manager 0.5 users only need to refresh MM05_Scripts. No director update is required.
+
 ## 0.101.1 — Shorter missions and installer fixes
 
 - Windows Setup uses short temporary filenames to prevent failures in deeply nested game folders. Download the updated helper for this fix.

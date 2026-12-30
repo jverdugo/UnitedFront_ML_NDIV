@@ -36,6 +36,18 @@ func reject(why):
 	rejection=why
 	print("UnitedFront rejected: ",why)
 
+func matches_operation(details,op):
+	if not details is Dictionary: return false
+	var expected=JSON.parse_string(JSON.stringify(op.changes))
+	expected["title"]=op.title
+	# NDIV rolls chance and one_of events independently of the mission seed.
+	# Only accept its runtime integer when the signed file did not specify luck.
+	if details.has("luck") and not expected.has("luck"):
+		var roll=details.luck
+		if typeof(roll) not in [TYPE_INT,TYPE_FLOAT] or not is_finite(roll) or roll!=floor(roll) or roll<0 or roll>4294967295: return false
+		expected["luck"]=roll
+	return details==expected
+
 func feed(line,plans):
 	if line.begins_with("CUSTOM MISSION picked: "):
 		selected=line.trim_prefix("CUSTOM MISSION picked: ").strip_edges()
@@ -55,9 +67,7 @@ func feed(line,plans):
 					reject(auth.error)
 					return
 				var details=JSON.parse_string(line.trim_prefix(prefix))
-				var expected=JSON.parse_string(JSON.stringify(op.changes))
-				expected["title"]=op.title
-				if not details is Dictionary or details!=expected:
+				if not matches_operation(details,op):
 					reject("Mission data mismatch")
 					return
 				report={"node":p.node,"turn":p.turn,"seed":p.seed,"base":op.base,"title":op.title,"watch":false,"beta":0,"mbt":0,"flight_kills":0,"personal_kills":0,"wing_rows":0,"ending":"unknown","groups":{}}

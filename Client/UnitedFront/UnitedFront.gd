@@ -297,7 +297,11 @@ func attach_orders(scroll):
 		all.text=catalog.text("allMissions")
 		front.text="UnitedFront  (%d)"%count
 		note.visible=front.button_pressed and (count==0 or count<titles.size())
-		if note.visible: note.text=catalog.text("refreshOrders" if online else "connectOrders")
+		if note.visible:
+			if count>0:
+				note.text=catalog.text("partialOrders")%[count,titles.size()]
+			else:
+				note.text=catalog.text("refreshOrders" if online else "connectOrders")
 	var select=func():
 		scroll.scroll_vertical=0
 		update.call()

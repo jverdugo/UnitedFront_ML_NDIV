@@ -2,6 +2,8 @@
 
 **0.101.1 preview · Requires Never Die in Vain 0.8.x**
 
+**[0.101.1 client hotfix](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/tag/v0.101.1)** fixes the mission data mismatch that could block pilot credit and special BETA health settings. Close NDIV and rerun **Install / update from GitHub** or refresh your player files. The director is unchanged.
+
 Every player needs NDIV 0.8.x. Update both player folders and the War Director.
 
 UnitedFront gives individual sorties a place in a persistent war. A separate C# director advances the front, assigns reinforcements and generates operations for the game's existing mission board. The Godot client displays the war on an F9 map and reports completed sorties back to the director.
