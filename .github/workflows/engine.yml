@@ -96,6 +96,11 @@ jobs:
           name: UnitedFront-Server-Windows-x64
           path: artifacts/server/
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Installer-source
+          path: Tools/Installer/
+          if-no-files-found: error
   installer:
     needs: test
     runs-on: windows-latest
@@ -103,9 +108,10 @@ jobs:
       contents: read
       actions: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
         with:
-          persist-credentials: false
+          name: Installer-source
+          path: Tools/Installer
       - uses: actions/download-artifact@v4
         with:
           name: UnitedFront-Mod
