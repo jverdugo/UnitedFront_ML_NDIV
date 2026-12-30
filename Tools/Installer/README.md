@@ -1,5 +1,11 @@
 # UnitedFront Windows player setup
 
+### Tech Tree 4.2.0
+
+The working-tree helper keeps XinbaModules and the Xinba420 Mods loader ahead of both UnitedFront entries when installing or repairing. The published 0.101.0 installer predates this ordering fix. Install Tech Tree over NDIV 0.8.0 first and retain its startup configuration. Laser Rework v24 is optional. Match the patch revision and settings across multiplayer clients.
+
+Verified with a headless startup of NDIV 0.8.0, Tech Tree 4.2.0 and UnitedFront 0.101.0 without Laser Rework. In-game menus, rewards and multiplayer still need interactive testing.
+
 UnitedFront 0.101.0 requires NDIV 0.8.x. Download the new installer before upgrading from 0.100.1.
 
 For an offline build, pass `-Bundle` with the absolute path of the trusted player ZIP to `build.ps1 -Test`. Use the packaged player files from a clean source checkout with the default connection profile. The separate `UnitedFront-Setup-NDIV08-Offline.exe` uses only its bundled files. The normal build fetches published releases and verifies the GitHub asset digest. Both require the 0.8 player manifest, board filter and host sharing files. They check the file version of NDIV.exe and stop before making changes if it is missing or outside 0.8.x.

@@ -1,6 +1,25 @@
 UnitedFront player mod for Never Die in Vain
 
 Required game version for every player: NDIV 0.8.x only.
+This mod runs GDScript for the F7 connection menu, F9 map, mission
+downloads and reporting results to the director you choose.
+
+NDIV Mod Manager 0.6.0 or later
+Thanks to Luna Ariadust for flagging the override.cfg issue and providing
+the basis for the manager compatibility patch.
+
+Drop UnitedFront_Manager_vX.Y.Z.zip on the manager. Review the code
+warning, enable UnitedFront under MODS WITH CODE and enable its ordinary
+UnitedFront mod too. Press Launch. Do not also run the standalone helper.
+Keep the Tech Tree startup configuration if installed.
+
+Moving from a manual installation
+Back up override.cfg and any custom UnitedFront files. Move UnitedFront/
+and mods/united_front/ outside the game. Remove only the two UnitedFront
+autoload entries shown below. Leave user://uf_connection.json in place.
+
+Manual installation
+Never overwrite an existing override.cfg with the manager ZIP's copy.
 Update both player folders. The 0.7 player package is incompatible.
 Join before launch for operations with big BETA. The host's director
 determines which enemies appear in newly issued missions.

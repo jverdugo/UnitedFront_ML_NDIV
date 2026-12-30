@@ -9,6 +9,8 @@ class Checks {
     static void Reject(Action a){try{a();}catch(InvalidDataException){return;}throw new Exception("Expected rejection");}
     [STAThread] static void Main(string[] args){
         var enc=Install.Utf;
+        Reject(()=>Install.Merge(enc.GetBytes(";ndivmm-begin\n[autoload]\n"+Install.Ui+"\n;ndivmm-end\n")));
+        Reject(()=>Install.Merge(enc.GetBytes(";ndivmm-begin-joined\r\n"),true));
         var root=Install.LocalFolder(Path.Combine(Path.GetTempPath(),"uf-installer-"+Guid.NewGuid().ToString("N")));
         Directory.CreateDirectory(root);
         Reject(()=>Install.Root(root));
@@ -38,6 +40,13 @@ class Checks {
         Assert(Install.Root(Path.Combine(root,"NDIV.exe"))==root,"NDIV path");
         var legacy=enc.GetBytes("[autoload]\nXinbaResearch=\"res://NDIV_Research/Pilot.gd\"\nFrameStats=\"res://NDIV_Performance/Flight.gd\"\nOther=\"res://other.gd\"\n[other]\nFrameStats=\"res://NDIV_Performance/Flight.gd\"\n");
         var clean=enc.GetString(Install.Merge(legacy,true));
+        var loader="[autoload]\r\nXinbaModules=\"res://XinbaModules.gd\"\r\nMods=\"*res://Xinba420/Start.gd\"\r\n";
+        var expected=loader+Install.Ui+"\r\n"+Install.MainEntry+"\r\n";
+        foreach(var input in new[]{loader,expected,"[autoload]\r\n"+Install.Ui+"\r\n"+Install.MainEntry+"\r\n"+loader.Substring(12)}){
+            Assert(enc.GetString(Install.Merge(enc.GetBytes(input)))==expected,"preserve and prioritize Tech Tree loader");
+            Assert(enc.GetString(Install.Merge(enc.GetBytes(input),true))==expected,"keep 4.2.0 during legacy migration");
+        }
+        Console.WriteLine("PASS Tech Tree 4.2.0 load order, repair and migration");
         Assert(enc.GetString(Install.Merge(legacy)).Contains("XinbaResearch")&&!clean.Contains("XinbaResearch")&&clean.Contains("Other=")&&clean.IndexOf("FrameStats")>clean.IndexOf("[other]"),"Opt-in 0.8 migration");
         var old="\uFEFF; existing\r\n[autoload]\r\nOther=\"res://other.gd\"\r\nUnitedFront=\"wrong\"\r\nUnitedFrontUI=\"wrong\"\r\nUnitedFront=\"wrong\"\r\n[graphics]\r\nsize=1";
         var original=enc.GetBytes(old);

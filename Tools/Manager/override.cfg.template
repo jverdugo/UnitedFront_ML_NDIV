@@ -1,0 +1,3 @@
+[autoload]
+UnitedFrontUI="res://UnitedFront/UI.gd"
+UnitedFront="res://UnitedFront/UnitedFront.gd"

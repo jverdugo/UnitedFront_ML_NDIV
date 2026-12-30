@@ -5,6 +5,7 @@
 | Credit | Contribution |
 |---|---|
 | [@jverdugo](https://github.com/jverdugo) | Project direction, campaign design, testing and repository maintenance |
+| **Luna Ariadust** | Flagged the `override.cfg` compatibility issue and provided the basis for the NDIV Mod Manager compatibility patch. |
 | UnitedFront contributors | Campaign director, mission generation, Godot integration, localization, testing and documentation. Early commits use the shared name “United Front Contributors”. |
 
 The [commit history](https://github.com/jverdugo/UnitedFront_ML_NDIV/commits/) provides additional provenance. A shared commit name cannot identify every person who contributed. To add or correct a credit, follow [Contributing](CONTRIBUTING.md). Public handles are welcome.

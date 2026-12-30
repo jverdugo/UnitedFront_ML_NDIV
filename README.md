@@ -12,6 +12,12 @@ The Northern Supply Front opens with 100,000 deployed personnel facing one milli
 
 **[Published builds](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases) · Players download Mod. Hosts choose Windows or Linux x64 · [Install the client](docs/INSTALLATION.md) · [Host a campaign](docs/HOSTING.md) · [Campaign rules](docs/CONFIGURATION.md)**
 
+## NDIV Mod Manager
+
+[Download the v0.101.0 manager ZIP](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.101.0/UnitedFront_Manager_v0.101.0.zip) for NDIV Mod Manager 0.6.0 or later. [Follow the manager setup instructions](docs/INSTALLATION.md#ndiv-mod-manager-060-and-later) and use only one installation method.
+
+Thanks to **Luna Ariadust** for flagging the `override.cfg` issue and providing the basis for the compatibility patch.
+
 ## Windows player installer
 
 [Download UnitedFront-Setup.exe](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.101.0/UnitedFront-Setup.exe) · [Installer instructions and checksum](Tools/Installer/README.md)

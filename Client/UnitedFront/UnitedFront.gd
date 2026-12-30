@@ -155,9 +155,9 @@ func connect_service():
 	var url=config.get("url","")
 	if not valid_url(url,config.get("lan",false)) or (config.get("lan",false) and (config.get("token_file","")!="" or not str(config.get("invite","")).begins_with("lan."))): config={"url":"http://127.0.0.1:5088"}
 	process_mode=Node.PROCESS_MODE_ALWAYS
-	director=load(DIR+"ViewModel.gd").new()
+	director=load("res://UnitedFront/ViewModel.gd").new()
 	rules=director
-	trace=load(DIR+"Telemetry.gd").new()
+	trace=load("res://UnitedFront/Telemetry.gd").new()
 	trace.auth=director
 	OS.add_logger(trace)
 	http=HTTPRequest.new()
@@ -173,13 +173,13 @@ func connect_service():
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OPS))
 	enabled=true
 	sync_files({})
-	catalog=load(DIR+"Catalog.gd").new()
+	catalog=load("res://UnitedFront/Catalog.gd").new()
 	catalog.setup(self)
-	lobby=load(DIR+"LobbySync.gd").new()
+	lobby=load("res://UnitedFront/LobbySync.gd").new()
 	lobby.name="LobbySync"
 	add_child(lobby)
 	lobby.setup(self)
-	connections=load(DIR+"Connections.gd").new()
+	connections=load("res://UnitedFront/Connections.gd").new()
 	add_child(connections)
 	connections.setup(self)
 	get_tree().node_added.connect(board_node_added)
@@ -495,7 +495,7 @@ func apply_board(data):
 			atlas.sheet.queue_free()
 		else: panel=probe.attach()
 		catalog.update_calendar(self)
-		atlas=load(DIR+"Atlas.gd").new()
+		atlas=load("res://UnitedFront/Atlas.gd").new()
 		atlas.setup(self)
 		probe.viewer=atlas
 		panel.draw.connect(atlas.render)

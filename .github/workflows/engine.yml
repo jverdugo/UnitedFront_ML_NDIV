@@ -56,6 +56,9 @@ jobs:
           cp -r Client/UnitedFront Client/mods Client/INSTALL.txt artifacts/mod/
           cp LICENSE VERSION CONTRIBUTORS.md artifacts/mod/UnitedFront/
           cp docs/ATLAS.md artifacts/mod/UnitedFront/
+          cp -r artifacts/mod artifacts/manager
+          cp Tools/Manager/override.cfg.template artifacts/manager/override.cfg
+          node tests/manager.mjs artifacts/manager
       - name: Package standalone Windows director
         run: |
           dotnet publish Engine/UnitedFront.csproj -c Release -r win-x64 --self-contained true -o artifacts/server/Engine
@@ -92,6 +95,11 @@ jobs:
         with:
           name: UnitedFront-Mod
           path: artifacts/mod/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: UnitedFront-Manager
+          path: artifacts/manager/
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
@@ -148,6 +156,7 @@ jobs:
             (cd "UnitedFront-$component" && zip -qr "../UnitedFront-$GITHUB_REF_NAME-$component.zip" .)
           done
           cp UnitedFront-Installer/UnitedFront-Setup.exe .
+          (cd UnitedFront-Manager && zip -qr "../UnitedFront_Manager_$GITHUB_REF_NAME.zip" .)
           sha256sum UnitedFront-Setup.exe > UnitedFront-Setup.exe.sha256
           sha256sum *.zip UnitedFront-Setup.exe > SHA256SUMS.txt
           gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease --title "UnitedFront $GITHUB_REF_NAME" --notes "Requires NDIV 0.8.x. Download UnitedFront-Setup.exe separately or use the Mod ZIP. Hosts and solo players also need a Server ZIP. Back up state and retain your campaign ID and rules. Set minimum client to 0.101.0. Includes Laserjagd, specialist BETA, new defenses and squadron credit fixes. [Installation](https://github.com/$GH_REPO/blob/$GITHUB_REF_NAME/docs/INSTALLATION.md) · [Changes](https://github.com/$GH_REPO/blob/$GITHUB_REF_NAME/CHANGELOG.md)." *.zip UnitedFront-Setup.exe UnitedFront-Setup.exe.sha256 SHA256SUMS.txt

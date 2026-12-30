@@ -55,10 +55,11 @@ static class Install {
         Need(!text.Contains("\0"),"Save override.cfg as UTF-8 before repairing it.");
         string bom=text.StartsWith("\uFEFF",StringComparison.Ordinal)?"\uFEFF":"";
         text=text.Substring(bom.Length);
+        Need(!Regex.IsMatch(text,@"(?im)^[ \t]*;ndivmm-"),"NDIV Mod Manager controls override.cfg. Use the manager ZIP and launch through the manager.");
         string nl=text.Contains("\r\n")?"\r\n":text.Contains("\r")?"\r":"\n";
         var lines=new List<string>();
         bool inside=false;
-        int pos=-1;
+        int pos=-1,loaderEnd=-1;
         foreach(Match m in Regex.Matches(text,@"[^\r\n]*(?:\r\n|\r|\n|$)")){
             if(m.Length==0)continue;
             var line=m.Value;
@@ -75,12 +76,15 @@ static class Install {
                 continue;
             }
             lines.Add(line);
+            if(inside && Regex.IsMatch(line,@"^\s*(?:XinbaModules\s*=\s*""\*?res://XinbaModules\.gd""|Mods\s*=\s*""\*?res://Xinba420/Start\.gd"")\s*(?:[;#].*)?$"))
+                loaderEnd=lines.Count;
         }
         if(pos<0){
             if(lines.Count>0&&!Regex.IsMatch(lines.Last(),@"[\r\n]\z"))lines.Add(nl);
             lines.Add("[autoload]"+nl);
             pos=lines.Count;
         }
+        pos=Math.Max(pos,loaderEnd);
         if(pos>0&&!Regex.IsMatch(lines[pos-1],@"[\r\n]\z"))lines.Insert(pos++,nl);
         lines.Insert(pos,Ui+nl+MainEntry+nl);
         return Utf.GetBytes(bom+string.Concat(lines));
@@ -147,6 +151,11 @@ static class Install {
     }
     public static string Inspect(string root,out bool complete){
         var b=new StringBuilder("FOUND   NDIV "+GameVersion(root)+"  /  requires 0.8.x\r\n");
+        if(File.Exists(PathOf(root,"Xinba420/Start.gd"))){
+            b.AppendLine("FOUND   Xinba Tech Tree 4.2.0 loader (NDIV 0.8.0). Keep its startup files.");
+            if(!File.Exists(PathOf(root,"XinbaModules.gd"))||!File.Exists(PathOf(root,"Xinba420/TechTree.zip")))
+                b.AppendLine("WARNING   Incomplete Tech Tree update. Restore its files separately.");
+        }
         var missing=Required.Where(n=>{var bytes=Read(root,n);return bytes==null||bytes.Length==0;}).ToArray();
         complete=missing.Length==0;
         if(complete){

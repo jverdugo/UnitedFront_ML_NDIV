@@ -1,5 +1,13 @@
 # Installation
 
+## NDIV Mod Manager 0.6.0 and later
+
+Use the separate UnitedFront_Manager_vX.Y.Z.zip when available. Drag the intact ZIP into the manager, review the scripts and enable UnitedFront under **MODS WITH CODE**. Also enable the ordinary UnitedFront mod for its activation marker and options. Launch through the manager. Keep the director separate.
+
+If switching from a manual install, close the game, back up override.cfg and any custom files, then move UnitedFront/ and mods/united_front/ outside the game. Remove only UnitedFrontUI and UnitedFront from your own autoload section. Keep your user profile, Tech Tree loader and other mods. Never replace override.cfg or edit a manager block. Use only one install method.
+
+[Manager packaging guide](https://github.com/Moistbobo/ndiv-mod-manager/blob/master/docs/packaging-code-mods.md)
+
 **Required game version for every player in UnitedFront 0.101.0 is NDIV 0.8.x.** Setup reads the file version of NDIV.exe before installing or repairing and stops if the version is missing or outside 0.8.x. Manual installs use the game's mod manifest check. The standalone War Director does not require the game on its host.
 
 [Project overview](../README.md) · [Configuration](CONFIGURATION.md)
