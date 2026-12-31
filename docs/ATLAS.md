@@ -128,6 +128,26 @@ The kyoto98 template loads Kyoto98.json. Coastlines are adapted from Natural Ear
 
 ## Reading F9
 
+### Rei’s mission briefing
+
+Open **F9 → Rei** and select a mission. Rei reports on the highlighted sector. P1 is the highest priority. The predicted rank comes from the generated mission.
+
+| Allied intelligence | What Rei can report |
+| --- | --- |
+| Blind | Strength and BETA types are unknown. Special BETA may still be present. |
+| Estimated | Rounded sector strength and possible contact groups, such as laser or heavy contacts. Exact types and counts remain unconfirmed. |
+| Confirmed | Sector strength, scheduled wave strength and identified special BETA by type and count. |
+
+Sector strength covers the whole node. Scheduled waves describe groups the mission can send. Timers, objectives and the active enemy limit affect how many arrive. A lack of sightings does not guarantee a clear route.
+
+Select **Accept mission**, close F9, then open the Ready Room mission board and choose **United Front**. Accepting another mission replaces the current selection.
+
+### Nina’s logistics desk
+
+Open **F9 → Nina**. The TSF and gun tabs show free campaign stock. Research and Supply show the target node, progress and required rank. When a mission qualifies, open Rei’s briefing from the order to accept it.
+
+### Campaign overview
+
 Open **Campaign** to see the required number of victory sectors, the named supply base and the campaign deadline. Both the base and the required sectors must be held at the decision. Losing every victory sector ends the war. The director also advertises any optional early victory or defeat conditions. Older directors may omit those settings.
 
 Select a map marker to open **Sector**. The white tick on the control bar marks 50% allied control. Exactly 50% counts as held. Extra control helps absorb losses. Temporary sites affect their parent sector but do not count toward the victory target. The bar chart below the map uses the same threshold. Color indicates threat, so even a held sector may be under heavy attack.

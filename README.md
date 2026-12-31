@@ -164,6 +164,7 @@ The clock starts with the service and continues while NDIV is closed. Stop the s
 | [Engine](Engine/) | .NET 10 service, state storage, transaction handling and mission generation |
 | [Scenarios](Engine/scenarios/) and [maps](Engine/maps/) | Configurable theaters, eras, starting forces and NDIV terrain bindings |
 | [Client](Client/) | Installable Godot scripts, activation entry, translations and map data |
+| [Rei and Nina artwork](docs/OFFICER-ART.md) | Portrait sizes, face animation patches and room backgrounds |
 | [Installation](docs/INSTALLATION.md) | Setup, upgrades, verification and troubleshooting |
 | [Hosting](docs/HOSTING.md) | Setup console, certificates, invitations and connection profiles |
 | [Configuration](docs/CONFIGURATION.md) | Time, supplies, difficulty, customization and saves |

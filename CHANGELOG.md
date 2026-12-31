@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **F9 → Rei** briefs the selected mission in English or Spanish. Fog of war controls the strength estimates and special BETA sightings she can share. [How to read the briefing](docs/ATLAS.md#reis-mission-briefing)
+- **F9 → Nina** shows free TSFs and guns, research and supply locations, and order progress. Eligible orders link to Rei’s briefing.
+- Artists can [replace the officer portraits and backgrounds](docs/OFFICER-ART.md).
+
 - Hosted guests receive a director-issued credential. F7 remembers it per server. Existing guest pilots can exchange their previous credential once to keep their current campaign record. [Upgrade instructions](docs/HOSTING.md#guest-access)
 - F9 identifies your pilot from the director’s roster. Renaming a pilot keeps their personal results and squadron membership. [Pilot records](docs/ATLAS.md#tsf-squadrons)
 - Special BETA now wait along different approaches. Alpha and Brute escorts arrive in timed waves. Each mission rolls once for four Reavers at 5% on P3, 10% on P2 and 15% on P1. Regular P1 missions have a 40% Fort-Laser chance. Ultra Hard Laserjagd keeps the guarded final battery. [Encounter table](docs/INSTALLATION.md#specialist-encounters)
