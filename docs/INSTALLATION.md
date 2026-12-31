@@ -43,18 +43,20 @@ Use NDIV 0.8 on every participating PC. Update both player folders and the direc
 
 ### Specialist encounters
 
-| Enemy | Standard | Medium | High |
+**Unreleased generator changes** apply to newly issued orders. Big BETA wake on proximity. The supporting herds arrive on timers, so pilots can reach a later ambush ahead of its escorts.
+
+| Enemy | Standard (P3) | Medium (P2) | High (P1) |
 | --- | --- | --- | --- |
 | Tunneler | 1% | 3% | 7% |
 | Artillery | 12% | 18% | 22% |
-| Spitter | 1–2 | 1–2 | 1–2 |
-| Alpha and Brute | None | 1–2 of each | 1–2 of each |
-| Fort-Laser | None | None | 1 |
-| Reaver | None | None | 4 |
+| Spitter | 1–2 | 0–2 | 0–2 (0 in Ultra Hard Laserjagd) |
+| Alpha and Brute | None | 0–2 of each | 0–2 of each |
+| Fort-Laser | None | None | 40% (guaranteed in Ultra Hard Laserjagd) |
+| Four-Reaver ambush | 5% | 10% | 15% |
 
-The director rolls separately for one rear Tunneler and a battery of one or two Artillery units per mission. A successful roll places enemies in the operation. Pilots may miss proximity encounters if they take another route. Four Reavers wake near the flank on high difficulty.
+The director rolls separately for one rear Tunneler and a battery of one or two Artillery units per mission. A successful roll places enemies in the operation. Pilots may miss proximity encounters if they take another route. Each mission rolls once for all four Reavers. Special BETA sleep until a pilot approaches within 1.2 km. A direct flight to a later objective can wake them early.
 
-NDIV limits each mission to 12 big BETA. Alpha and Brute leaders have timed groups of 30–50 and 20–45 ordinary BETA respectively. The leaders themselves cannot be released by a timer. Every new operation includes a Spitter, so assemble the lobby before launch. NDIV disables joining in progress on maps containing big BETA.
+NDIV limits each mission to 12 big BETA. Alpha and Brute leaders have timed groups of 30–50 and 20–45 ordinary BETA respectively. The leaders themselves cannot be released by a timer. Medium and high missions vary which specialist types appear. Ultra Hard Laserjagd guarantees an Alpha and a Brute near the final battery. Assemble the lobby before launch. NDIV disables joining in progress on maps containing big BETA.
 
 Ultra Hard Laserjagd guarantees one Artillery unit alongside the Fort-Laser at the final battery, replacing the usual Artillery roll.
 

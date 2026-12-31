@@ -103,6 +103,14 @@ static class Checks {
         using(var c=new Campaign(dir,cfg,s,maps,lang,start)){
             var war=c.World.campaign;
             var initialRoster=System.Text.Json.JsonSerializer.SerializeToElement(c.Board("slow",start,null),Json.Opt).GetProperty("squadrons");
+            var issued=c.IssuePilot();
+            Assert(c.PilotOwner(issued)!=null&&issued!=c.IssuePilot()&&c.PilotOwner(issued[..^1]+(issued[^1]=='1'?"2":"1"))==null,"pilot credential");
+            var legacy="guest."+Json.Random(32);
+            var owner="guest:"+Json.Digest("Bearer "+legacy);
+            c.Board(owner,start,null);
+            var replacement=c.IssuePilot(legacy);
+            Assert(c.PilotOwner(replacement)==owner && c.IssuePilot(legacy)=="","one-time pilot migration");
+            Assert(initialRoster.GetProperty("squadronless")[0].GetProperty("self").GetBoolean(),"personal roster flag");
             var anon=initialRoster.GetProperty("nickname").GetString();
             Assert(anon!.StartsWith("Anon-")&&initialRoster.GetProperty("squadron").GetInt32()==-1&&
                 initialRoster.GetProperty("squadronless")[0].GetProperty("nickname").GetString()==anon,"anonymous pilot in default roster");
@@ -259,6 +267,8 @@ static class Checks {
         Console.WriteLine("PASS final grace, reversal, recovery, replay, expiry and archive");
     }
     public static void Run(string root,Dictionary<string,Terrain> maps,Dictionary<string,string> lang){
+        for(int tier=0;tier<3;tier++)
+            Assert(Enumerable.Range(0,100).Count(roll=>Generator.ReaverWave(tier,roll))==5*(tier+1),"four-Reaver probability");
         var hp=Setup.Health(new(){["spitter"]=555});
         Assert(hp.Count==7 && hp["spitter"]==555 && hp["tunneler"]==3600 && Setup.Health(null)["spitter"]==250,"special HP defaults and override");
         foreach(var invalid in new[]{"unknown","tunneler","reaver"}){

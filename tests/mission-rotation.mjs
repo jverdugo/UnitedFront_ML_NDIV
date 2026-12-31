@@ -17,11 +17,11 @@ for(const file of files){
  const count=id=>big.filter(v=>v.beta===id).length
  assert.ok(big.length<=12&&big.every(v=>!v.reserve&&!v.count),file)
  assert.ok(count('tunneler')<=1&&count('artillery')<=2)
- assert.ok([1,2].includes(count('spitter')))
- assert.equal(count('fort_laser'),tier===2?1:0)
- assert.equal(count('reaver'),tier===2?4:0)
+ assert.ok(count('spitter')<=2&&big.every(v=>v.asleep),file)
+ assert.ok(count('fort_laser')<=(tier===2?1:0))
+ assert.ok([0,4].includes(count('reaver')))
  for(const [i,id,min,max] of [[1,'aberrant_alpha',30,50],[2,'aberrant_brute',20,45]]){
-  assert.ok((tier?[1,2]:[0]).includes(count(id)))
+  assert.ok((tier?[0,1,2]:[0]).includes(count(id)))
   for(let j=0;j<count(id);j++){
    const key='pack'+i+j, pack=units[key]
    assert.ok(pack.reserve&&pack.count>=min&&pack.count<=max)

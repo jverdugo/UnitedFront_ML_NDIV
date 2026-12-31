@@ -424,7 +424,8 @@ func test():
 		credential=invite.text.strip_edges()
 		if credential=="" and url==game.config.url and profile.guest==game.config.get("guest",false):
 			credential=game.config.get("invite","")
-		if profile.guest and credential=="": credential="guest."+Crypto.new().generate_random_bytes(32).hex_encode()
+		if profile.guest and credential=="":
+			credential=game.read_json("user://uf_pilot_"+url.sha256_text()+".json").get("token","guest.register")
 		profile.invite=credential
 	else:
 		var path=game.local_path()
@@ -437,7 +438,9 @@ func test():
 	if credential=="" or credential.contains("\n") or credential.contains("\r"):
 		show_status("inviteDenied" if remote else "localMissing")
 		return
-	if request.request(url+"/v1/board",[VERSION_HEADER,"Authorization: Bearer "+credential])!=OK:
+	var headers=[VERSION_HEADER,"Authorization: Bearer "+credential]
+	if profile.get("guest",false): headers.append("X-UF-Register: 2")
+	if request.request(url+"/v1/board",headers)!=OK:
 		show_status("addressError")
 		return
 	candidate=profile
@@ -457,6 +460,13 @@ func done(result,code,_headers,body):
 	if blocked(manual):
 		show_status(manual.check)
 		return
+	if code==401 and profile.get("guest",false) and credential!="guest.register":
+		credential="guest.register"
+		profile.invite=credential
+		if request.request(profile.url+"/v1/board",[VERSION_HEADER,"X-UF-Register: 2","Authorization: Bearer "+credential])==OK:
+			candidate=profile
+			dialog.get_ok_button().disabled=true
+			return
 	if result!=HTTPRequest.RESULT_SUCCESS or code!=200:
 		show_status(connection_error(result,code,profile))
 		return
@@ -465,6 +475,22 @@ func done(result,code,_headers,body):
 		manual.outcome="badReply"
 		show_status("badReply")
 		return
+	if profile.get("guest",false):
+		if not credential.begins_with("pilot2."):
+			credential=""
+			for header in _headers:
+				if header.to_lower().begins_with("x-uf-pilot:"):
+					credential=header.get_slice(":",1).strip_edges()
+			if not RegEx.create_from_string("^pilot2[.][a-f0-9]{32}[.][a-f0-9]{64}[.][a-f0-9]{64}$").search(credential):
+				show_status("badReply")
+				return
+			profile.invite=credential
+		var vault=FileAccess.open("user://uf_pilot_"+profile.url.sha256_text()+".json",FileAccess.WRITE)
+		if not vault:
+			show_status("profileError")
+			return
+		vault.store_string(JSON.stringify({"token":credential}))
+		vault.close()
 	var submit_name=profile.get("guest",false) and guest_edited
 	var desired=nickname.text.strip_edges()
 	if game.switch_host(profile,credential,data):

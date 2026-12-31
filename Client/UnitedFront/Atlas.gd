@@ -404,7 +404,7 @@ func roster_rows():
 	var own=int(g.squadrons.squadron)
 	var mine=g.squadrons.get("squadronless",[]) if own<0 else g.squadrons.units[own].members
 	for pilot in mine:
-		if pilot.nickname!=g.squadrons.nickname: continue
+		if not pilot.get("self",pilot.nickname==g.squadrons.nickname): continue
 		section("myContribution")
 		row("myRecord","%d / %d"%[pilot.wins,pilot.engagements],GREEN)
 		if pilot.engagements>0:
@@ -427,7 +427,7 @@ func roster_rows():
 	section("unitPilots")
 	if members.is_empty(): row("none")
 	for pilot in members:
-		rows.append([pilot.nickname,"%d / %d   ·   %s"%[pilot.wins,pilot.engagements,unit_rate(pilot)],GREEN if pilot.nickname==g.squadrons.nickname else IVORY])
+		rows.append([pilot.nickname,"%d / %d   ·   %s"%[pilot.wins,pilot.engagements,unit_rate(pilot)],GREEN if pilot.get("self",pilot.nickname==g.squadrons.nickname) else IVORY])
 		if pilot.node!="":
 			row("lastSector",last_node(pilot),SUB)
 			var last=pilot.get("last_kills")

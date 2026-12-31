@@ -55,7 +55,17 @@ Supported host addresses are private IPv4 ranges, shared 100.64.0.0/10 addresses
 
 Invite-only is the default. For a trusted group, enable **Allow hosted connections** in **API & TLS**, then check **Allow guests without individual invites**. Save, stop setup and restart the director. Players can choose **Hosted • Guest (no invite)** on F7 and enter just the host and port. HTTPS and certificate verification still apply.
 
-Anyone with network access to this endpoint can affect the war while guests are enabled. Guests use a random local credential and share a rate limit per source IP. They do not appear in the named player list. Use individual invites when you need per-player revocation. Turn off guests and restart to block all guest credentials. Switching back on allows guest connections again.
+Anyone with network access to this endpoint can affect the war while guests are enabled. Guests share a rate limit per source IP. They do not appear in the named player list. Use individual invites when you need per-player revocation. Turn off guests and restart to block all guest credentials. Switching back on allows guest connections again.
+
+### Hosted guest migration (unreleased)
+
+Update players and the director together between flights. Stop the director and back up its entire state directory. Keep the engine key, campaign ID, roster and any retirement markers together when moving or restoring the campaign.
+
+1. Close NDIV before updating. Keep the existing connection profile. Reconnect through F7 using the same hosted guest address and port.
+2. The director can exchange an existing guest pilot’s old credential once. The first successful exchange keeps that pilot’s scores and squadron. The old credential then expires. Shared copies cannot split past results.
+3. Open F9 → TSF Squadrons and check the highlighted row. A missing, rejected or previously exchanged credential can lead to a new anonymous record. A matching nickname alone cannot recover a record.
+
+The client stores a separate guest credential for each HTTPS URL. Switching between a domain and its IP can create separate profiles. Treat the connection profile and pilot files as private. Keep them out of bug reports and public archives. Named invitations and private LAN sessions follow their existing login flows.
 
 ## Team flights
 
@@ -86,7 +96,7 @@ Install the [client](INSTALLATION.md) and enable UnitedFront. Press **F7** at th
 
 Choose **Test & connect**. A successful board request switches the active campaign. Wait for any pending sortie report before switching. Reopen the mission board after switching. Use **F9** at headquarters for the map. Players joining a remote campaign only need the client.
 
-The last successful connection is stored in plaintext in the game's private user directory as uf_connection.json. Protect that profile. To forget it, close NDIV and remove that file. For a custom solo token path use connection.json with token_file and no saved profile. Keep private edits outside the checkout.
+The last successful connection is stored in plaintext in the game's private user directory as uf_connection.json. Protect that profile. To forget the last connection, close NDIV and remove that file. The upcoming guest update also stores credentials in `uf_pilot_*.json`. Removing those files can lose access to the associated records. For a custom solo token path use connection.json with token_file and no saved profile. Keep private edits outside the checkout.
 
 ## Recovery
 

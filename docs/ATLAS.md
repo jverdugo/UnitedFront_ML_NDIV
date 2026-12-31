@@ -10,6 +10,8 @@ The win rate divides wins by recorded engagements. A shared flight counts once p
 
 Each member shows **Last flight kills** and **Kills / scored flights**. For example, 120 / 3 means 120 personal kills across three matched results. A dash means the host could not match a result, while 0 means a confirmed zero. NPC kills remain in the campaign flight total. The player board skips unmapped seats and seats observed to change occupants, so a disconnect can cost the pilot credit for that flight. Use matching builds and join the shared operation before launch. Discarded operations give no credit. Changing squadrons preserves personal results and leaves previous unit credit in place.
 
+**Unreleased pilot tracking** — F9 uses the director’s personal roster flag to highlight your row and locate your squadron. Older boards fall back to the nickname. To rename your pilot, save the new name in F7 between flights and check your F9 results. Clearing the name restores an anonymous alias. A new campaign resets the board. [Hosted guest migration](HOSTING.md#guest-access)
+
 Membership is independent of the multiplayer lobby. Setting a custom nickname is optional. These controls require a director that supports squadrons.
 
 ## Sector customization

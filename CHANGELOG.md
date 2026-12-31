@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Hosted guests receive a director-issued credential. F7 remembers it per server. Existing guest pilots can exchange their previous credential once to keep their current campaign record. [Upgrade instructions](docs/HOSTING.md#guest-access)
+- F9 identifies your pilot from the director’s roster. Renaming a pilot keeps their personal results and squadron membership. [Pilot records](docs/ATLAS.md#tsf-squadrons)
+- Special BETA now wait along different approaches. Alpha and Brute escorts arrive in timed waves. Each mission rolls once for four Reavers at 5% on P3, 10% on P2 and 15% on P1. Regular P1 missions have a 40% Fort-Laser chance. Ultra Hard Laserjagd keeps the guarded final battery. [Encounter table](docs/INSTALLATION.md#specialist-encounters)
+
 ## 0.101.1 — client hotfix
 
 - Fixed mission verification when NDIV adds a per-flight luck roll. Previously the mismatch could prevent contribution reporting and optional special BETA HP adjustments.

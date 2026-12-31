@@ -102,9 +102,21 @@ if(metrics!=null)app.Use(metrics.Measure);
 app.Use(async (ctx,next)=>{
     var token=ctx.Request.Headers.Authorization.ToString();
     var name=byToken.GetValueOrDefault(token);
-    if(settings.hosted && settings.allowGuests && ctx.Request.IsHttps && ctx.Connection.LocalPort==settings.port &&
-       Regex.IsMatch(token,@"\ABearer guest\.[a-f0-9]{64}\z"))
-        name="guest:"+Json.Digest(token);
+    if(settings.hosted && settings.allowGuests && ctx.Request.IsHttps && ctx.Connection.LocalPort==settings.port){
+        if(token.StartsWith("Bearer pilot2.",StringComparison.Ordinal)){
+            name=service.PilotOwner(token[7..]);
+        }else if(HttpMethods.IsGet(ctx.Request.Method) && ctx.Request.Path=="/v1/board" &&
+                 ctx.Request.Headers["X-UF-Register"]=="2" &&
+                 Regex.IsMatch(token,@"\ABearer (guest\.register|guest\.[a-f0-9]{64}|pilot\.[a-f0-9]{32}\.[a-f0-9]{64})\z")){
+            string issued;
+            lock(gate)issued=service.IssuePilot(token=="Bearer guest.register"?null:token[7..]);
+            if(issued!=""){
+                ctx.Response.Headers["X-UF-Pilot"]=issued;
+                ctx.Response.Headers.CacheControl="no-store";
+                name=service.PilotOwner(issued);
+            }
+        }
+    }
     if(settings.lan && ctx.Connection.LocalPort==settings.lanPort){
         if(!PrivateLan.Allows(settings,ctx.Connection.RemoteIpAddress)||
            !Regex.IsMatch(token,@"\ABearer lan\.[a-f0-9]{64}\z")){

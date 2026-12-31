@@ -1,5 +1,13 @@
 # Architecture and API
 
+## Hosted guest registration (unreleased)
+
+On the hosted HTTPS listener with guests enabled, request `GET /v1/board` with `X-UF-Register: 2` and `Authorization: Bearer guest.register`. Read the issued credential from `X-UF-Pilot` and save it privately for the endpoint. Subsequent requests use that credential as a bearer token. Preserve the response header through proxies and exclude it from logs and caches.
+
+For a one-time exchange, send the previous guest credential in place of the registration placeholder with the same registration header. The director checks for a current pilot record and records retirement before returning the replacement. A lost response can strand the old record. A fresh registration creates a new identity. Legacy guest credentials alone no longer authorize hosted gameplay.
+
+The director signs the random salt and owner identifier with HMAC-SHA256. A separate campaign-specific key associates that owner with roster statistics. Each member row includes a boolean `self` for the requesting pilot. Never use display names as authentication.
+
 ## Squadron roster
 
 Full `GET /v1/board` responses include `squadrons` with the caller’s nickname, squadron index, revision, eight units and a separate `squadronless` member list. Each unit has aggregate stats, members and the last crew. Send `roster` with the cached roster revision alongside `known` to receive roster changes without downloading unchanged mission plans.

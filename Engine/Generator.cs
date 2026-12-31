@@ -2,6 +2,9 @@ using System.Security.Cryptography;
 using System.Text;
 
 sealed class Generator(Scenario s, Dictionary<string,Terrain> maps, Dictionary<string,string> text, byte[] key) {
+    internal static bool ReaverWave(int priority,int roll)=>roll<(priority switch {
+        0=>5, 1=>10, 2=>15, _=>throw new ArgumentOutOfRangeException(nameof(priority))
+    });
     public string ServerId=>Sign("UnitedFront/issuer/v1")[..32];
     string Sign(string data)=>Json.Hex(HMACSHA256.HashData(key,Encoding.UTF8.GetBytes(data)));
     string T(string id,params int[] values){
@@ -210,42 +213,52 @@ sealed class Generator(Scenario s, Dictionary<string,Terrain> maps, Dictionary<s
         // Keep the fortified group together and offset away from the insertion point.
         int outward=bastion[0]<(axis?.start??a)[0]?-1:1;
         int depth=bastion[1]<(axis?.start??a)[1]?-1:1;
-        // NDIV 0.8 allows twelve individual big BETA, with proximity wake only.
-        // Reserve room for both rare rolls before allocating second groups.
+        // Big BETA can only wake by proximity. Timed herd releases provide the moving waves.
         var rng=new Random(System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(pattern.AsSpan(4)));
+        bool hunters=ReaverWave(priority,rng.Next(100));
         int big=0;
-        int[] Big(string beta,int[] origin,int dx,int dz,bool asleep=false){
+        int[] Big(string beta,int[] origin,int dx,int dz){
             int[] at=[origin[0]+dx,origin[1]+dz];
             if(launch!=0 && Math.Pow(at[0]-axis!.start[0],2)+Math.Pow(at[1]-axis.start[1],2)<1200*1200)
                 at=[flankGate[0]+dx,flankGate[1]+dz];
-            place["elite"+(++big)]=new{kind="big",beta,at,asleep};
+            place["elite"+(++big)]=new{kind="big",beta,at,asleep=true};
             return at;
         }
+        int[][] approaches=[flankGate,axis?.ridge??Site("scout",760,-100),axis?.gate??Site("cluster",1100,800)];
+        rng.Shuffle(approaches.AsSpan());
+        int specialSide=rng.Next(2)==0?-1:1;
         if(rng.Next(100)<new int[]{1,3,7}[priority])
-            Big("tunneler",Offset(rotation%2==0?-950:950,-680),0,0);
-        if(ultra)Big("artillery",bastion,360*outward,420*depth,true);
+            Big("tunneler",Offset(specialSide*950,-680),0,0);
+        if(ultra)Big("artillery",bastion,360*outward,420*depth);
         else if(rng.Next(100)<new int[]{12,18,22}[priority]){
             int batterySize=rng.Next(1,3);
-            for(int i=0;i<batterySize;i++)Big("artillery",Offset(0,2200),i==0?-180:180,0);
+            for(int i=0;i<batterySize;i++)Big("artillery",approaches[2],i==0?-180:180,420*specialSide);
         }
-        if(priority==2){
-            if(ultra)Big("fort_laser",bastion,180*outward,160*depth,true);
-            else Big("fort_laser",flankGate,0,-320);
-            for(int i=0;i<4;i++)Big("reaver",flankGate,(i*2-3)*65,210,true);
+        if(ultra)Big("fort_laser",bastion,180*outward,160*depth);
+        else if(priority==2&&rng.Next(100)<40)Big("fort_laser",approaches[1],0,-320*specialSide);
+        if(hunters){
+            int[] ambush=approaches[rng.Next(1,3)];
+            for(int i=0;i<4;i++)Big("reaver",ambush,(i*2-3)*65,210*specialSide);
         }
-        int kinds=priority==0?1:3;
-        for(int i=0;i<kinds;i++){
-            string strain=new[]{"spitter","aberrant_alpha","aberrant_brute"}[i];
-            int packs=big+(kinds-i)<12?rng.Next(1,3):1;
+        string[] strains=["spitter","aberrant_alpha","aberrant_brute"];
+        var roster=ultra?new[]{1,2}:priority==0?new[]{0}:new[]{0,1,2};
+        rng.Shuffle(roster.AsSpan());
+        int kinds=ultra?2:rng.Next(1,roster.Length+1);
+        int slot=0;
+        for(int k=0;k<kinds;k++){
+            int i=roster[k];
+            int packs=big+(kinds-k)<12 && rng.Next(100)<30?2:1;
             for(int j=0;j<packs;j++){
-                bool sentry=ultra&&i>0&&j==0;
-                int[] pos=sentry?Big(strain,bastion,70*i*outward,(370-120*i)*depth,true)
-                    :Big(strain,flankGate,(j==0?-1:1)*(280+i*140),-100+i*120,j==1);
+                bool sentry=ultra&&j==0;
+                int phase=slot++%3;
+                int[] pos=sentry?Big(strains[i],bastion,70*i*outward,(370-120*i)*depth)
+                    :Big(strains[i],approaches[phase],specialSide*(j==0?-1:1)*rng.Next(240,520),rng.Next(-310,311));
                 if(i==0)continue;
                 string tag="pack"+i+j;
                 place[tag]=new{kind="herd",at=pos,count=i==1?rng.Next(30,51):rng.Next(20,46),
                     mix=i==1?"light":"heavy",orders="advance",route=new[]{sentry?bastion:front},reserve=true};
-                Event(tag+"_in",Time(sentry?2*seconds/3-30+i*10:35+(i-1)*80+j*seconds/2),["release","op_"+tag]);
+                int arrival=sentry?2*seconds/3-30+i*10:phase*seconds/3+rng.Next(45,91)+(slot>3?90:0);
+                Event(tag+"_in",Time(arrival),["release","op_"+tag]);
             }
         }
         // NDIV checks max_total BEFORE adding a wave, including native awake herds.

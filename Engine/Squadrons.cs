@@ -93,7 +93,7 @@ sealed class SquadronBoard {
     public object View(string key,string[] names){
         var mine=pilots.GetValueOrDefault(key);
         object Members(int id)=>pilots.Values.Where(x=>x.squadron==id).OrderBy(x=>x.nickname,StringComparer.OrdinalIgnoreCase)
-            .Select(x=>new{x.nickname,x.last_kills,x.kills,x.measured,x.engagements,x.wins,x.pyrrhic,x.node,x.day}).ToArray();
+            .Select(x=>new{self=ReferenceEquals(x,mine),x.nickname,x.last_kills,x.kills,x.measured,x.engagements,x.wins,x.pyrrhic,x.node,x.day}).ToArray();
         return new{revision,nickname=mine?.nickname??"",squadron=mine?.squadron??-1,squadronless=Members(-1),
             units=units.Select((stats,id)=>new{id,name=names[id],stats,
                 last_crew=lastCrew.GetValueOrDefault(id,[]).Select(k=>pilots[k].nickname).ToArray(),
@@ -121,6 +121,29 @@ sealed partial class Campaign {
     }
     readonly string[] squadronNames;
     // The campaign ID is random at every reset. Never send these keys back in a board or log.
+    string PilotSignature(string value)=>Json.Hex(HMACSHA256.HashData(secret,
+        Encoding.UTF8.GetBytes("UnitedFront/pilot/v2/"+value)));
+
+    public string IssuePilot(string? previous=null){
+        var salt=Json.Random(16);
+        var owner=previous==null?Json.Random(32):Json.Digest("Bearer "+previous);
+        if(previous!=null){
+            // Only an existing pilot can exchange a legacy credential, exactly once.
+            if(!state.squadrons.pilots.ContainsKey(PilotKey("guest:"+owner)))return "";
+            var marker=StatePaths.Under(Path.GetDirectoryName(file)!,"retired-"+PilotSignature(owner));
+            if(File.Exists(marker))return "";
+            using var retired=new FileStream(marker,FileMode.CreateNew,FileAccess.Write,FileShare.None);
+        }
+        var payload=salt+"."+owner;
+        return "pilot2."+payload+"."+PilotSignature(payload);
+    }
+    public string? PilotOwner(string credential){
+        var parts=credential.Split('.');
+        if(parts.Length!=4 || parts[0]!="pilot2" || parts[1].Length!=32 || parts[2].Length!=64 ||
+           parts[3].Length!=64 || !parts[1].All(Uri.IsHexDigit) || !parts[2].All(Uri.IsHexDigit))return null;
+        return CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(parts[3]),
+            Encoding.UTF8.GetBytes(PilotSignature(parts[1]+"."+parts[2])))?"guest:"+parts[2]:null;
+    }
     string PilotKey(string owner)=>Json.Hex(HMACSHA256.HashData(secret,
         Encoding.UTF8.GetBytes("UnitedFront/roster/v1/"+World.campaign+"/"+owner)));
     public object Squadron(string owner,SquadronRequest request,DateTimeOffset now){

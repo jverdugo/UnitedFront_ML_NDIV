@@ -28,6 +28,10 @@ Thanks to **Luna Ariadust** for flagging the `override.cfg` issue and providing 
 
 Close NDIV, select **NDIV.exe** and choose **Install / update from GitHub**. The unsigned installer fetches the latest numbered player release, including previews. Use **Repair override.cfg** offline if you already have the mod files. For a specific version, download its Mod ZIP. Solo players also need the Windows server.
 
+## Unreleased changes on main
+
+Hosted guests can keep their pilot record when switching servers or changing nicknames. [Read the guest migration steps before updating](docs/HOSTING.md#guest-access). The director also varies [special BETA encounters](docs/INSTALLATION.md#specialist-encounters) across mission routes. These changes require the updated director and client. [Changelog](CHANGELOG.md#unreleased)
+
 ## New in 0.101.1
 
 Combat targets are now **10, 12 and 15 minutes**. F7 shows guest nicknames and offers [optional special BETA HP](docs/BETA-HEALTH.md). Download the refreshed installer for the long-path fix. Back up the campaign and retain its ID and rules to resume. [Release notes](CHANGELOG.md)

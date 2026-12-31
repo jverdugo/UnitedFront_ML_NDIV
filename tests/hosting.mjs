@@ -63,7 +63,7 @@ function request(token,path,body,compress=false){
   return new Promise((resolve,reject)=>{
     const req=https.request('https://127.0.0.1:15443/v1/'+path,{
       ca:readFileSync(file('cert.pem')),method:body?'POST':'GET',
-      headers:{'X-UF-Client':'0.93.0',...(compress?{'Accept-Encoding':'gzip'}:{}),Authorization:'Bearer '+token,'Content-Type':'application/json'}
+      headers:{...(token==='guest.register'?{'X-UF-Register':'2'}:{}),'X-UF-Client':'0.93.0',...(compress?{'Accept-Encoding':'gzip'}:{}),Authorization:'Bearer '+token,'Content-Type':'application/json'}
     },res=>{
       const parts=[]
       res.on('data',chunk=>parts.push(chunk))
@@ -71,7 +71,7 @@ function request(token,path,body,compress=false){
         const bytes=Buffer.concat(parts)
         const gzip=res.headers['content-encoding']==='gzip'
         const data=(gzip?gunzipSync(bytes):bytes).toString()
-        resolve({status:res.statusCode,data:data&&JSON.parse(data),gzip,size:bytes.length,raw:Buffer.byteLength(data)})
+        resolve({issued:res.headers["x-uf-pilot"],status:res.statusCode,data:data&&JSON.parse(data),gzip,size:bytes.length,raw:Buffer.byteLength(data)})
       })
     })
     req.on('error',reject)
@@ -122,7 +122,7 @@ try {
   await stop()
   await start(true)
   assert.equal((await admin('/save',current)).status,200)
-  const guest='guest.'+randomSecret()
+  const legacy='guest.'+randomSecret()
   assert.equal(current.allowGuests,false)
   current.allowGuests=true
   assert.equal((await admin('/save',current)).status,200)
@@ -133,6 +133,10 @@ try {
   assert.equal(await board(two,'0.93.10'),200)
   assert.equal(await board(two,'broken'),409)
   assert.equal(await board('guest.short'),401)
+  assert.equal(await board(legacy),401)
+  const guest=(await request('guest.register','board')).issued
+  assert.match(guest,/^pilot2[.][a-f0-9]{32}[.][a-f0-9]{64}[.][a-f0-9]{64}$/)
+  assert.equal(await board(guest),200)
   assert.equal((await fetch('http://127.0.0.1:15088/v1/board',{headers:{Authorization:'Bearer '+guest}})).status,401)
   const plans=(await request(one,'board')).data.plans
   const mission=Object.values(plans)[0]

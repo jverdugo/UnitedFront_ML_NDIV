@@ -194,6 +194,14 @@ func connect_service():
 	mod_hp=read_json("user://uf_special_hp.json").get("enabled",false)==true
 	config=read_json(DIR+"connection.json")
 	var saved=read_json(PROFILE)
+	# Preserve the existing director identity before F7 switches profiles.
+	if saved.get("guest",false) and str(saved.get("url","")).begins_with("https://") and saved.get("invite","")!="":
+		var path="user://uf_pilot_"+str(saved.url).sha256_text()+".json"
+		if not FileAccess.file_exists(path):
+			var stored=FileAccess.open(path,FileAccess.WRITE)
+			if stored:
+				stored.store_string(JSON.stringify({"token":saved.invite}))
+				stored.close()
 	if saved.has("url"): config=saved
 	var url=config.get("url","")
 	if not valid_url(url,config.get("lan",false)) or (config.get("lan",false) and (config.get("token_file","")!="" or not str(config.get("invite","")).begins_with("lan."))): config={"url":"http://127.0.0.1:5088"}
