@@ -52,22 +52,22 @@ These base rates apply to newly generated orders. Big BETA wake within 1.2 km. T
 | Spitter | 1–2 | 0–2 | 0–2 (0 in Ultra Hard Laserjagd) |
 | Alpha and Brute | None | 0–2 of each | 0–2 of each |
 | Fort-Laser | None | None | 40% (guaranteed in Ultra Hard Laserjagd) |
-| Four-Reaver ambush | 5% | 10% | 15% |
+| Four-Reaver ambush | Campaign chance | Campaign chance | Campaign chance |
 
 The director rolls once for all four Reavers. The Tunneler and Artillery rolls are separate. A successful Artillery roll places one or two units. Ultra Hard Laserjagd guarantees one Artillery unit, a Fort-Laser, an Alpha and a Brute at the final battery.
 
 ### Reaver culling
 
-Player TSF losses raise the Reaver chance across the campaign by up to 60 percentage points above the table rates. A lost stock TSF adds **1 point** by default. Personal equipment costs **2 points** per loss. NPCs and emergency loans add zero. A new campaign resets the increase.
+Every campaign starts at **0%** Reaver chance across all mission priorities. Player TSF losses raise this shared chance up to **60%**. A lost stock TSF adds **1 percentage point** by default. Personal equipment costs **2 points** per loss. NPCs and emergency loans add zero.
 
-While the increase is positive, a successful Reaver roll on a scripted attack outside Laserjagd produces one of two **S-rank** missions. Four Reavers are the only specials. Regular herds still appear.
+A successful Reaver roll on a scripted attack outside Laserjagd produces one of two **S-rank** missions. Four Reavers are the only specials. Regular herds still appear.
 
 - **Reaver Pincer** reveals two contacts in sector two and two in sector three.
 - **Reaver Sweep** reveals all four in the final sector.
 
 Fly within **900 m of each R1–R4 marker after it appears**. Escaped Reavers still count. The flight must include at least one participating [War Director stock](TSF-SUPPLY.md) pilot. A mixed flight earns one reduction regardless of pilot count.
 
-A completed cull removes **1 percentage point on victory**, **0.5 on Pyrrhic victory** and **zero on defeat** by default. The reduction applies to future rolls across the campaign and stops at the base rate. Hosts can [configure the rates](CONFIGURATION.md#reaver-rates).
+A completed cull removes **1 percentage point on victory**, **0.5 on Pyrrhic victory** and **zero on defeat** by default. The reduction applies to future rolls across the campaign and stops at **0%**. Hosts can [configure the rates](CONFIGURATION.md#reaver-rates).
 
 ### Setup and controls
 

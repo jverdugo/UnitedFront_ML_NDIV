@@ -626,8 +626,8 @@ static class Checks {
     }
     public static void Run(string root,Dictionary<string,Terrain> maps,Dictionary<string,string> lang){
         CheckSupply();
-        for(int tier=0;tier<3;tier++)
-            Assert(Enumerable.Range(0,100).Count(roll=>Generator.ReaverWave(tier,roll))==5*(tier+1),"four-Reaver probability");
+        foreach(decimal pressure in new[]{0m,0.01m,0.5m,1m,60m})
+            Assert(Enumerable.Range(0,10000).Count(i=>Generator.ReaverWave(pressure,i/100m))==pressure*100,"four-Reaver probability");
         var hp=Setup.Health(new(){["spitter"]=555});
         Assert(hp.Count==7 && hp["spitter"]==555 && hp["tunneler"]==3600 && Setup.Health(null)["spitter"]==250,"special HP defaults and override");
         foreach(var invalid in new[]{"unknown","tunneler","reaver"}){
@@ -806,7 +806,16 @@ static class Checks {
                 foreach(var sector in remnant.nodes.Values)sector.beta=999;
                 Assert(gen.Orders(remnant).Count==0,"small remnants");
                 Assert(gen.Orders(remnant,"pilot").Count==1,"multiplayer remnant sweep");
-                Assert(Generator.ReaverWave(0,5.49m-0.5m) && !Generator.ReaverWave(0,5.50m-0.5m),"fractional Reaver threshold");
+                var fresh=Json.Clone(c.World);
+                fresh.reaver_pressure=0;
+                string freshNode=fresh.nodes.Keys.First();
+                var attackMap=maps.Values.First(x=>x.attacks.Length>0);
+                for(int tier=0;tier<3;tier++)
+                    for(int day=1;day<=48;day++){
+                        fresh.day=day;
+                        var offer=gen.Build(fresh,freshNode,fresh.nodes[freshNode],attackMap,"Attack",tier,s.costs[tier]);
+                        Assert(!offer.cull && !offer.body.Contains("\"reaver\""),"zero pressure excludes Reavers at every priority");
+                    }
                 var templates=new HashSet<string>();
                 foreach(var m in maps.Values.Where(x=>x.attacks.Length>0)){
                     var pressureWorld=Json.Clone(c.World);

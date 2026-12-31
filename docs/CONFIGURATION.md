@@ -282,7 +282,7 @@ Use **06 Special BETA** in setup to set the seven HP values. Players opt in thro
 
 ## Reaver rates
 
-Set these values under **Campaign settings** or in the director configuration. Each accepts 0–60 percentage points in steps of 0.01. Changes apply to future results.
+The campaign's `reaver_pressure` is the full spawn chance at every mission priority. It starts at 0% and caps at 60%. Set these values under **Campaign settings** or in the director configuration. Each accepts 0–60 percentage points in steps of 0.01. Changes apply to future results.
 
 | Setting | Default | Effect |
 | --- | ---: | --- |

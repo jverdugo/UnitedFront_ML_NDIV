@@ -2,9 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 
 sealed class Generator(Scenario s, Dictionary<string,Terrain> maps, Dictionary<string,string> text, byte[] key) {
-    internal static bool ReaverWave(int priority,decimal roll)=>roll<(priority switch {
-        0=>5, 1=>10, 2=>15, _=>throw new ArgumentOutOfRangeException(nameof(priority))
-    });
+    internal static bool ReaverWave(decimal pressure,decimal roll)=>roll<pressure;
     public string ServerId=>Sign("UnitedFront/issuer/v1")[..32];
     string Sign(string data)=>Json.Hex(HMACSHA256.HashData(key,Encoding.UTF8.GetBytes(data)));
     string T(string id,params int[] values){
@@ -218,8 +216,8 @@ sealed class Generator(Scenario s, Dictionary<string,Terrain> maps, Dictionary<s
                 var objectives=attack?new[]{axis?.screen??relay,axis?.ridge??target,axis?.gate??front}:
             escort?new[]{axis?.screen??target,relay,drop}:new[]{front,relay,Site("garrison",210,180)};
         decimal roll=rng.Next(10000)/100m;
-        bool hunters=ReaverWave(priority,roll-w.reaver_pressure);
-        bool cull=hunters && w.reaver_pressure>0 && scripted && attack && !laserRaid;
+        bool hunters=ReaverWave(w.reaver_pressure,roll);
+        bool cull=hunters && scripted && attack && !laserRaid;
         if(cull)grade="S";
         bool split=cull && pattern[0]%2==0;
         string template=split?"Reaver Pincer":cull?"Reaver Sweep":ultra?"Laserjagd Ultra":laserRaid?"Laserjagd":kind;
