@@ -10,6 +10,9 @@ const scripts=readdirSync(child(root,'UnitedFront')).filter(n=>n.endsWith('.gd')
 const refs=[...cfg.matchAll(/res:\/\/UnitedFront\/(\w+\.gd)"/g)].map(m=>m[1])
 for(const script of scripts){
  const code=read('UnitedFront',script)
+ if(/^const DIR\s*=\s*"res:\/\/UnitedFront\/"/m.test(code)){
+  for(const m of code.matchAll(/load\(DIR\s*\+\s*"(\w+\.gd)"\)/g))refs.push(m[1])
+ }
  for(const m of code.matchAll(/load\("res:\/\/UnitedFront\/(\w+\.gd)"\)/g))refs.push(m[1])
 }
 assert.deepEqual([...new Set(refs)].sort(),scripts)

@@ -1,14 +1,14 @@
 # UnitedFront
 
-**0.101.1 preview · Requires Never Die in Vain 0.8.x**
+**0.102.0 preview · Requires Never Die in Vain 0.8.x**
 
-**[0.101.1 client hotfix](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/tag/v0.101.1)** fixes the mission data mismatch that could block pilot credit and special BETA health settings. Close NDIV and rerun **Install / update from GitHub** or refresh your player files. The director is unchanged.
+**Update the War Director and all player mods together to 0.102.0.** Finish active flights and back up the campaign before upgrading. F7 checks the exact version for local and hosted connections. [Changes](CHANGELOG.md)
 
 Every player needs NDIV 0.8.x. Update both player folders and the War Director.
 
 UnitedFront gives individual sorties a place in a persistent war. A separate C# director advances the front, assigns reinforcements and generates operations for the game's existing mission board. The Godot client displays the war on an F9 map and reports completed sorties back to the director.
 
-Connect in **F7** to receive an anonymous alias in **Squadronless**. You can set a nickname at any time between flights. Open **F9 → TSF Squadrons** and press **+** to join a unit. [Follow your squadron’s results and last deployment](docs/ATLAS.md#tsf-squadrons).
+Enter an optional nickname in **F7** before connecting in any mode. New pilots start in **Squadronless**. You can change your name between flights. Open **F9 → TSF Squadrons** and press **+** to join a unit. [Follow your squadron’s results and last deployment](docs/ATLAS.md#tsf-squadrons).
 
 The Northern Supply Front opens with 100,000 deployed personnel facing one million BETA. Reconnaissance limits what you see. Protect airfields and supply routes, respond to installation raids and keep seven objectives and your base through day 90.
 
@@ -16,23 +16,23 @@ The Northern Supply Front opens with 100,000 deployed personnel facing one milli
 
 ## NDIV Mod Manager
 
-**0.5.x** requires [two packages](docs/INSTALLATION.md#ndiv-mod-manager-05x). Extract [MM05_Scripts](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.101.1/UnitedFront_MM05_Scripts_v0.101.1.zip) manually and import only [MM05_Companion](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.101.1/UnitedFront_MM05_Companion_v0.101.1.zip). Both manager versions require NDIV 0.8.x.
+**0.5.x** requires [two packages](docs/INSTALLATION.md#ndiv-mod-manager-05x). Extract [MM05_Scripts](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.102.0/UnitedFront_MM05_Scripts_v0.102.0.zip) manually and import only [MM05_Companion](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.102.0/UnitedFront_MM05_Companion_v0.102.0.zip). Both manager versions require NDIV 0.8.x.
 
-[Download the v0.101.1 manager ZIP](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.101.1/UnitedFront_Manager_v0.101.1.zip) for NDIV Mod Manager 0.6.0 or later. [Follow the manager setup instructions](docs/INSTALLATION.md#ndiv-mod-manager-060-and-later) and use only one installation method.
+[Download the v0.102.0 manager ZIP](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.102.0/UnitedFront_Manager_v0.102.0.zip) for NDIV Mod Manager 0.6.0 or later. [Follow the manager setup instructions](docs/INSTALLATION.md#ndiv-mod-manager-060-and-later) and use only one installation method.
 
 Thanks to **Luna Ariadust** for flagging the `override.cfg` issue and providing the basis for the compatibility patch.
 
 ## Windows player installer
 
-[Download UnitedFront-Setup.exe](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.101.1/UnitedFront-Setup.exe) · [Installer instructions and checksum](Tools/Installer/README.md)
+[Download UnitedFront-Setup.exe](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.102.0/UnitedFront-Setup.exe) · [Installer instructions and checksum](Tools/Installer/README.md)
 
 Close NDIV, select **NDIV.exe** and choose **Install / update from GitHub**. The unsigned installer fetches the latest numbered player release, including previews. Use **Repair override.cfg** offline if you already have the mod files. For a specific version, download its Mod ZIP. Solo players also need the Windows server.
 
-## Unreleased changes on main
+## Pilot profiles and specialist encounters
 
-Hosted guests can keep their pilot record when switching servers or changing nicknames. [Read the guest migration steps before updating](docs/HOSTING.md#guest-access). The director also varies [special BETA encounters](docs/INSTALLATION.md#specialist-encounters) across mission routes. These changes require the updated director and client. [Changelog](CHANGELOG.md#unreleased)
+Hosted guests can keep their pilot record when switching servers or changing nicknames. [Read the guest migration steps before updating](docs/HOSTING.md#guest-access). The director also varies [special BETA encounters](docs/INSTALLATION.md#specialist-encounters) across mission routes. These changes require the updated director and client. [Changelog](CHANGELOG.md#01020--release-candidate)
 
-## New in 0.101.1
+## Previous update in 0.101.1
 
 Combat targets are now **10, 12 and 15 minutes**. F7 shows guest nicknames and offers [optional special BETA HP](docs/BETA-HEALTH.md). Download the refreshed installer for the long-path fix. Back up the campaign and retain its ID and rules to resume. [Release notes](CHANGELOG.md)
 
@@ -48,7 +48,7 @@ Combat targets are now **10, 12 and 15 minutes**. F7 shows guest nicknames and o
 
 ## Private LAN or VPN
 
-With **0.101.1** on both ends, friends can join a privately hosted campaign without a certificate. Select **multiplayer** and **Private LAN / VPN** in Setup. Pick the host adapter address and enter your friends’ IPv4 addresses. Friends use **F7 → Private LAN / VPN** and TCP port **5089**. [Private hosting instructions](docs/HOSTING.md#private-lan-or-vpn).
+With **0.102.0** on both ends, friends can join a privately hosted campaign without a certificate. Select **multiplayer** and **Private LAN / VPN** in Setup. Pick the host adapter address and enter your friends’ IPv4 addresses. Friends use **F7 → Private LAN / VPN** and TCP port **5089**. [Private hosting instructions](docs/HOSTING.md#private-lan-or-vpn).
 
 Use a trusted LAN or encrypted VPN. Private mode uses unencrypted HTTP. Keep internet hosting on HTTPS.
 
@@ -56,7 +56,7 @@ Use a trusted LAN or encrypted VPN. Private mode uses unencrypted HTTP. Keep int
 
 Run **Start-Front93.bat** to play the expanded solo campaign alongside an older save. Choose Local in F7. Select a sector in F9 to see unit designations, flags and strength. [Customize the order of battle](docs/ATLAS.md#formation-names-and-flags).
 
-Fresh installs select **Japan1998Front**. Hosts can use **Setup → Campaign → Load 25-sector front** for multiplayer. Use a new campaign ID. The original Japan1998 scenario remains selectable. Back up the prior director and state before upgrading. When migrating from older map rules, start a separate war with a fresh campaign ID. Keep the existing ID when upgrading from 0.100.0 with unchanged rules. Use 0.101.1 on both ends for squadron scoring and the Kyoto atlas.
+Fresh installs select **Japan1998Front**. Hosts can use **Setup → Campaign → Load 25-sector front** for multiplayer. Use a new campaign ID. The original Japan1998 scenario remains selectable. Back up the prior director and state before upgrading. When migrating from older map rules, start a separate war with a fresh campaign ID. Keep the existing ID when upgrading from 0.100.0 with unchanged rules. Use 0.102.0 on both ends for squadron scoring and the Kyoto atlas.
 
 F9 shows supply direction, cut routes, and human reconnaissance. Select a sector to trace its supply chain and read the latest contact report. Confirmed reports expose operation details before launch. Fog conceals distant forces and shortens warning time. [Campaign rules](docs/CONFIGURATION.md#expanded-supply-front) · [Map symbols](docs/ATLAS.md#supply-and-reconnaissance)
 
@@ -100,7 +100,7 @@ Use matching versions. **Joining a host** requires only the player mod. **Dedica
 
 | What you want to do | Steps |
 |---|---|
-| Play solo | [Install the client](docs/INSTALLATION.md#install-the-client). Run `Start-UnitedFront.cmd` and leave it open. The default local connection is automatic. |
+| Play solo | [Install the client](docs/INSTALLATION.md#install-the-client). Run `Start-UnitedFront.cmd` and leave it open. Press **F7**, choose **Local**, then **Test & connect**. [Auto-connect is optional](docs/INSTALLATION.md#connect-to-a-war-director). |
 | Join a shared front | Install the client. Press **F7** at the main menu, choose **Hosted**, enter the host, HTTPS port and personal invite, then select **Test & connect**. If guests are enabled, choose **Hosted • Guest** and omit the invite. Only the host runs the director. |
 | Host or customize a campaign | Stop the director. Run `Setup-UnitedFront.cmd`, open [local setup](http://127.0.0.1:5090) on the host and enter the console key. [Configure rules and access](docs/HOSTING.md), save, exit setup with Ctrl+C and start the director. |
 
@@ -164,6 +164,8 @@ The clock starts with the service and continues while NDIV is closed. Stop the s
 | [Engine](Engine/) | .NET 10 service, state storage, transaction handling and mission generation |
 | [Scenarios](Engine/scenarios/) and [maps](Engine/maps/) | Configurable theaters, eras, starting forces and NDIV terrain bindings |
 | [Client](Client/) | Installable Godot scripts, activation entry, translations and map data |
+| [Reaver culling](docs/INSTALLATION.md#reaver-culling) | S-rank objectives, campaign spawn odds and multiplayer credit |
+| [War Director stock](docs/TSF-SUPPLY.md) | F7 equipment choice, hangar reservations, flight credit and Nina’s orders |
 | [Rei and Nina artwork](docs/OFFICER-ART.md) | Portrait sizes, face animation patches and room backgrounds |
 | [Installation](docs/INSTALLATION.md) | Setup, upgrades, verification and troubleshooting |
 | [Hosting](docs/HOSTING.md) | Setup console, certificates, invitations and connection profiles |

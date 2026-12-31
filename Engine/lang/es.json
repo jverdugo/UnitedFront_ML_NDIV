@@ -54,6 +54,8 @@
   "retreat": "OBJETIVO PERDIDO - RETIRADA AL PUESTO TRASERO",
   "huntUltra": "¡Zona 3 fortificada! Fort-Láser, artillería y aberrantes.",
   "huntBattery": "Destruye la batería Láser marcada",
+  "cullOrder": "Caza Reaver / intercepta R1-R4 a 900 m al marcarse",
+  "cullContact": "Caza Reaver completada / continúa la misión principal",
   "huntStart": "3 baterías + 1 pesado / resiste %d min / alternativa %d bajas",
   "huntTarget": "ZONA %d/3 / DESTRUYE %d LÁSERES",
   "huntExit": "ZONA 3/3 / %d LÁSERES + 1 LÁSER PESADO",

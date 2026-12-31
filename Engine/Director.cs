@@ -1,4 +1,24 @@
 sealed class Director(Scenario s,bool multiplayer=false,Config? cfg=null){
+    // Share the node's existing fractional carry across sorties and daily advances.
+    internal static int ControlStep(Dictionary<string,double> fractions,string node,int delta,double weight,bool daily){
+        double rate=delta>0 ? 0.35 : daily ? 1.5 : 1.0;
+        double value=Math.Round(delta*weight*rate+fractions.GetValueOrDefault(node),12);
+        int whole=(int)Math.Truncate(value);
+        fractions[node]=value-whole;
+        return whole;
+    }
+    int DailyControl(World w,string key,int delta){
+        int before=w.nodes[key].control;
+        if(cfg?.player_supply!=true)return Math.Clamp(before+delta,0,100);
+        int change=ControlStep(w.control_fraction,key,delta,1,true);
+        int after=Math.Clamp(before+change,0,100);
+        ClearOverflow(w,key,after);
+        return after;
+    }
+    static void ClearOverflow(World w,string key,int control){
+        double carry=w.control_fraction.GetValueOrDefault(key);
+        if(control==0&&carry<0||control==100&&carry>0)w.control_fraction[key]=0;
+    }
     int Contact(int count)=>s.intelligence is {contact_limit:>0} cfgIntel?Math.Min(count,cfgIntel.contact_limit):count;
     bool Limit(World w)=>s.days>0&&w.day>=s.days;
     public void Decide(World w){
@@ -157,7 +177,7 @@ sealed class Director(Scenario s,bool multiplayer=false,Config? cfg=null){
             if(n.beta<10){
                 if(n.mbt>0||n.infantry>=100&&n.logistics>0){
                     int support=cfg?.reclaim==true&&stock.ammo>0?n.links.Count(k=>w.nodes[k].mbt>=10&&w.nodes[k].control>=50):0;
-                    n.control=Math.Min(100,n.control+4+2*support);
+                    n.control=DailyControl(w,k,4+2*support);
                 }
                 continue;
             }
@@ -194,7 +214,7 @@ sealed class Director(Scenario s,bool multiplayer=false,Config? cfg=null){
             int delta=Math.Clamp((int)Math.Round(power*.45-pressure*1.8),-32,6);
             if(w.played.Contains(k))delta/=2;
             int before=n.control;
-            n.control=Math.Clamp(before+delta,0,100);
+            n.control=DailyControl(w,k,delta);
             n.beta-=dead;n.mbt-=lost;n.mlrs-=guns;n.tsf-=tsf;
             f.battles.Add(new(k,lost,guns,tsf,dead,n.control-before,air,supplied));
             foreach(var u in new[]{f.losses,w.totals}){
@@ -224,7 +244,7 @@ sealed class Director(Scenario s,bool multiplayer=false,Config? cfg=null){
         int kills=r.beta,tanks=r.mbt,guns=r.mlrs;
         int operation=1;
         double weight=1;
-        if(multiplayer){
+        if(multiplayer||impact!=null){
             // Apply the sortie to the current front, never restore its launch snapshot.
             kills=Math.Min(kills,n.beta);
             tanks=Math.Min(tanks,n.mbt);
@@ -240,7 +260,7 @@ sealed class Director(Scenario s,bool multiplayer=false,Config? cfg=null){
                 fractions[key]=applied==available&&value>0?0:value-applied;
                 return applied;
             }
-            delta=Scale(w.control_fraction,p.node,delta);
+            if(cfg?.player_supply!=true)delta=Scale(w.control_fraction,p.node,delta);
             var carry=w.resource_fraction;
             kills=Scale(carry,p.node+"/beta",kills,n.beta);
             tanks=Scale(carry,p.node+"/mbt",tanks,n.mbt);
@@ -251,18 +271,23 @@ sealed class Director(Scenario s,bool multiplayer=false,Config? cfg=null){
             ammo=delivery-cost;
         }
         n.mbt-=tanks;n.mlrs-=guns;n.beta-=kills;n.tsf-=aiLoss;
+        if(cfg?.player_supply==true)delta=ControlStep(w.control_fraction,p.node,delta,weight,false);
         n.control=Math.Clamp(before.control+delta,0,100);
-        if(multiplayer&&n.control is 0 or 100){
-            double carry=w.control_fraction[p.node];
-            if(n.control==0&&carry<0||n.control==100&&carry>0)w.control_fraction[p.node]=0;
-        }
+        if(multiplayer||cfg?.player_supply==true)ClearOverflow(w,p.node,n.control);
         w.stock.ammo+=ammo;
         w.totals.mbt+=tanks;w.totals.mlrs+=guns;w.totals.beta+=kills;w.totals.tsf+=aiLoss;
         var applied=new WarDelta(p.day==0?w.day:p.day,operation,weight,n.control-before.control,kills,tanks,guns,aiLoss,ammo,impact?.active??0,impact?.sector??0,impact?.flight??0);
-        var report=new Report(w.day,p.node,p.kind,p.priority,r.win,r.beta,r.mbt,r.mlrs,aiLoss,ammo,before,Json.Clone(n),p.mission_id,r.sortie_id,null,r.pyrrhic,r.bonus,r.setback,applied);
+        var report=new Report(w.day,p.node,p.kind,p.priority,r.win,r.beta,r.mbt,r.mlrs,aiLoss,ammo,before,Json.Clone(n),p.mission_id,r.sortie_id,null,r.pyrrhic,r.bonus,r.setback,applied,p.file_hash);
         if(s.intelligence is {} intel && r.win){
             int duration=r.pyrrhic?1:intel.sortie_days+(r.bonus?1:0);
             w.recon_until[p.node]=Math.Max(w.recon_until.GetValueOrDefault(p.node),w.day+duration-1);
+        }
+        if(p.cull && r.intercepted){
+            if(r.win){
+                decimal credit=r.pyrrhic ? cfg?.reaver_pyrrhic_percent??0.5m : cfg?.reaver_win_percent??1m;
+                w.reaver_pressure=Math.Max(0,w.reaver_pressure-credit);
+            }
+            report=report with{cull_complete=true};
         }
         w.reports.Add(report);
         if(!multiplayer)w.played.Add(p.node);

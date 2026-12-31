@@ -127,7 +127,9 @@ func update():
 	if game.in_battle or not game.trace.report.is_empty(): return
 	var scene=get_tree().current_scene
 	if not is_instance_valid(scene): return
+	var had_peer=peer!=null
 	if scene.scene_file_path=="res://menu.tscn" or not connected():
+		if had_peer and game.draft_model!="": game.cancel_loadout()
 		reset_session()
 	if not game.online or not game.queue.is_empty(): return
 	if not game.team.is_empty():

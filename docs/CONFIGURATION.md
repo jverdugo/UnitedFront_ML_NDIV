@@ -215,7 +215,7 @@ Choose **Interface language** in **F7**, even while disconnected. The **F9** map
 
 ## Expanded supply front
 
-**0.101.1 preview scenario, simulation tested.** Select Japan1998Front and use a new campaign ID. The multiplayer shortcut loads Front93 with 90 two-hour days. The older online preset still selects Japan1998. Setup does not convert a running war.
+**0.102.0 preview scenario, simulation tested.** Select Japan1998Front and use a new campaign ID. The multiplayer shortcut loads Front93 with 90 two-hour days. The older online preset still selects Japan1998. Setup does not convert a running war.
 
 The director derives a supply tree from Saga. The base must retain 40 control. Each node uses the shortest reachable path, with alphabetical tie breaks. Positive-control locations can receive stock. Only sectors meeting relay_control can supply further nodes. A broken route blocks normal reserve assignments, ammunition support, artillery and NPC flights. Existing local ground forces can fight at reduced strength. Isolated contested sectors prioritize relief, with delayed mission supply drops. Winning restores reconnaissance and can improve control. The route reopens when the graph permits it.
 
@@ -268,7 +268,7 @@ The host must return to base and submit the result. Guests must be registered on
 
 Local play reads solo.token from the configured token_file, the shared UF_STATE folder or the default local data folder. Run NDIV and the director as the same user. Never share the token. A compatibility result only checks versions.
 
-Disconnect stops polling until you reconnect or restart the game. Unexpected drops retry automatically. At HQ, use F7 → Release abandoned flight after a crash. Only the reservation owner can release it. This forfeits the flight for the team under the server timeout policy. Pending reports must finish first.
+Disconnect pauses polling for the session. After an idle connection drops, the client retries only with [auto-connect](INSTALLATION.md#connect-to-a-war-director) enabled. Pending sortie reports continue to sync. At HQ, use F7 → Release abandoned flight after a crash. Only the reservation owner can release it. This forfeits the flight for the team under the server timeout policy. Pending reports must finish first.
 
 Multiplayer rotates orders after settlement. A reserved flight can hide the owner’s other orders. When only small BETA remnants remain, the strongest group of at least ten gets a sweep. Solo retains one attempt per sector per day. No new orders appear during final settlement or reset.
 
@@ -279,3 +279,15 @@ Outside Laserjagd and Seawall, missions schedule an optional battery of two to f
 ## Special BETA health
 
 Use **06 Special BETA** in setup to set the seven HP values. Players opt in through F7. [Defaults, limits and co-op behavior](BETA-HEALTH.md).
+
+## Reaver rates
+
+Set these values under **Campaign settings** or in the director configuration. Each accepts 0–60 percentage points in steps of 0.01. Changes apply to future results.
+
+| Setting | Default | Effect |
+| --- | ---: | --- |
+| `reaver_loss_percent` | 1 | Added per stock TSF lost. Personal losses add twice this rate. |
+| `reaver_win_percent` | 1 | Removed per completed cull on victory. |
+| `reaver_pyrrhic_percent` | 0.5 | Removed per completed cull on Pyrrhic victory. |
+
+Failed sorties earn no reduction. [Encounter rules and objectives](INSTALLATION.md#reaver-culling)

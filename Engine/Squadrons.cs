@@ -20,6 +20,7 @@ class FlightRecord {
 sealed class PilotRecord : FlightRecord {
     public string nickname="";
     public int squadron=-1;
+    public bool? director_stock;
     public int? last_kills;
     public int measured;
 }

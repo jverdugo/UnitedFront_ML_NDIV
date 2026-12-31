@@ -88,6 +88,122 @@ sealed class Theater(Scenario rules,World world){
         if(contacts[rules.beach].confidence<2)copy.wave=0;
         return copy;
     }
+    // Named NDIV presets specify weight classes, not fixed spawn counts.
+    // Use campaign proportions as a prior and bias heavy/light groups toward
+    // Destroyers/Grapplers or Tanks/Warriors. Explicit mission shares win.
+    static void EstimateGroup(System.Text.Json.JsonElement group,int size,System.Text.Json.JsonElement changes,
+        Dictionary<string,double> mix,Dictionary<string,double> projected){
+        string? preset=group.TryGetProperty("mix",out var tag)?tag.GetString():null;
+        var weights=new Dictionary<string,double>();
+        foreach(var (key,share) in mix){
+            bool heavy=key is "destroyer" or "grappler";
+            double bias=preset switch{"heavy"=>heavy?2:1,"light"=>heavy?0.5:1,_=>1};
+            weights[key]=share*bias;
+        }
+        double total=weights.Values.Sum();
+        foreach(var key in mix.Keys){
+            double fraction=weights[key]/total;
+            if(changes.TryGetProperty("wave_"+key,out var global))fraction=global.GetDouble();
+            if(group.TryGetProperty(key,out var local))fraction=local.GetDouble();
+            weights[key]=fraction;
+        }
+        double sum=weights.Values.Sum();
+        foreach(var (key,weight) in weights)projected[key]+=size*weight/sum;
+    }
+    public object Intel(Plan p){
+        contacts.TryGetValue(p.node,out var contact);
+        var confidence=rules.intelligence==null?2:contact!.confidence;
+        return Project(p,confidence,contact?.estimate??0,rules.mix);
+    }
+    internal static object Project(Plan p,int confidence,int estimate,Dictionary<string,double> mix){
+        int? enemy=confidence switch{0=>null,1=>estimate,_=>p.beta};
+        using var operation=System.Text.Json.JsonDocument.Parse(p.body);
+        var rank=operation.RootElement.GetProperty("grade").GetString();
+        // Scheduled wave slots exclude native spawns. Timers, caps and objectives
+        // can prevent some groups from arriving. Never expose the script itself.
+        var changes=operation.RootElement.GetProperty("changes");
+        // Enemy reconnaissance never obscures the flight's own deployment orders.
+        var placements=changes.GetProperty("place").GetProperty("add");
+        int npc=0,mbt=0,guns=0,reserve_tanks=0;
+        foreach(var entry in placements.EnumerateObject()){
+            var unit=entry.Value;
+            switch(unit.GetProperty("kind").GetString()){
+                case "flight":
+                    npc+=unit.GetProperty("count").GetInt32();
+                    break;
+                case "ally":
+                    int count=unit.GetProperty("count").GetInt32();
+                    switch(unit.GetProperty("type").GetString()){
+                        case "mbt":
+                            mbt+=count;
+                            if(unit.TryGetProperty("reserve",out var reserve) && reserve.GetBoolean())
+                                reserve_tanks+=count;
+                            break;
+                        case "mlrs": guns+=count; break;
+                    }
+                    break;
+            }
+        }
+        int? waves=null;
+        var types=new SortedDictionary<string,int>();
+        var regular=new SortedDictionary<string,int>();
+        int reserves=0;
+        int Escorts(System.Text.Json.JsonElement group)=>group.TryGetProperty("lasers",out var lasers)?lasers.GetInt32():0;
+        if(confidence==2){
+            var sets=changes.GetProperty("director").GetProperty("sets");
+            waves=0;
+            var projected=mix.Keys.ToDictionary(key=>key,key=>0.0);
+            foreach(var pair in sets.EnumerateObject()){
+                var group=pair.Value;
+                int runs=group.GetProperty("waves").GetInt32();
+                int size=group.GetProperty("size").GetInt32()*runs;
+                waves+=size;
+                EstimateGroup(group,size,changes,mix,projected);
+                int escort=Escorts(group)*runs;
+                if(escort>0)types["laser"]=types.GetValueOrDefault("laser")+escort;
+            }
+            foreach(var entry in placements.EnumerateObject()){
+                var unit=entry.Value;
+                if(unit.GetProperty("kind").GetString()!="herd")continue;
+                int size=unit.GetProperty("count").GetInt32();
+                reserves+=size;
+                EstimateGroup(unit,size,changes,mix,projected);
+            }
+            // Largest remainders keep the four estimates equal to the regular slots.
+            foreach(var (key,value) in projected)regular[key]=(int)Math.Floor(value);
+            int left=waves.Value+reserves-regular.Values.Sum();
+            foreach(var key in projected.Keys.OrderByDescending(k=>projected[k]-regular[k]).ThenBy(k=>k,StringComparer.Ordinal).Take(left))
+                regular[key]++;
+        }
+        string[] signatures=[];
+        if(confidence>0){
+            // Count placed contacts separately from scheduled waves. Native
+            // reinforcements and conditional releases can change actual encounters.
+            foreach(var entry in placements.EnumerateObject()){
+                var unit=entry.Value;
+                var kind=unit.GetProperty("kind").GetString();
+                if(kind=="herd"){
+                    int escort=Escorts(unit);
+                    if(escort>0)types["laser"]=types.GetValueOrDefault("laser")+escort;
+                    continue;
+                }
+                if(kind=="big")kind=unit.GetProperty("beta").GetString();
+                else if(kind is not ("laser" or "heavy" or "fort"))continue;
+                if(kind!=null)types[kind]=types.GetValueOrDefault(kind)+(unit.TryGetProperty("count",out var count)?count.GetInt32():1);
+            }
+            if(confidence==1){
+                if(changes.GetProperty("director").GetProperty("sets").EnumerateObject().Any(x=>Escorts(x.Value)>0))
+                    types["laser"]=1;
+                signatures=types.Keys.Select(k=>k switch{
+                    "laser" or "heavy" or "fort_laser"=>"Laser contacts",
+                    "fort" or "artillery"=>"Heavy contacts",
+                    _=>"Specialist contacts"
+                }).Distinct().Order().ToArray();
+                types.Clear();
+            }
+        }
+        return new{regular,reserves=confidence==2?(int?)reserves:null,types,signatures,waves,rank,p.node,p.mission_id,p.kind,p.priority,npc,mbt,guns,reserve_tanks,confidence,enemy,active_cap=confidence==2?p.engaged:(int?)null};
+    }
     public Plan Brief(Plan p){
         if(rules.intelligence==null||contacts[p.node].confidence==2)return p;
         return p with{beta=0,level=contacts[p.node].confidence==0?0:p.level};

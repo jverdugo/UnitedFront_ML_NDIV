@@ -33,7 +33,8 @@ static class Json {
     }
 }
 record Config(string scenario,double minutes_per_day,string campaign="solo",string listen="http://127.0.0.1:5088",string language="en",int grace_minutes=90,string timeout_outcome="discard",int restart_minutes=15,string mode="singleplayer",int final_minutes=90,bool reclaim=false,bool victory_on_clear=false,
-    bool defeat_on_exhaustion=false,bool defeat_on_base_loss=false,bool repeat_waves=false){
+    bool defeat_on_exhaustion=false,bool defeat_on_base_loss=false,bool repeat_waves=false,bool player_supply=false,decimal reaver_loss_percent=1,
+    decimal reaver_win_percent=1,decimal reaver_pyrrhic_percent=0.5m){
     public string Folder(string root)=>mode=="multiplayer"?StatePaths.Under(root,"multiplayer",scenario,campaign):StatePaths.Under(root,scenario,campaign);
 }
 record Terrain(string id,string @base,string zone,string beat,int[] allies,int[] enemy,string[] attacks,string[] defenses);
@@ -152,10 +153,13 @@ class Front {
     public Reserve? reserve;
 }
 record PilotRow(int peer,int slot,int kills);
-record Result(string mission_id,string file_hash,string sortie_id,bool win,int beta,int mbt,int mlrs=0,int flight_kills=0,bool pyrrhic=false,bool bonus=false,bool setback=false,PilotRow?[]? pilot_rows=null);
+record Result(string mission_id,string file_hash,string sortie_id,bool win,int beta,int mbt,int mlrs=0,int flight_kills=0,bool pyrrhic=false,bool bonus=false,bool setback=false,PilotRow?[]? pilot_rows=null,int[]? lost_peers=null,bool intercepted=false);
 record WarDelta(int launch_day,int operation,double weight,int control,int kills,int tanks,int guns,int aircraft,int ammo,int active_pilots=0,int sector_pilots=0,int flight_pilots=0);
-record Report(int day,string node,string kind,int priority,bool win,int beta,int mbt,int mlrs,int tsf,int ammo,Node before,Node after,string mission_id,string sortie_id,string? reason=null,bool pyrrhic=false,bool bonus=false,bool setback=false,WarDelta? delta=null);
+record Report(int day,string node,string kind,int priority,bool win,int beta,int mbt,int mlrs,int tsf,int ammo,Node before,Node after,string mission_id,string sortie_id,string? reason=null,bool pyrrhic=false,bool bonus=false,bool setback=false,WarDelta? delta=null,string? file_hash=null,bool cull_complete=false);
 class World {
+    public int inventory_losses;
+    public decimal reaver_pressure;
+    public Fleet? fleet;
     public string campaign=Json.Random(),player_node="",outcome="";
     public int day=1,turn=1;
     public DateTimeOffset deadline;
@@ -175,7 +179,7 @@ class World {
     public Front? front;
     public int held=>nodes.Values.Count(x=>x.objective&&x.control>=50);
 }
-record Plan(string node,string kind,int level,int priority,int cost,int guns,int npc,int mbt,int beta,int groups,int seconds,int seed,int turn,string title,string mission_id,string file_hash,string body,string map_id,int day=0,long deadline=0,int engaged=0,bool wall_delivery=false);
-record Lease(string owner,Plan plan,DateTimeOffset expires,string sortie,string[]? pilots=null,Dictionary<string,int>? peers=null){
+record Plan(string node,string kind,int level,int priority,int cost,int guns,int npc,int mbt,int beta,int groups,int seconds,int seed,int turn,string title,string mission_id,string file_hash,string body,string map_id,int day=0,long deadline=0,int engaged=0,bool wall_delivery=false,bool cull=false);
+record Lease(string owner,Plan plan,DateTimeOffset expires,string sortie,string[]? pilots=null,Dictionary<string,int>? peers=null,Allocation? allocation=null){
     public string[] Roster()=>pilots??[owner];
 }

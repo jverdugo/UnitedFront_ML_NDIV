@@ -25,7 +25,7 @@ If switching from a manual install, close the game, back up override.cfg and any
 
 [Manager packaging guide](https://github.com/Moistbobo/ndiv-mod-manager/blob/master/docs/packaging-code-mods.md)
 
-**Required game version for every player in UnitedFront 0.101.1 is NDIV 0.8.x.** Setup reads the file version of NDIV.exe before installing or repairing and stops if the version is missing or outside 0.8.x. Manual installs use the game's mod manifest check. The standalone War Director does not require the game on its host.
+**Required game version for every player in UnitedFront 0.102.0 is NDIV 0.8.x, including 0.8.1.** Setup reads the file version of NDIV.exe before installing or repairing and stops if the version is missing or outside 0.8.x. Manual installs use the game's mod manifest check. The standalone War Director does not require the game on its host.
 
 [Project overview](../README.md) · [Configuration](CONFIGURATION.md)
 
@@ -37,13 +37,13 @@ When upgrading from 0.100.x, back up your state and keep your existing campaign 
 
 From the updated source root, publish the migration helper with `dotnet publish Engine/UnitedFront.csproj -c Release -o upgrade`. Run `dotnet upgrade/UnitedFront.dll --upgrade-save` as the director account with its existing UF_STATE environment and any certificate password configured as usual. The original tagged ZIP does not include this command.
 
-Use the 0.101.1 player and director packages. Set the server minimum client version to 0.101.1 for NDIV 0.8 operations after earlier flights finish.
+Finish flights and back up state. Upgrade the director and every client to 0.102.0 together. The director applies the exact release requirement when reading older settings. Check F7 before starting your next mission.
 
-Use NDIV 0.8 on every participating PC. Update both player folders and the director. The director generates the new enemies, so connecting an updated client to an older host still gives you that host's missions. Previously issued missions keep their original contents.
+Use NDIV 0.8.x on every participating PC. The mod manifest's `game_version` is `0.8`, which covers 0.8.1. The 0.8.1 changes documented by the game are compatible with this mod: it does not replace the changed pylon targeting, ally speed, pilot rank, or radio line data. Update both player folders and the director. The director generates the new enemies, so connecting an updated client to an older host still gives you that host's missions. Previously issued missions keep their original contents.
 
 ### Specialist encounters
 
-**Unreleased generator changes** apply to newly issued orders. Big BETA wake on proximity. The supporting herds arrive on timers, so pilots can reach a later ambush ahead of its escorts.
+These base rates apply to newly generated orders. Big BETA wake within 1.2 km. The director spreads contacts along the route where space permits. Flying ahead can wake a later group early. Assemble the lobby before launch because maps with big BETA disable joining in progress.
 
 | Enemy | Standard (P3) | Medium (P2) | High (P1) |
 | --- | --- | --- | --- |
@@ -54,11 +54,20 @@ Use NDIV 0.8 on every participating PC. Update both player folders and the direc
 | Fort-Laser | None | None | 40% (guaranteed in Ultra Hard Laserjagd) |
 | Four-Reaver ambush | 5% | 10% | 15% |
 
-The director rolls separately for one rear Tunneler and a battery of one or two Artillery units per mission. A successful roll places enemies in the operation. Pilots may miss proximity encounters if they take another route. Each mission rolls once for all four Reavers. Special BETA sleep until a pilot approaches within 1.2 km. A direct flight to a later objective can wake them early.
+The director rolls once for all four Reavers. The Tunneler and Artillery rolls are separate. A successful Artillery roll places one or two units. Ultra Hard Laserjagd guarantees one Artillery unit, a Fort-Laser, an Alpha and a Brute at the final battery.
 
-NDIV limits each mission to 12 big BETA. Alpha and Brute leaders have timed groups of 30–50 and 20–45 ordinary BETA respectively. The leaders themselves cannot be released by a timer. Medium and high missions vary which specialist types appear. Ultra Hard Laserjagd guarantees an Alpha and a Brute near the final battery. Assemble the lobby before launch. NDIV disables joining in progress on maps containing big BETA.
+### Reaver culling
 
-Ultra Hard Laserjagd guarantees one Artillery unit alongside the Fort-Laser at the final battery, replacing the usual Artillery roll.
+Player TSF losses raise the Reaver chance across the campaign by up to 60 percentage points above the table rates. A lost stock TSF adds **1 point** by default. Personal equipment costs **2 points** per loss. NPCs and emergency loans add zero. A new campaign resets the increase.
+
+While the increase is positive, a successful Reaver roll on a scripted attack outside Laserjagd produces one of two **S-rank** missions. Four Reavers are the only specials. Regular herds still appear.
+
+- **Reaver Pincer** reveals two contacts in sector two and two in sector three.
+- **Reaver Sweep** reveals all four in the final sector.
+
+Fly within **900 m of each R1–R4 marker after it appears**. Escaped Reavers still count. The flight must include at least one participating [War Director stock](TSF-SUPPLY.md) pilot. A mixed flight earns one reduction regardless of pilot count.
+
+A completed cull removes **1 percentage point on victory**, **0.5 on Pyrrhic victory** and **zero on defeat** by default. The reduction applies to future rolls across the campaign and stops at the base rate. Hosts can [configure the rates](CONFIGURATION.md#reaver-rates).
 
 ### Setup and controls
 
@@ -79,7 +88,7 @@ The host submits the result once. The director still checks the assigned operati
 
 ## Windows installer
 
-[UnitedFront-Setup.exe](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.101.1/UnitedFront-Setup.exe) is an optional, separate download. It installs the latest numbered player build, including previews. Use the manual ZIP steps below to pin a particular version.
+[UnitedFront-Setup.exe](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.102.0/UnitedFront-Setup.exe) is an optional, separate download. It installs the latest numbered player build, including previews. Use the manual ZIP steps below to pin a particular version.
 
 1. Close NDIV. Select **Browse**, then choose **NDIV.exe**. Check the folder report for missing files and extra nested copies.
 2. Choose **Install / update from GitHub** or **Repair override.cfg** for an offline autoload repair. Review the destination and confirm. **View backups** shows the files saved before changes.
@@ -89,7 +98,7 @@ The executable is unsigned. [Verify the download and review backup instructions]
 
 ## Windows release
 
-Use 0.101.1 on both ends for the Kyoto atlas, pilot records and squadron scoring. Choose a build that matches the host. A hosted director can refuse older clients. Check F7 after upgrading. You do not need to share a token or your configuration file to report a connection error.
+Use 0.102.0 on both ends for the Kyoto atlas, pilot records and squadron scoring. Choose a build that matches the host. The director rejects clients with a different release number. Check F7 after upgrading. You do not need to share a token or your configuration file to report a connection error.
 
 [Published builds](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases) · Players download Mod. Hosts choose the matching Windows or Linux x64 archive
 
@@ -133,7 +142,31 @@ UnitedFront="res://UnitedFront/UnitedFront.gd"
 ~~~
 
 4. **Solo or host** — Start `Start-UnitedFront.cmd` or run `dotnet run --project Engine/UnitedFront.csproj` from source. For custom rules or hosting, complete [setup](HOSTING.md) first. **Joining another host** — Skip this step.
-5. Start NDIV, enable **UnitedFront** in **MODS**, then restart the game. Press **F7** at the main menu to change connections. Choose **Local** for your own director or **Hosted** for a shared campaign. Enter the required details and select **Test & connect**.
+5. Start NDIV, enable **UnitedFront** in **MODS**, then restart the game.
+
+## Connect to a War Director
+
+The client starts offline by default. Opening **F7** leaves it offline until you select **Test & connect**.
+
+F7 groups settings into three columns. On smaller screens, scroll through one or two columns. The action buttons stay at the bottom.
+
+- **War Director** — Select a server, choose a connection mode and enter the host details. Enable auto-connect to reconnect on startup.
+- **Pilot & language** — Set your nickname and interface language. Once connected, you can disconnect here or [release an abandoned flight](CONFIGURATION.md#missing-orders-and-f7-recovery).
+- **Campaign options** — Choose your equipment source and Special BETA settings.
+
+### First connection
+
+1. Press **F7** at the main menu or headquarters. Choose **Local** for solo play or **Hosted** for a shared campaign.
+2. On shared-supply campaigns, choose [**Use War Director stock**](TSF-SUPPLY.md) before connecting.
+3. Select **Test & connect**. A failed test keeps the last successful profile.
+
+Enable **Auto-connect to the last War Director on startup** to reuse that profile on future launches. Clear the checkbox to start offline next time. To change equipment source while connected, select **Disconnect**, change the stock checkbox and select **Test & connect** again.
+
+### Share an operation
+
+At multiplayer headquarters, connect both pilots to the same Director and join the same game lobby. The host selects an accepted operation in F9 and chooses **F7 → Team → Share F9 selection**. Pilots with auto-follow disabled enter the host’s code and select **Follow leader**. Check the member count before launch. To leave before launch, select **F7 → Team → Leave / stop sharing**.
+
+After a crash, only the pilot who reserved the flight can select **F7 → Release abandoned flight**. Confirming forfeits the flight for the entire team. The Director may count it as a failure.
 
 ## If the director is offline
 
@@ -178,7 +211,7 @@ Disable the entry in MODS and restart NDIV to stop the client. Stop the director
 | Setup page unavailable | Run setup on the host and open http://127.0.0.1:5090 there. The normal director does not serve this page. |
 | F9 stays closed | Confirm the service received a valid configuration, the client URL matches, the mod is enabled and the first board arrived. F9 requires a visible character at the Sorties base or a connected multiplayer headquarters. Campaign, replay, combat and the title screen are excluded. |
 | Final operations or reset | New launches pause. Check F7 or F9 for the pending deadline or next war countdown. Finish any mission already in progress. |
-| No missions | Check the outcome, ammunition, remaining enemy formations, reservations, completed sectors and required extensions. Reopen the native board. |
+| No missions | Open F9 → Rei, choose a row and accept a mission. Reopen the base mission board and select United Front. Check the outcome, ammunition, remaining enemy formations, reservations, completed sectors and required extensions. Reopen the native board. |
 | Result missing | Check Fly mode, file edits, claim expiry and connectivity. An unsent report can be lost if the client closes. |
 | Service cannot start | Verify SDK version, port availability, campaign ID, and that another process does not hold the same campaign lock. |
 | Save rejected | Restore matching scenario definitions and private state, or select a new campaign ID. Do not delete the signing key. |

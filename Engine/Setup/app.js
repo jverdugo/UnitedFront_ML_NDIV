@@ -31,13 +31,19 @@ function tab(id) {
 for(const b of document.querySelectorAll('nav button')) b.onclick=()=>tab(b.dataset.tab)
 function field(parent,obj,name,options,changed) {
   const val=obj[name]
-  const title=name==='final_minutes'?'Final operations (minutes, 0 = immediate)':name==='restart_minutes'?'New war delay (minutes, 0 = manual)':name==='grace_minutes'?'Mission timeout (minutes)':name.replaceAll('_',' ')
+  const rates={
+    reaver_loss_percent:'Reaver increase per lost TSF',
+    reaver_win_percent:'Reaver reduction per victorious cull',
+    reaver_pyrrhic_percent:'Reaver reduction per Pyrrhic cull'
+  }
+  const title=rates[name]?rates[name]+' (percentage points, 0–60)':name==='final_minutes'?'Final operations (minutes, 0 = immediate)':name==='restart_minutes'?'New war delay (minutes, 0 = manual)':name==='grace_minutes'?'Mission timeout (minutes)':name.replaceAll('_',' ')
   const label=add(parent,'label',title[0].toUpperCase()+title.slice(1))
   const input=add(label,options?'select':'input')
   if(options) for(const id of options) add(input,'option',id)
   if(typeof val==='boolean') { input.type='checkbox'; input.checked=val }
   else {
     if(typeof val==='number') { input.type='number'; input.step='any' }
+    if(rates[name]){input.min=0;input.max=60;input.step=0.01}
     input.value=Array.isArray(val)?JSON.stringify(val):val
   }
   input.oninput=()=>{
@@ -129,7 +135,7 @@ function campaignFields(){
   $('rotate').checked=!!settings.rotateScenarios
   field($('fields'),c,'mode',['singleplayer','multiplayer'])
   field($('fields'),c,'scenario',Object.keys(data.templates),()=>rules(true))
-  for(const id of ['campaign','minutes_per_day','grace_minutes','final_minutes','restart_minutes','reclaim','repeat_waves','victory_on_clear','defeat_on_base_loss','defeat_on_exhaustion']) field($('fields'),c,id)
+  for(const id of ['campaign','minutes_per_day','grace_minutes','final_minutes','restart_minutes','reaver_loss_percent','reaver_win_percent','reaver_pyrrhic_percent','reclaim','repeat_waves','victory_on_clear','defeat_on_base_loss','defeat_on_exhaustion']) field($('fields'),c,id)
   field($('fields'),c,'timeout_outcome',['discard','failed'])
   field($('fields'),c,'language',data.languages)
 }

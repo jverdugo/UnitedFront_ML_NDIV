@@ -14,6 +14,8 @@ using System.Threading.Tasks;
 using System.Drawing;
 using System.Windows.Forms;
 
+[assembly: System.Reflection.AssemblyInformationalVersion("0.102.0")]
+[assembly: System.Reflection.AssemblyVersion("0.102.0.0")]
 namespace UnitedFrontSetup {
 [DataContract] class Release {
     [DataMember] public string tag_name;
@@ -31,15 +33,23 @@ namespace UnitedFrontSetup {
     [DataMember] public string id;
 }
 static class Install {
+    public const string Target="0.102.0";
     const string Repo="jverdugo/UnitedFront_ML_NDIV";
     public const string Config="override.cfg";
     public const string Mod="mods/united_front/mod.json";
     const string Active="mods/united_front/data/united_front/active.json";
     public const string Ui="UnitedFrontUI=\"res://UnitedFront/UI.gd\"";
     public const string MainEntry="UnitedFront=\"res://UnitedFront/UnitedFront.gd\"";
-    public static readonly string[] Required=("UI.gd UnitedFront.gd Atlas.gd Catalog.gd Connections.gd LobbySync.gd Telemetry.gd ViewModel.gd atlas-icons.json Japan1998.json Kyoto98.json connection.json lang/en.json lang/es.json flags/EU.svg flags/IJA.svg flags/UN.svg flags/US.svg").Split(' ').Select(x=>"UnitedFront/"+x).Concat(new[]{Mod,Active}).ToArray();
+    static readonly string[] OfficerImages={
+        "intelligence","procurement",
+        "nina","nina_blink","nina_rest","nina_worried","nina_worried_blink","nina_worried_rest",
+        "rei","rei_blink","rei_rest","rei_calm","rei_calm_blink","rei_calm_rest"
+    };
+    public static readonly string[] Required=("UI.gd UnitedFront.gd SupplyAccount.gd SupplyBridge.gd Atlas.gd Catalog.gd Connections.gd LobbySync.gd Telemetry.gd ViewModel.gd atlas-icons.json Japan1998.json Kyoto98.json connection.json lang/en.json lang/es.json flags/EU.svg flags/IJA.svg flags/UN.svg flags/US.svg").Split(' ').Select(x=>"UnitedFront/"+x).Concat(new[]{Mod,Active})
+        .Concat(OfficerImages.Select(name=>"UnitedFront/icons/"+name+".png")).ToArray();
     static readonly string[] Options={
         "mods/united_front/options/board_filter/assets/united_front/board_filter.json",
+        "mods/united_front/options/tsf_supply/assets/united_front/tsf_supply.json",
         "mods/united_front/options/host_share/assets/united_front/host_share.json"
     };
     static readonly string[] PackageFiles=Required.Concat(Options).Concat(new[]{
@@ -76,7 +86,7 @@ static class Install {
                 continue;
             }
             lines.Add(line);
-            if(inside && Regex.IsMatch(line,@"^\s*(?:XinbaModules\s*=\s*""\*?res://XinbaModules\.gd""|Mods\s*=\s*""\*?res://Xinba420/Start\.gd"")\s*(?:[;#].*)?$"))
+            if(inside && Regex.IsMatch(line,@"^\s*(?:XinbaResearch\s*=\s*""\*?res://NDIV_Research/Pilot\.gd""|XinbaModules\s*=\s*""\*?res://XinbaModules\.gd""|Mods\s*=\s*""\*?res://Xinba420/Start\.gd"")\s*(?:[;#].*)?$"))
                 loaderEnd=lines.Count;
         }
         if(pos<0){
@@ -144,6 +154,7 @@ static class Install {
         Need(mod.id=="united_front"&&mod.version==active.version,"The two UnitedFront manifests do not match.");
         Need(mod.game_version=="0.8","This player package does not target NDIV 0.8. Use an NDIV 0.8 release or the offline preview.");
         foreach(var path in Options){
+            if(path.EndsWith("/tsf_supply.json")&&!Utf.GetString(get(Mod)).Contains("\"tsf_supply\""))continue;
             var data=get(path);
             Need(data!=null&&data.Length>0,"Missing NDIV 0.8 settings file: "+path);
         }
@@ -152,7 +163,7 @@ static class Install {
     public static string Inspect(string root,out bool complete){
         var b=new StringBuilder("FOUND   NDIV "+GameVersion(root)+"  /  requires 0.8.x\r\n");
         if(File.Exists(PathOf(root,"Xinba420/Start.gd"))){
-            b.AppendLine("FOUND   Xinba Tech Tree 4.2.0 loader (NDIV 0.8.0). Keep its startup files.");
+            b.AppendLine("FOUND   Xinba Tech Tree 4.2.0 loader (NDIV 0.8.x). Keep its startup files.");
             if(!File.Exists(PathOf(root,"XinbaModules.gd"))||!File.Exists(PathOf(root,"Xinba420/TechTree.zip")))
                 b.AppendLine("WARNING   Incomplete Tech Tree update. Restore its files separately.");
         }
@@ -213,8 +224,8 @@ static class Install {
         }
         ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;
         var all=Json<Release[]>(Fetch("https://api.github.com/repos/"+Repo+"/releases?per_page=20",4194304));
-        var release=all.FirstOrDefault(r=>!r.draft&&Regex.IsMatch(r.tag_name,@"^v\d+\.\d+\.\d+$"));
-        Need(release!=null,"No published version found.");
+        var release=all.FirstOrDefault(r=>!r.draft&&r.tag_name=="v"+Target);
+        Need(release!=null,"UnitedFront "+Target+" is unavailable. Check the GitHub release before retrying.");
         tag=release.tag_name;
         string name="UnitedFront-"+tag+"-Mod.zip";
         var asset=release.assets.SingleOrDefault(a=>a.name==name);
@@ -238,6 +249,7 @@ static class Install {
         }
         foreach(var n in Required)Need(files.ContainsKey(n)&&files[n].Length>0,"Incomplete download. Missing "+n);
         var version=VersionOf(n=>files.ContainsKey(n)?files[n]:null);
+        Need(version.ToString()==Target,"This installer requires the UnitedFront "+Target+" player package.");
         Need((tag==null||"v"+version==tag)&&Utf.GetString(files["UnitedFront/Connections.gd"]).Contains("RELEASE=\""+version+"\""),"Package version mismatch.");
         return files;
     }
@@ -316,7 +328,7 @@ class Window:Form {
         MaximizeBox=false;FormBorderStyle=FormBorderStyle.FixedSingle;
         BackColor=Color.FromArgb(15,28,39);ForeColor=Color.WhiteSmoke;
         var title=new Label();title.Font=new Font("Segoe UI",20,FontStyle.Bold);
-        Add(title,"UnitedFront   /   Player setup",24,17,680,46);
+        Add(title,"UnitedFront "+Install.Target+"   /   Player setup",24,17,680,46);
         Add(new Label(),"1   Select the Never Die in Vain folder containing NDIV.exe.",26,75,680,25);
         Add(folder,"",28,107,550,32);Add(browse,"Browse...",587,103,114,34);
         Add(new Label(),"2   Review the folder check. Close NDIV before installing or repairing.",26,156,690,25);
@@ -326,7 +338,7 @@ class Window:Form {
         Add(check,"Check folder",28,400,133,42);Add(repair,"Repair override.cfg",170,400,181,42);
         Add(install,Install.Offline?"Install bundled NDIV 0.8 preview":"Install / update from GitHub",361,400,340,42);
         Add(backups,"View backups",28,471,147,34);
-        Add(new Label(),Install.Offline?"Offline player preview. Requires NDIV 0.8.x.\r\nSetup verifies the game version before installation.":"Player mod for NDIV 0.8.x only. Includes GitHub previews.\r\nYou will review changes before files are written.",188,466,516,60);
+        Add(new Label(),Install.Offline?"NDIV 0.8.x. Requires Director "+Install.Target+".\r\nSetup verifies the game version before installation.":"NDIV 0.8.x (including 0.8.1). Requires Director "+Install.Target+".\r\nYou will review changes before files are written.",188,466,516,60);
         foreach(Button b in new[]{browse,check,repair,install,backups}){
             b.FlatStyle=FlatStyle.Flat;b.BackColor=Color.FromArgb(32,58,76);b.Cursor=Cursors.Hand;
         }

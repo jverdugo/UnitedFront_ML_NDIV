@@ -64,14 +64,14 @@ if(args.Contains("--upgrade-save")){
     Console.WriteLine("Verified and checkpointed campaign day "+upgrade.World.day);
     return;
 }
-if(tokens.TryGetValue("solo",out var solo))Json.Store(StatePaths.Under(stateRoot,"solo.token"),solo);
 var url=new Uri(cfg.listen);
+if(tokens.TryGetValue("solo",out var solo)){
+    Json.Store(StatePaths.Under(stateRoot,"solo.token"),solo);
+    Json.Store(StatePaths.Under(stateRoot,$"solo-{url.Port}.token"),solo);
+}
 var metrics=settings.telemetryEnabled?new ServerTelemetry(stateRoot,cfg.mode,settings.telemetryMinutes):null;
 using var service=new Campaign(folder,cfg,scenario,maps,lang,DateTimeOffset.UtcNow,metrics,settings.squadrons,setup.Alternate(settings),settings.specialHp);
 using var tlsMetrics=settings.hosted && metrics!=null?HostedTls.Listen(metrics):null;
-var minimumClient=Version.Parse(settings.minimumClientVersion);
-if((scenario.intelligence!=null||scenario.nodes.Count+scenario.detachments.Count>24)&&minimumClient<new Version(0,93,0))
-    minimumClient=new Version(0,93,0);
 var builder=WebApplication.CreateBuilder(args);
 builder.WebHost.ConfigureKestrel(k=>{
     k.Limits.MaxRequestBodySize=16384;
@@ -132,10 +132,9 @@ app.Use(async (ctx,next)=>{
 app.UseRateLimiter();
 app.Use(async (ctx,next)=>{
     ctx.Response.Headers["X-UF-Director"]=Setup.Release;
-    ctx.Response.Headers["X-UF-Min-Client"]=minimumClient.ToString();
+    ctx.Response.Headers["X-UF-Min-Client"]=Setup.Release;
     var client=ctx.Request.Headers["X-UF-Client"].ToString();
-    // Headerless 0.91 preview builds predate version negotiation.
-    if(Setup.ParseRelease(client==""?"0.91.0":client) is not Version release || release<minimumClient){
+    if(client!=Setup.Release){
         ctx.Response.StatusCode=409;
         return;
     }
@@ -144,14 +143,27 @@ app.Use(async (ctx,next)=>{
 app.UseWhen(ctx=>(ctx.Request.IsHttps||settings.lan&&ctx.Connection.LocalPort==settings.lanPort) && ctx.Request.Path=="/v1/board",
     branch=>branch.UseResponseCompression());
 string Pilot(HttpContext ctx)=>(string)ctx.Items["pilot"]!;
+bool? StockChoice(HttpContext ctx)=>ctx.Request.Headers["X-UF-Stock"].ToString() switch{
+    "1"=>true,"0"=>false,_=>null
+};
+app.MapPost("/v1/accept",(HttpContext ctx,AcceptRequest request)=>{
+    lock(gate)return Results.Json(service.Accept(Pilot(ctx),request.mission_id??"",DateTimeOffset.UtcNow),Json.Opt);
+});
 app.MapPost("/v1/team",(HttpContext ctx,TeamRequest request)=>{
-    lock(gate)return Results.Json(service.Team(Pilot(ctx),request,DateTimeOffset.UtcNow),Json.Opt);
+    lock(gate)return Results.Json(service.Team(Pilot(ctx),request,DateTimeOffset.UtcNow,StockChoice(ctx)),Json.Opt);
 });
 app.MapPost("/v1/squadron",(HttpContext ctx,SquadronRequest request)=>{
     lock(gate)return Results.Json(service.Squadron(Pilot(ctx),request,DateTimeOffset.UtcNow),Json.Opt);
 });
 app.MapGet("/v1/board",(HttpContext ctx,string? known,long? roster)=>{
-    lock(gate)return Results.Json(service.Board(Pilot(ctx),DateTimeOffset.UtcNow,known,roster),Json.Opt);
+    lock(gate)return Results.Json(service.Board(Pilot(ctx),DateTimeOffset.UtcNow,known,roster,StockChoice(ctx)),Json.Opt);
+});
+app.MapPost("/v1/hangar/{id}",(HttpContext ctx,string id)=>{
+    lock(gate)return service.Hangar(Pilot(ctx),id,true,DateTimeOffset.UtcNow)?Results.NoContent():Results.NotFound();
+});
+app.MapDelete("/v1/hangar/{id}",(HttpContext ctx,string id)=>{
+    lock(gate)service.Hangar(Pilot(ctx),id,false,DateTimeOffset.UtcNow);
+    return Results.NoContent();
 });
 app.MapPost("/v1/presence",(HttpContext ctx)=>{
     lock(gate)service.Pulse(Pilot(ctx),DateTimeOffset.UtcNow);
@@ -159,7 +171,7 @@ app.MapPost("/v1/presence",(HttpContext ctx)=>{
 });
 app.MapPost("/v1/claim",(HttpContext ctx,Claim claim)=>{
     lock(gate){
-        try{var l=service.Reserve(Pilot(ctx),claim,DateTimeOffset.UtcNow);return Results.Ok(new{l.sortie,l.expires});}
+        try{var l=service.Reserve(Pilot(ctx),claim,DateTimeOffset.UtcNow,StockChoice(ctx));return Results.Ok(new{l.sortie,l.expires});}
         catch(InvalidOperationException ex){
             metrics?.Event(service.World,"claim_rejected",detail:ex.Message switch{
                 "Board closed"=>"board_closed","Pilot already deployed"=>"already_deployed",
@@ -206,3 +218,5 @@ app.Lifetime.ApplicationStopped.Register(()=>{lock(gate)service.Checkpoint();});
 await app.RunAsync();
 await worker;
 if(logging!=null){await logging;metrics!.Write(true);}
+
+record AcceptRequest(string mission_id);

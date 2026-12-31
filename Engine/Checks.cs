@@ -1,6 +1,124 @@
 static class Checks {
     static void Assert(bool ok,string context){if(!ok)throw new Exception(context);}
     static void Reject(Action act){try{act();}catch(InvalidOperationException){return;}throw new Exception("Should reject");}
+    static void CheckHangar(string dir,Config cfg,Scenario spec,Dictionary<string,Terrain> maps,Dictionary<string,string> lang,DateTimeOffset start){
+        using var game=new Campaign(dir,cfg,spec,maps,lang,start);
+        System.Text.Json.JsonElement Stock(object reply)=>System.Text.Json.JsonSerializer.SerializeToElement(reply,Json.Opt)
+            .GetProperty("world").GetProperty("supply");
+        var fleet=game.World.fleet!;
+        fleet.stock["j8"]=1;
+        fleet.guns["type87v3"]=2;
+        var last=new TeamRequest("supply",supply:new("j8",["j8","j8"],["type87v3","type87v3"]));
+        var relief=new TeamRequest("supply",supply:new(Fleet.Starter,guns:[Fleet.StarterGun],emergency:true));
+        Reject(()=>game.Team("B",relief,start));
+        var own=Stock(game.Team("A",last,start));
+        string key=own.GetProperty("hold").GetString()!;
+        Assert(own.GetProperty("available").GetProperty("j8").GetInt32()==1&&
+            own.GetProperty("guns").GetProperty("type87v3").GetInt32()==2,"owner may edit held copies");
+        var free=own.GetProperty("global_stock");
+        Assert(free.GetProperty("available").GetProperty("j8").GetInt32()==0&&
+            free.GetProperty("guns").GetProperty("type87v3").GetInt32()==0,"global inventory excludes own hold");
+        var rival=Stock(game.Board("B",start,null));
+        var remaining=new Dictionary<string,int>(fleet.stock);
+        foreach(var id in remaining.Keys)if(id!="j8")fleet.stock[id]=0;
+        fleet.upgrades.Add("tsf_armor");
+        var loan=Stock(game.Team("B",relief,start));
+        Assert(loan.GetProperty("emergency").GetString()==Fleet.Starter&&
+            loan.GetProperty("upgrades").GetArrayLength()==0&&fleet.upgrades.Contains("tsf_armor"),
+            "last held TSF activates the unmodified loan without deleting upgrades");
+        Reject(()=>game.Team("C",new("supply",supply:new("j8",emergency:true)),start));
+        Reject(()=>game.Team("C",new("supply",supply:new(Fleet.Starter,guns:["t87s"],emergency:true)),start));
+        fleet.stock=remaining;
+        var pendingLoan=Stock(game.Board("B",start,null));
+        Assert(pendingLoan.GetProperty("emergency").GetString()==Fleet.Starter,
+            "restocking cannot silently upgrade a confirmed emergency fit");
+        var returned=Stock(game.Team("B",new("supply"),start));
+        Assert(returned.GetProperty("emergency").ValueKind==System.Text.Json.JsonValueKind.Null&&
+            returned.GetProperty("upgrades").GetArrayLength()==fleet.upgrades.Count,
+            "normal aircraft and upgrades return after the loan is released");
+        fleet.upgrades.Remove("tsf_armor");
+        Assert(rival.GetProperty("available").GetProperty("j8").GetInt32()==0&&
+            rival.GetProperty("guns").GetProperty("type87v3").GetInt32()==0,"hangar stock hidden from rival flights");
+        Reject(()=>game.Team("B",new("supply",supply:new("j8")),start));
+        Reject(()=>game.Team("B",new("supply",supply:new("f4",guns:["type87v3"])),start));
+        Reject(()=>game.Team("A",new("supply",supply:new("f4",guns:["type87v3","type87v3","type87v3"])),start));
+        Assert(!game.Hangar("B",key,false,start)&&game.Hangar("A",key,true,start.AddSeconds(20)),"only holder renews");
+        Reject(()=>game.Team("B",last,start.AddSeconds(46)));
+        game.Tick(start.AddSeconds(66));
+        Assert(!game.Hangar("A",key,true,start.AddSeconds(66)),"hard disconnect expires without renewal");
+        var now=start.AddSeconds(67);
+        var fresh=Stock(game.Team("B",last,now)).GetProperty("hold").GetString()!;
+        var replacement=Stock(game.Team("B",last,now)).GetProperty("hold").GetString()!;
+        Assert(!game.Hangar("B",fresh,false,now)&&game.Hangar("B",replacement,false,now),"old cancel cannot release replacement");
+        game.Team("A",last,now);
+        game.Team("A",new("leave"),now);
+        var lead=game.OffersFor("A").Values.First();
+        var proof=Json.Random(32);
+        var shared=System.Text.Json.JsonSerializer.SerializeToElement(game.Team("A",new("share",lead.mission_id,proof:proof),now),Json.Opt);
+        var code=shared.GetProperty("team").GetProperty("code").GetString();
+        game.Team("B",new("join",code:code,proof:proof,peer:2),now);
+        game.Team("B",last,now);
+        game.Team("B",new("leave"),now);
+        var slot=Stock(game.Team("A",last,now)).GetProperty("hold").GetString()!;
+        game.Team("B",new("join",code:code,proof:proof,peer:2),now);
+        var guestHold=Stock(game.Team("B",new("supply",supply:new("f4",guns:["t87s"])),now)).GetProperty("hold").GetString()!;
+        var claim=new Claim(lead.mission_id,lead.file_hash,Json.Random(),hold:slot);
+        Reject(()=>game.Reserve("A",claim with{hold=key},now));
+        var held=game.Reserve("A",claim,now);
+        Assert(held.allocation!.seats.Count==2&&held.allocation.percent==100&&
+            game.Reserve("A",claim,now).sortie==held.sortie,"co-op conversion and claim retry");
+        Assert(!game.Hangar("A",slot,false,now),"hangar cancel cannot free active lease");
+        Reject(()=>game.Team("C",last,now));
+        Assert(!game.Hangar("B",guestHold,true,now),"guest heartbeat ends when the sortie takes its hold");
+        var snapshot=Stock(game.Board("C",now,null));
+        Assert(snapshot.GetProperty("available").GetProperty("j8").GetInt32()==0&&
+            snapshot.GetProperty("guns").GetProperty("type87v3").GetInt32()==0,"claim does not double hold");
+        game.Cancel("A",claim.sortie_id,now);
+        Assert(!game.Hangar("B",guestHold,true,now)&&
+            Stock(game.Board("B",now,null)).GetProperty("guns").GetProperty("t87s").GetInt32()==fleet.guns["t87s"],
+            "a missing guest hold after landing is independent of free inventory");
+        game.Team("C",last,now);
+        game.Team("C",new("supply"),now);
+        game.Team("D",last,now);
+        game.Team("D",new("supply"),now);
+        // Two independent leaders compete for the same last aircraft and gun pair.
+        var first=game.OffersFor("D").Values.First();
+        var second=game.OffersFor("E").Values.First();
+        game.Team("D",new("share",first.mission_id,proof:Json.Random(32)),now);
+        game.Team("E",new("share",second.mission_id,proof:Json.Random(32)),now);
+        var firstId=Stock(game.Team("D",last,now)).GetProperty("hold").GetString()!;
+        Reject(()=>game.Team("E",last,now));
+        Assert(game.Hangar("D",firstId,false,now),"first flight cancels before launch");
+        var secondId=Stock(game.Team("E",last,now)).GetProperty("hold").GetString()!;
+        var launch=new Claim(second.mission_id,second.file_hash,Json.Random(),hold:secondId);
+        var deployed=game.Reserve("E",launch,now);
+        Assert(deployed.allocation!.seats.Count==1,"NPC wings do not reserve player stock");
+        Assert(!game.Hangar("E",secondId,false,now),"late release cannot free a launched flight");
+        Reject(()=>game.Team("D",last,now));
+        Reject(()=>game.Team("D",new("supply",supply:new("f4",guns:["type87v3"])),now));
+        game.Cancel("E",launch.sortie_id,now);
+        game.Team("D",last,now);
+        var nextOffer=game.OffersFor("E").Values.First();
+        var proof2=Json.Random(32);
+        var shared2=System.Text.Json.JsonSerializer.SerializeToElement(game.Team("E",new("share",nextOffer.mission_id,proof:proof2),now),Json.Opt);
+        var code2=shared2.GetProperty("team").GetProperty("code").GetString();
+        game.Team("F",new("join",code:code2,proof:proof2,peer:3),now,stockChoice:true);
+        game.Board("E",now,null,stockChoice:false);
+        Assert(Stock(game.Board("F",now,null)).GetProperty("order_percent").GetInt32()==1,"F7 enabled still needs a hold");
+        var mixed=Stock(game.Team("F",new("supply",supply:new("f4")),now));
+        Assert(mixed.GetProperty("order_percent").GetInt32()==15&&mixed.GetProperty("percent").GetInt32()==30,
+            "wing confirmed, leader personal: independent rates");
+        var sortie=new Claim(nextOffer.mission_id,nextOffer.file_hash,Json.Random());
+        var frozen=game.Reserve("E",sortie,now);
+        game.Board("E",now,null,stockChoice:true);
+        var guest=Stock(game.Board("F",now,null,stockChoice:false));
+        Assert(frozen.allocation!.order_percent==15&&frozen.allocation.seats.ContainsKey(3)&&
+            guest.GetProperty("order_percent").GetInt32()==15&&guest.GetProperty("percent").GetInt32()==30,
+            "both F7 changes after launch preserve the allocation");
+        game.Cancel("E",sortie.sortie_id,now);
+        Console.WriteLine("PASS independent flight leaders, hangar handoff, launch and sortie cancellation");
+        Console.WriteLine("PASS hangar competition, cancel, disconnect expiry, co-op transfer");
+    }
     static void TestGraph(string dir,Config cfg,Scenario original,Dictionary<string,Terrain> maps,Dictionary<string,string> lang,DateTimeOffset start){
         if(original.detachments.Count==0)return;
         if(original.nodes.Values.Any(n=>n.facility!=null)){
@@ -156,7 +274,9 @@ static class Checks {
             var count=c.World.nodes[s.beach].beta;
             Reject(()=>c.Submit("two",Win(b,second) with{beta=1000},start));
             var r1=c.Submit("two",Win(b,second),start);
+            Reject(()=>c.Submit("one",Win(a,first) with{file_hash=new string('0',64)},start));
             var r2=c.Submit("one",Win(a,first),start);
+            Reject(()=>c.Submit("one",Win(a,first) with{file_hash=new string('0',64)},start));
             c.Submit("one",Win(a,first),start);
             var missingRows=System.Text.Json.JsonSerializer.SerializeToElement(c.Board("one",start,null),Json.Opt)
                 .GetProperty("squadrons").GetProperty("units")[1];
@@ -186,7 +306,7 @@ static class Checks {
             Assert(c.OffersFor("one")[s.beach].mission_id!=abort.mission_id,"abort replenishes");
             var board=System.Text.Json.JsonSerializer.SerializeToElement(c.Board("wing",tomorrow,null),Json.Opt);
             Assert(c.World.day==2&&board.GetProperty("offer_day").GetInt32()==1&&
-                board.GetProperty("plans").GetProperty(s.beach).GetProperty("mission_id").GetString()==slow.mission_id,"flight spans midnight");
+                board.GetProperty("briefings").GetProperty(s.beach).GetProperty("mission_id").GetString()==slow.mission_id,"flight spans midnight");
             Assert(board.GetProperty("world").GetProperty("reports").GetArrayLength()==64,"bounded board");
         }
         using(var c=new Campaign(dir,cfg,s,maps,lang,tomorrow)){
@@ -266,7 +386,246 @@ static class Checks {
         }
         Console.WriteLine("PASS final grace, reversal, recovery, replay, expiry and archive");
     }
+    static void CheckParallelOrders(){
+        Assert(Enumerable.Range(0,13).Select(Fleet.Capacity).SequenceEqual(new[]{0,0,0,0,1,2,3,4,5,6,7,7,7}),
+            "four allied sectors open one slot, ten open all seven");
+        var fleet=new Fleet();
+        fleet.Initialize(true);
+        var offers=Enumerable.Range(0,12).ToDictionary(i=>"N"+i,_=>4);
+        fleet.Schedule(offers,Fleet.Capacity(3));
+        Assert(fleet.orders.Count==0,"no orders under four");
+        fleet.Schedule(offers,Fleet.Capacity(12));
+        Assert(fleet.orders.Count==7&&fleet.orders.Select(j=>j.node).Distinct().Count()==7&&
+            fleet.orders.Select(j=>j.reward).Distinct().Count()==7,"one order per location and reward");
+        Assert(fleet.orders.Any(j=>j.kind=="research")&&fleet.orders.Any(j=>j.kind=="supply"),
+            "shared research and supply limit");
+        Assert(!fleet.Schedule(offers,7),"unchanged board polls are stable");
+        foreach(int held in new[]{4,6,10}){
+            var front=Json.Clone(fleet);
+            front.Schedule(offers,Fleet.Capacity(held));
+            var job=front.orders[0];
+            var sortie=new Allocation([],30,front.Ticket(job.node));
+            front.Apply(sortie,job.node,true,4);
+            front.Apply(sortie,job.node,false,4);
+            Assert(front.orders[0].success==1500&&front.orders[0].failure==1500,
+                "territory changes slots only, never flight credit");
+        }
+        var lead=fleet.orders[0];
+        var wing=fleet.orders[1];
+        var a=new Allocation([],100,fleet.Ticket(lead.node));
+        var b=new Allocation([],100,fleet.Ticket(wing.node));
+        fleet.Apply(a,lead.node,true,4);
+        fleet.Apply(b,wing.node,false,4);
+        var partial=fleet.orders[1];
+        Assert(fleet.orders[0].success>0&&fleet.orders[0].failure==0&&partial.failure>0&&partial.success==0,
+            "independent progress on concurrent sorties");
+        fleet=Json.Clone(fleet);
+        fleet.Initialize(true);
+        Assert(fleet.orders.Count==7&&fleet.orders[1]==partial,"parallel orders survive restart");
+        fleet.Schedule(offers,1);
+        Assert(fleet.orders.Count==1&&fleet.paused.Count==6,"territory loss suspends excess work");
+        fleet.Schedule(offers,0);
+        Assert(fleet.orders.Count==0&&fleet.paused.Count==7,"below threshold all jobs pause");
+        fleet=Json.Clone(fleet);
+        fleet.Schedule(offers,7);
+        Assert(fleet.orders.Count==7&&fleet.orders[1].failure==partial.failure,"recapture resumes progress");
+        fleet.Apply(b,wing.node,false,4);
+        Assert(fleet.orders[1].failure==partial.failure,"old reservation cannot settle resumed work");
+        var survivor=fleet.orders[1];
+        var active=new Allocation([],100,fleet.Ticket(survivor.node));
+        var finish=new Allocation([],100,fleet.Ticket(lead.node));
+        for(int i=0;i<20;i++)fleet.Apply(finish,lead.node,true,4);
+        Assert(fleet.orders.Count==6&&fleet.guns[lead.reward]==20,"only one completed reward");
+        fleet.Schedule(offers,7);
+        fleet.Apply(active,survivor.node,true,4);
+        Assert(fleet.orders.Single(j=>j.node==survivor.node).success>0,"other flights keep their tickets");
+        fleet.Schedule(new(){{"only",1}},7);
+        Assert(fleet.orders.Count==1&&fleet.orders[0].grade=="C","small boards honor grade and location limits");
+        var old=Json.Parse<Fleet>("{\"sequence\":8,\"order\":{\"node\":\"N0\",\"reward\":\"old\",\"success\":1200,\"quantity\":12}}");
+        old.Schedule(offers,2);
+        Assert(old.Ticket("N0")==8&&old.orders[0].success==1200,"single-order save and outstanding ticket migrate");
+        Console.WriteLine("PASS Nina shared limit, independent orders, suspension, save migration and stale results");
+    }
+    static void CheckSupply(){
+        CheckParallelOrders();
+        Dictionary<string,double> carry=[];
+        int Step(int amount,bool daily,double weight=1)=>Director.ControlStep(carry,"front",amount,weight,daily);
+        Assert(Step(-10,true)==-15&&Step(-10,false)==-10,"BETA gains apply only to daily advances");
+        Assert(Step(10,false)==3&&Step(10,true)==4&&carry["front"]==0,"human advances retain 35% across turns");
+        Assert(Enumerable.Range(0,20).Sum(_=>Step(1,false))==7,"small victories accumulate");
+        Assert(Step(20,false,.5)==3&&Step(20,false,.5)==4,"flight credit scales before control rounding");
+        var personal=new Fleet{order=new("home","test",6,kind:"research")};
+        var personalFlight=personal.Allocate([],1,[]);
+        personal.Apply(personalFlight,"home",true,1);
+        Assert(personalFlight.percent==1&&personal.order!.success==50,"personal flight earns 1% research credit");
+        var depleted=new Fleet{stock=new(){{Fleet.Starter,0}},guns=new(){{Fleet.StarterGun,0}}};
+        var emergencyFit=new Requisition(Fleet.Starter,[Fleet.Starter],["type87v3"],true);
+        var reliefFlight=depleted.Allocate(new(){{1,emergencyFit},{2,emergencyFit}},2,[]);
+        Assert(reliefFlight.percent==100&&depleted.Available([],[emergencyFit])[Fleet.Starter]==0,
+            "loaners receive flight credit without consuming TSFs");
+        Reject(()=>depleted.Allocate(new(){{1,emergencyFit with{guns=[]}}},1,[]));
+        Reject(()=>depleted.Allocate(new(){{1,emergencyFit with{guns=[Fleet.StarterGun,Fleet.StarterGun]}}},1,[]));
+        Assert(depleted.AvailableGuns([],[emergencyFit])[Fleet.StarterGun]==0,"loan guns do not reserve normal copies");
+        depleted.Losses(reliefFlight,[1,2]);
+        Assert(depleted.stock[Fleet.Starter]==0&&depleted.guns[Fleet.StarterGun]==0,"loan losses leave both inventories intact");
+        Console.WriteLine("PASS emergency aircraft, weapon losses and BETA control");
+        Assert(new[]{1,15,30,40,100}.SequenceEqual(Enumerable.Range(0,5).Select(i=>Fleet.Rate(i,4))),"four human rates");
+        Assert(Fleet.Rate(1,2)==30&&Fleet.Rate(2,2)==100&&Fleet.Rate(0,1)==1,"human seats only");
+        var fleet=new Fleet{stock=new(){{"j8",1}}};
+        var one=fleet.Allocate(new(){{1,new("j8",["j8","j8"])}},2,[]);
+        Assert(one.percent==30&&one.order_percent==15&&one.seats.Count==1,"NPC wings do not dilute mixed order credit");
+        Assert(new[]{1,5,15,30,100}.SequenceEqual(Enumerable.Range(0,5).Select(i=>Fleet.OrderRate(i,4))),
+            "four human Nina rates");
+        Assert(Fleet.OrderRate(0,1)==1&&Fleet.OrderRate(1,1)==100&&Fleet.OrderRate(0,2)==1&&
+            Fleet.OrderRate(2,2)==100&&Fleet.OrderRate(2,3)==15&&Fleet.OrderRate(6,8)==30,"human-only order rates");
+        foreach(var kind in new[]{"research","supply","aircraft","resupply","upgrade"}){
+            var nina=new Fleet{order=new("test","item",6,kind:kind)};
+            var locked=Json.Clone(one);
+            nina.Apply(locked,"test",true,1);
+            nina.Apply(locked,"test",false,1);
+            Assert(nina.order!.success==nina.order.step*15&&nina.order.failure==nina.order.step*15,
+                "Nina credit for "+kind+" on both result bars");
+        }
+        Console.WriteLine("PASS Nina mixed stock 15%, independent war credit, NPC exclusion and save round-trip");
+        Reject(()=>fleet.Allocate(new(){{1,new("j8")},{2,new("j8")}},2,[]));
+        Reject(()=>fleet.Allocate(new(){{1,new("j8",["f14"])}},1,[]));
+        fleet.Losses(one,[2,3]);
+        Assert(fleet.stock["j8"]==1,"NPC loss");
+        Assert(fleet.Losses(one,[1,1])==1,"one inventory loss per peer");
+        Assert(fleet.stock["j8"]==0,"one human loss");
+        fleet.Initialize(true);
+        fleet.Schedule(new(){{"A",1}});
+        var full=new Allocation([],100,0);
+        fleet.Apply(full,"B",true,1);
+        fleet.Apply(one,"A",true,1);
+        Assert(fleet.order!.success==750,"mixed research uses 15% of the 50-point step");
+        for(int i=0;i<4;i++)fleet.Apply(full,"A",false,1);
+        Assert(!fleet.stock.ContainsKey("f14")&&fleet.previous!.failure==10000,"failed delivery");
+        var japan=new Fleet();
+        japan.Initialize(true);
+        Assert(japan.stock["f4"]==60&&japan.stock["f4usa"]==20&&japan.guns["type87v3"]==60,"Japan opening inventory");
+        japan.Schedule(new(){{"A",1}});
+        Assert(japan.order!.kind=="research","research first");
+        for(int i=0;i<5;i++)japan.Apply(full,"B",true,1);
+        Assert(japan.guns.Values.Sum()==140&&japan.order!.success==0,"ordinary victories do not issue guns");
+        var failed=Json.Clone(japan);
+        for(int i=0;i<4;i++)failed.Apply(full,"A",false,1);
+        Assert(failed.guns.Count==3&&failed.guns.Values.Sum()==140,"failed research grants nothing");
+        japan.Apply(full,"A",true,1);
+        Assert(japan.guns.Count==3&&japan.order!.success==5000,"research still locked before completion");
+        japan.Apply(full,"A",true,1);
+        Assert(japan.guns["amws21"]==6&&japan.guns.Values.Sum()==146,"shared research issues only its first batch");
+        var delivery=Json.Clone(japan);
+        delivery.Schedule(new(){{"B",1}});
+        for(int i=0;i<4;i++)delivery.Apply(full with{objective=1},"B",true,1);
+        delivery.Schedule(new(){{"C",1}});
+        Assert(delivery.order!.kind=="supply"&&delivery.order.reward=="amws21","resupply chooses unlocked low stock");
+        var shipment=full with{objective=2};
+        for(int i=0;i<4;i++)delivery.Apply(shipment,"C",false,1);
+        Assert(delivery.guns["amws21"]==6,"failed convoy adds no guns");
+        delivery.guns["amws21"]=0;
+        while(delivery.sequence<=9){
+            delivery.Schedule(new(){{"C",1}});
+            if(delivery.order!.kind=="supply")break;
+            for(int i=0;i<4;i++)delivery.Apply(full with{objective=delivery.sequence},"C",false,1);
+        }
+        Assert(delivery.order?.kind=="supply"&&delivery.order.reward=="amws21","zero inventory retains unlock");
+        var retry=full with{objective=delivery.sequence};
+        delivery.Apply(shipment,"C",true,1);
+        Assert(delivery.order!.success==0,"expired flight cannot credit replacement order");
+        for(int i=0;i<5;i++)delivery.Apply(retry,"C",true,1);
+        Assert(delivery.guns["amws21"]==6,"one resupply batch only");
+        foreach(var (grade,batch) in new[]{(1,6),(2,10),(3,15),(4,20)}){
+            var op=Json.Clone(japan);
+            op.order=new("N","amws21",6,kind:"supply");
+            for(int i=0;i<4;i++)op.Apply(full with{objective=op.sequence},"N",true,grade);
+            Assert(op.guns["amws21"]==6+batch,"difficulty-scaled convoy");
+        }
+        foreach(var (tier,required) in new[]{("C",2),("B",4),("A",7),("S",10)})
+        foreach(var kind in new[]{"research","supply"}){
+            var op=new Fleet{order=new("N","test",6,kind:kind,grade:tier)};
+            if(kind=="supply")op.guns["test"]=0;
+            for(int i=1;i<required;i++){
+                op.Apply(full,"N",true,4);
+                op.Apply(full,"N",false,4);
+            }
+            Assert(op.order!.success==op.order.failure&&op.guns.GetValueOrDefault("test")==0,"no early issue");
+            var defeat=Json.Clone(op);
+            defeat.Apply(full,"N",false,4);
+            defeat.Apply(full,"N",true,4);
+            Assert(defeat.previous!.failure==10000&&defeat.guns.GetValueOrDefault("test")==0&&
+                defeat.guns.ContainsKey("test")==(kind=="supply"),"failure first preserves unlock status");
+            op.Apply(full,"N",true,4);
+            op.Apply(full,"N",false,4);
+            Assert(op.previous!.success==10000&&op.guns["test"]==20,"success first issues exactly one batch");
+        }
+        var mixed=Json.Clone(japan);
+        mixed.order=new("N","amws21",6,kind:"supply");
+        var credit=full with{objective=mixed.sequence};
+        mixed.Apply(credit,"N",true,1);
+        mixed.Apply(credit with{percent=65},"N",true,1);
+        mixed=Json.Clone(mixed);
+        mixed.Apply(credit,"N",true,4);
+        Assert(mixed.guns["amws21"]==14,"82.5 percent C and 17.5 percent S yield eight once");
+        var load=japan.Allocate(new(){{1,new("f4",["f4"],["amws21","amws21"])}},1,[]);
+        japan.Losses(load,[2,1,1]);
+        Assert(japan.guns["amws21"]==4&&japan.stock["f4"]==59,"mounted guns lost once");
+        var saved=Json.Clone(japan);
+        saved.Initialize(true);
+        Assert(saved.stock["f4"]==59&&saved.guns["amws21"]==4,"inventory restart");
+        saved.guns["amws21"]=1;
+        Reject(()=>saved.Allocate(new(){{1,new("f4",guns:["amws21"])},{2,new("j8",guns:["amws21"])}},2,[]));
+        Reject(()=>saved.Allocate(new(){{1,new("f4",guns:["rail99"])}},1,[]));
+        saved.order=new("A","rail99",12,kind:"research",grade:"S");
+        for(int i=0;i<4;i++)saved.Apply(full with{objective=1},"A",true,3);
+        Assert(!saved.guns.ContainsKey("rail99"),"hard cannot deliver S");
+        for(int i=0;i<10;i++)saved.Apply(full with{objective=1},"A",true,4);
+        Assert(saved.guns["rail99"]==20,"S delivery without rank");
+        var legacy=new Fleet{stock=new(){{"f4",2},{"f14",4}},upgrades=["xb_gun_amws21"]};
+        legacy.Initialize(true);
+        Assert(legacy.stock["f4"]==58&&legacy.stock["f14"]==4&&legacy.guns["amws21"]==12,"preview migration");
+        foreach(var (id,grade,wins,batch) in new[]{
+            ("f5","C",2,12),("f14","B",4,8),("t97","A",7,4),
+            ("f22a","S",10,2),("xfj01","S",20,1),("su57_022","S",20,1)})
+        foreach(var kind in new[]{"aircraft","resupply"}){
+            var op=new Fleet{inventory_version=1,order=new("N",id,4,kind:kind,grade:grade)};
+            if(kind=="resupply")op.stock[id]=0;
+            op.Initialize(true);
+            Assert(op.order!.quantity==batch,"rebalance pending preview");
+            for(int i=1;i<wins;i++){
+                op.Apply(full,"N",true,4);
+                op.Apply(full,"N",false,4);
+            }
+            Assert(op.order!.success==op.order.failure&&op.stock.GetValueOrDefault(id)==0,"TSF pending");
+            var lost=Json.Clone(op);
+            lost.Apply(full,"N",false,4);
+            lost.Apply(full,"N",true,4);
+            Assert(lost.previous!.failure==10000&&lost.stock.GetValueOrDefault(id)==0&&
+                lost.stock.ContainsKey(id)==(kind=="resupply"),"failed TSF operation preserves prior research");
+            op.Apply(full,"N",true,4);
+            op.Apply(full,"N",true,4);
+            Assert(op.previous!.success==10000&&op.stock[id]==batch,"one grade-specific TSF batch");
+        }
+        var partial=new Fleet{inventory_version=1,order=new("N","yf23",4,1500,2000,"aircraft","S")};
+        partial.Initialize(true);
+        partial.Apply(full with{percent=30},"N",true,4);
+        Assert(partial.order!.success==1650&&partial.order.failure==2000&&partial.order.quantity==1,"mixed flight and save progress");
+        var tree=new Fleet();
+        tree.Initialize(true);
+        for(int n=0;n<180;n++){
+            tree.Schedule(new(){{"S",4}});
+            var job=tree.order!;
+            Assert(job.reward!="f22a"||tree.stock.ContainsKey("f16w"),"prerequisite");
+            for(int i=0;i<20&&tree.order!=null;i++)tree.Apply(full with{objective=n},"S",true,4);
+            Assert(tree.sequence==n+1,"order completed within twenty full wins");
+        }
+        Assert(tree.guns.Count==18&&tree.stock.Count==48,"all available models and guns reachable without rank");
+        foreach(string reward in new[]{"tsf_armor","gun_damage","tsf_turn","gun_accuracy","tsf_endurance","gun_cadence","tsf_speed"})
+            Assert(tree.upgrades.Count(x=>x==reward)==1,"fleet retrofit once per campaign: "+reward);
+        Console.WriteLine("PASS live fleet, node gun deliveries, rank-free research and migration");
+    }
     public static void Run(string root,Dictionary<string,Terrain> maps,Dictionary<string,string> lang){
+        CheckSupply();
         for(int tier=0;tier<3;tier++)
             Assert(Enumerable.Range(0,100).Count(roll=>Generator.ReaverWave(tier,roll))==5*(tier+1),"four-Reaver probability");
         var hp=Setup.Health(new(){["spitter"]=555});
@@ -330,6 +689,47 @@ static class Checks {
                 after.Checkpoint();
             }
             using(var restored=new Campaign(dir+"-upgrade",cfg with{mode="multiplayer"},s,maps,lang,start))Assert(restored.World.day==1,"persist catalog upgrade");
+            var logistics=cfg with{player_supply=true,mode="multiplayer"};
+            CheckHangar(dir+"-hangar",logistics,s,maps,lang,start);
+            using(var sim=new Campaign(dir+"-fleet",logistics,s,maps,lang,start)){
+                var control=sim.World.nodes.Values.Select(n=>n.control).ToArray();
+                foreach(var n in sim.World.nodes.Values)n.control=0;
+                var disabled=System.Text.Json.JsonSerializer.SerializeToElement(sim.Board("lead",start,null),Json.Opt)
+                    .GetProperty("world").GetProperty("supply");
+                Assert(disabled.GetProperty("capacity").GetInt32()==0&&disabled.GetProperty("orders").GetArrayLength()==0,
+                    "no allied control means no active orders");
+                int idx=0;
+                foreach(var n in sim.World.nodes.Values)n.control=control[idx++];
+                sim.Board("lead",start,null,stockChoice:false);
+                sim.Board("wing",start,null,stockChoice:true);
+                Assert(sim.StockChoice("lead")==false && sim.StockChoice("wing")==true,"token-specific F7 preferences");
+                sim.Board("lead",start,null,stockChoice:true);
+                var fleet=sim.World.fleet!;
+                var target=sim.OffersFor("lead")[fleet.order!.node];
+                var choice=new TeamRequest("supply",supply:new("j8",["j8","j8"],["type87v3","type87v3"]));
+                sim.Team("lead",choice,start);
+                var ticket=new Claim(target.mission_id,target.file_hash,Json.Random());
+                var held=sim.Reserve("lead",ticket,start);
+                sim.Board("lead",start,null,stockChoice:false);
+                Assert(sim.StockChoice("lead")==false && held.allocation!.seats.ContainsKey(1),"F7 changes cannot rewrite the launched flight");
+                Assert(held.allocation!.percent==100&&sim.World.fleet!.Available([held])["j8"]==19,"human hold");
+                var issued=sim.World.fleet!.guns["type87v3"];
+                Assert(sim.World.fleet.AvailableGuns([held])["type87v3"]==issued-2,"two human guns reserved");
+                sim.Submit("lead",new(target.mission_id,target.file_hash,ticket.sortie_id,true,0,0,lost_peers:[2,3]),start);
+                Assert(sim.World.inventory_losses==0 && sim.World.reaver_pressure==0,"only inventory losses increase Reaver odds");
+                Assert(sim.World.fleet!.order!.success==5000&&sim.World.fleet.stock["j8"]==20,"supply settlement");
+                Assert(sim.World.fleet.AvailableGuns([])["type87v3"]==issued,"NPC guns returned");
+                sim.Team("lead",new("supply"),start);
+                var other=sim.OffersFor("lead")[target.node];
+                var id=Json.Random();
+                sim.Reserve("lead",new(other.mission_id,other.file_hash,id),start);
+                var loss=new Result(other.mission_id,other.file_hash,id,false,0,0);
+                var report=sim.Submit("lead",loss,start);
+                sim.Submit("lead",loss,start);
+                Assert(report.delta!.weight<=.01&&sim.World.fleet!.order!.failure==50,"personal credit and replay");
+            }
+            using(var restored=new Campaign(dir+"-fleet",logistics,s,maps,lang,start))
+                Assert(restored.World.fleet!.order!.success==5000,"fleet restart");
             TestMultiplayer(dir+"-multiplayer",cfg,s,maps,lang,start);
             TestRecovery(dir+"-rotation",cfg,s,maps,lang,start);
             if(cfg.scenario=="Japan1998Front"){
@@ -355,12 +755,102 @@ static class Checks {
             using(var c=new Campaign(dir,cfg,s,maps,lang,start)){
                 var offers=c.Offers.Values.ToArray();
                 Assert(offers.Length>=2,"opening");
+                var picture=new Theater(s,c.World);
+                foreach(var plan in offers){
+                    var intel=System.Text.Json.JsonSerializer.SerializeToElement(picture.Intel(plan),Json.Opt);
+                    var sampleSupport=new{
+                        grade="S",changes=new{director=new{sets=new{}},place=new{add=new{
+                            escort=new{kind="flight",count=2},wing=new{kind="flight",count=3},
+                            armor=new{kind="ally",type="mbt",count=3,reserve=true},
+                            battery=new{kind="ally",type="mlrs",count=1}
+                        }}}
+                    };
+                    var changed=plan with{body=Json.Encode(sampleSupport),npc=99,mbt=99,guns=99};
+                    for(int level=0;level<3;level++){
+                        var allied=System.Text.Json.JsonSerializer.SerializeToElement(Theater.Project(changed,level,7000,s.mix),Json.Opt);
+                        Assert(allied.GetProperty("npc").GetInt32()==5 && allied.GetProperty("mbt").GetInt32()==3 &&
+                            allied.GetProperty("reserve_tanks").GetInt32()==3 && allied.GetProperty("guns").GetInt32()==1,
+                            "Rei reads allied deployments at every recon level");
+                        var report=System.Text.Json.JsonSerializer.SerializeToElement(Theater.Project(plan,level,7000,s.mix),Json.Opt);
+                        var types=report.GetProperty("types").EnumerateObject().ToArray();
+                        var signals=report.GetProperty("signatures").GetArrayLength();
+                        Assert(level==2||types.Length==0,"hide exact specialists");
+                        Assert(level==1||signals==0,"partial signatures only");
+                        if(level==1)Assert(report.GetProperty("enemy").GetInt32()==7000,"use survey estimate");
+                        var regular=report.GetProperty("regular").EnumerateObject().ToArray();
+                        Assert(level==2||regular.Length==0,"hide regular estimates");
+                        if(level==2){
+                            using var doc=System.Text.Json.JsonDocument.Parse(plan.body);
+                            var changes=doc.RootElement.GetProperty("changes");
+                            var units=changes.GetProperty("place").GetProperty("add").EnumerateObject().Select(u=>u.Value).ToArray();
+                            var sets=changes.GetProperty("director").GetProperty("sets").EnumerateObject().Select(x=>x.Value).ToArray();
+                            int slots=sets.Sum(x=>x.GetProperty("size").GetInt32()*x.GetProperty("waves").GetInt32());
+                            int herds=units.Where(x=>x.GetProperty("kind").GetString()=="herd").Sum(x=>x.GetProperty("count").GetInt32());
+                            Assert(regular.Length==4&&regular.Sum(x=>x.Value.GetInt32())==slots+herds,"regular BETA projection");
+                            int specialists=units.Where(u=>u.GetProperty("kind").GetString() is "laser" or "heavy" or "big" or "fort")
+                                .Sum(u=>u.TryGetProperty("count",out var amount)?amount.GetInt32():1);
+                            int escorts=sets.Sum(x=>x.TryGetProperty("lasers",out var n)?n.GetInt32()*x.GetProperty("waves").GetInt32():0)
+                                +units.Sum(x=>x.TryGetProperty("lasers",out var n)?n.GetInt32():0);
+                            Assert(types.Sum(t=>t.Value.GetInt32())==specialists+escorts,"specialists including escorts");
+                        }
+                    }
+                    var visibility=s.intelligence==null?2:picture[plan.node].confidence;
+                    int? expected=visibility switch{0=>null,1=>picture[plan.node].estimate,_=>plan.beta};
+                    Assert(intel.GetProperty("enemy").GetRawText()==Json.Encode(expected),"sector intelligence");
+                    Assert((intel.GetProperty("waves").ValueKind==System.Text.Json.JsonValueKind.Number)==(visibility==2),"wave disclosure");
+                    Assert(!intel.TryGetProperty("body",out _)&&!intel.TryGetProperty("seed",out _),"dispatch redaction");
+                }
                 foreach(var p in offers)File.WriteAllText(StatePaths.Under(dir,p.title+".json"),p.body);
                 var gen=new Generator(s,maps,lang,new byte[32]);
                 var remnant=Json.Clone(c.World);
                 foreach(var sector in remnant.nodes.Values)sector.beta=999;
                 Assert(gen.Orders(remnant).Count==0,"small remnants");
                 Assert(gen.Orders(remnant,"pilot").Count==1,"multiplayer remnant sweep");
+                Assert(Generator.ReaverWave(0,5.49m-0.5m) && !Generator.ReaverWave(0,5.50m-0.5m),"fractional Reaver threshold");
+                var templates=new HashSet<string>();
+                foreach(var m in maps.Values.Where(x=>x.attacks.Length>0)){
+                    var pressureWorld=Json.Clone(c.World);
+                    pressureWorld.reaver_pressure=60;
+                    string node=pressureWorld.nodes.Keys.First();
+                    for(int day=1;day<=48 && templates.Count<2;day++){
+                        pressureWorld.day=day;
+                        var trial=gen.Build(pressureWorld,node,pressureWorld.nodes[node],m,"Attack",1,s.costs[1]);
+                        if(!trial.cull)continue;
+                        using var parsed=System.Text.Json.JsonDocument.Parse(trial.body);
+                        var changes=parsed.RootElement.GetProperty("changes");
+                        Assert(parsed.RootElement.GetProperty("grade").GetString()=="S","S rank culling");
+                        var added=changes.GetProperty("place").GetProperty("add").EnumerateObject().Select(x=>x.Value).ToArray();
+                        var specials=added.Where(x=>x.GetProperty("kind").GetString()=="big").ToArray();
+                        Assert(specials.Length==4 && specials.All(x=>x.GetProperty("beta").GetString()=="reaver"),"Reavers only");
+                        Assert(!added.Any(x=>x.GetProperty("kind").GetString() is "heavy" or "laser" or "fort" || x.TryGetProperty("lasers",out _))
+                            && changes.GetProperty("director").GetProperty("sets").GetProperty("flank").GetProperty("lasers").GetInt32()==0,"no Laser escorts on culls");
+                        var marks=changes.GetProperty("events").EnumerateArray()
+                            .Where(x=>x.GetProperty("id").GetString()!.StartsWith("track"))
+                            .Select(x=>x.GetProperty("when").GetProperty("t").GetInt32()).ToArray();
+                        bool pincer=trial.title.Contains("Reaver Pincer");
+                        Assert(marks.Length==4 && marks.Distinct().Count()==(pincer?2:1),"cull contact timing");
+                        var mixed=new Lease("lead",trial,start,Json.Random(),["lead","wing"],
+                            new(){{"lead",1},{"wing",2}},new(new(){{2,"j8"}},50,0));
+                        var personalOnly=new Result(trial.mission_id,trial.file_hash,mixed.sortie,true,0,0,
+                            pilot_rows:[new(1,1,0)],lost_peers:[1,1,8],intercepted:true);
+                        var testWorld=Json.Clone(pressureWorld);
+                        testWorld.fleet=new Fleet();
+                        testWorld.reaver_pressure=0;
+                        var rates=cfg with{reaver_loss_percent=1.25m};
+                        var rejected=Campaign.ApplyReaverParticipation(testWorld,mixed,personalOnly,rates);
+                        Assert(!rejected.intercepted && testWorld.reaver_pressure==2.5m,"personal loss counts twice and cannot cull");
+                        var both=personalOnly with{pilot_rows=[new(1,1,0),new(2,2,0)],lost_peers=[]};
+                        Assert(Campaign.ApplyReaverParticipation(testWorld,mixed,both,rates).intercepted,"stock wing can cull");
+                        foreach(var (won,pyrrhic,expected) in new[]{(false,false,60m),(true,true,59.5m),(true,false,59m)}){
+                            var settlement=Json.Clone(pressureWorld);
+                            var escaped=new Result(trial.mission_id,trial.file_hash,Json.Random(),won,0,0,pyrrhic:pyrrhic,intercepted:true);
+                            var credit=new Director(s).Settle(settlement,trial,escaped);
+                            Assert(credit.cull_complete && settlement.reaver_pressure==expected,"cull reward follows sortie outcome");
+                        }
+                        templates.Add(pincer?"pincer":"sweep");
+                    }
+                }
+                Assert(templates.Count==2,"both Reaver culls");
                 foreach(var m in maps.Values.Where(x=>x.attacks.Length>0)){
                     var id=c.World.nodes.Keys.First();
                     if(c.World.nodes[id].level==0)continue;
@@ -474,7 +964,10 @@ static class Checks {
                 Reject(()=>c.Team("B",new("join",code:code,proof:Json.Random(32)),start));
                 var follower=Board(c.Team("B",new("join",code:code,proof:proof),start));
                 Assert(!follower.GetProperty("team").GetProperty("leader").GetBoolean() &&
-                    follower.GetProperty("plans").EnumerateObject().Single().Value.GetProperty("body").GetString()==a.body,"shared mission");
+                    !follower.GetProperty("plans").EnumerateObject().Any()&&
+                    !follower.GetProperty("briefings").GetProperty(a.node).TryGetProperty("body",out _),"briefing only");
+                Reject(()=>c.Accept("B",Json.Random(),start));
+                Assert(Board(c.Accept("B",a.mission_id,start)).GetProperty("plans").EnumerateObject().Single().Value.GetProperty("body").GetString()==a.body,"shared mission");
                 Reject(()=>c.Reserve("B",Pick(a),start));
                 Reject(()=>c.Reserve("A",two,start));
                 c.Reserve("A",one,start);
