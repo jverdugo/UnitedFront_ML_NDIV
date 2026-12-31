@@ -2,7 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 
 sealed class Generator(Scenario s, Dictionary<string,Terrain> maps, Dictionary<string,string> text, byte[] key) {
-    internal static bool ReaverWave(int priority,int roll)=>roll<(priority switch {
+    internal static bool ReaverWave(int priority,decimal roll)=>roll<(priority switch {
         0=>5, 1=>10, 2=>15, _=>throw new ArgumentOutOfRangeException(nameof(priority))
     });
     public string ServerId=>Sign("UnitedFront/issuer/v1")[..32];
@@ -215,35 +215,61 @@ sealed class Generator(Scenario s, Dictionary<string,Terrain> maps, Dictionary<s
         int depth=bastion[1]<(axis?.start??a)[1]?-1:1;
         // Big BETA can only wake by proximity. Timed herd releases provide the moving waves.
         var rng=new Random(System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(pattern.AsSpan(4)));
-        bool hunters=ReaverWave(priority,rng.Next(100));
+                var objectives=attack?new[]{axis?.screen??relay,axis?.ridge??target,axis?.gate??front}:
+            escort?new[]{axis?.screen??target,relay,drop}:new[]{front,relay,Site("garrison",210,180)};
+        decimal roll=rng.Next(10000)/100m;
+        bool hunters=ReaverWave(priority,roll-w.reaver_pressure);
+        bool cull=hunters && w.reaver_pressure>0 && scripted && attack && !laserRaid;
+        if(cull)grade="S";
+        bool split=cull && pattern[0]%2==0;
+        string template=split?"Reaver Pincer":cull?"Reaver Sweep":ultra?"Laserjagd Ultra":laserRaid?"Laserjagd":kind;
+        // Select separated contact sites outside the initial wake radius.
+        int[] insertion=launch==0?a:axis!.start;
+        static double Distance(int[] x,int[] y)=>Math.Pow(x[0]-y[0],2)+Math.Pow(x[1]-y[1],2);
+        int[][] candidates=[..objectives,flankGate,bastion,relay,target,front,Site("scout",760,-100),Site("cluster",1100,800),Site("garrison",210,180)];
+        var contacts=new List<int[]>();
+        int[] Contact(int[] preferred,int dx,int dz){
+            var choices=candidates.Prepend(preferred).Select(p=>new[]{p[0]+dx,p[1]+dz});
+            double Clearance(int[] p)=>contacts.Append(insertion).Min(q=>Distance(p,q));
+            return choices.FirstOrDefault(p=>Clearance(p)>=1500*1500)??choices.MaxBy(Clearance)!;
+        }
         int big=0;
         int[] Big(string beta,int[] origin,int dx,int dz){
             int[] at=[origin[0]+dx,origin[1]+dz];
-            if(launch!=0 && Math.Pow(at[0]-axis!.start[0],2)+Math.Pow(at[1]-axis.start[1],2)<1200*1200)
-                at=[flankGate[0]+dx,flankGate[1]+dz];
+            if(!ultra || origin!=bastion)at=Contact(origin,dx,dz);
+            contacts.Add(at);
             place["elite"+(++big)]=new{kind="big",beta,at,asleep=true};
             return at;
         }
         int[][] approaches=[flankGate,axis?.ridge??Site("scout",760,-100),axis?.gate??Site("cluster",1100,800)];
         rng.Shuffle(approaches.AsSpan());
         int specialSide=rng.Next(2)==0?-1:1;
-        if(rng.Next(100)<new int[]{1,3,7}[priority])
+        if(!cull && rng.Next(100)<new int[]{1,3,7}[priority])
             Big("tunneler",Offset(specialSide*950,-680),0,0);
         if(ultra)Big("artillery",bastion,360*outward,420*depth);
-        else if(rng.Next(100)<new int[]{12,18,22}[priority]){
+        else if(!cull && rng.Next(100)<new int[]{12,18,22}[priority]){
             int batterySize=rng.Next(1,3);
             for(int i=0;i<batterySize;i++)Big("artillery",approaches[2],i==0?-180:180,420*specialSide);
         }
         if(ultra)Big("fort_laser",bastion,180*outward,160*depth);
-        else if(priority==2&&rng.Next(100)<40)Big("fort_laser",approaches[1],0,-320*specialSide);
+        else if(!cull && priority==2&&rng.Next(100)<40)Big("fort_laser",approaches[1],0,-320*specialSide);
         if(hunters){
             int[] ambush=approaches[rng.Next(1,3)];
-            for(int i=0;i<4;i++)Big("reaver",ambush,(i*2-3)*65,210*specialSide);
+            for(int i=0;i<4;i++){
+                int leg=split && i<2?1:2;
+                int[] pos=Big("reaver",cull?objectives[leg]:ambush,(i*2-3)*65,210*specialSide);
+                if(!cull)continue;
+                int reveal=12+leg*seconds/3;
+                Event("track"+i,Time(reveal),["mark",pos,"R"+(i+1)]);
+                After("contact"+i,"track"+i,new{enter=new{who="flight",at=pos,r=900}},["say","cp_op_move_objective"]);
+            }
+            if(cull)events.Add(new{id="intercepted",after=new[]{"contact0","contact1","contact2","contact3"},
+                when=new{t=0},@do=new object[][]{["packsay","HQ",T("cullContact")]}});
         }
         string[] strains=["spitter","aberrant_alpha","aberrant_brute"];
         var roster=ultra?new[]{1,2}:priority==0?new[]{0}:new[]{0,1,2};
         rng.Shuffle(roster.AsSpan());
-        int kinds=ultra?2:rng.Next(1,roster.Length+1);
+        int kinds=cull?0:ultra?2:rng.Next(1,roster.Length+1);
         int slot=0;
         for(int k=0;k<kinds;k++){
             int i=roster[k];
@@ -293,13 +319,14 @@ sealed class Generator(Scenario s, Dictionary<string,Terrain> maps, Dictionary<s
         var screen=new{label="VANGUARD",start=false,size=screenSize,mix="heavy",
             first=0,every=interval,waves=groups,max_alive=320,max_total=Threshold(screenSize),toward="flight",speed=28};
         int parity=pattern[0]%2;
-        var flank=new{label="LASER ESCORT",start=false,size=flankSize,mix="mixed",lasers=2+priority,
-            first=8+parity*interval,every=2*interval,waves=(groups+1-parity)/2,max_alive=300,max_total=Threshold(flankSize+2+priority),toward="flight",speed=24};
+        int flankLasers=cull?0:2+priority;
+        var flank=new{label=cull?"FLANK":"LASER ESCORT",start=false,size=flankSize,mix="mixed",lasers=flankLasers,
+            first=8+parity*interval,every=2*interval,waves=(groups+1-parity)/2,max_alive=300,max_total=Threshold(flankSize+flankLasers),toward="flight",speed=24};
         Event("flank_on",Time(flankAt),["waves","vanguard","on"],["waves","flank","on"],["urgent","cp_op_flank"]);
         // Standard wave sets allow four Lasers. A one-shot reserve herd can carry a larger group.
         // Choose an interior, normally Laser-free slot. Leave at least one plain flank.
         var slots=Enumerable.Range(1,groups-2).Where(i=>i%2!=parity).ToArray();
-        if(slots.Length>0&&groups-flank.waves>=2&&pattern[1]*100<256*(10+10*priority)){
+        if(!cull && slots.Length>0&&groups-flank.waves>=2&&pattern[1]*100<256*(10+10*priority)){
             int at=flankAt+interval*slots[pattern[2]%slots.Length]+8;
             var route=new[]{front};
             place["spearhead"]=new{kind="herd",at=flankGate,count=80+25*priority,lasers=6+pattern[3]%3,
@@ -311,8 +338,6 @@ sealed class Generator(Scenario s, Dictionary<string,Terrain> maps, Dictionary<s
         }
         Event("supply",Time((escort?120:330)+(connected&&freight?0:90)+Math.Min(60,(line?.supply.metres??0)/40)),["supply_drop",drop,1],["say","cp_op_supply_inbound"]);
         // Three changing fronts. Never take control of a native flight's navigation.
-        var objectives=attack?new[]{axis?.screen??relay,axis?.ridge??target,axis?.gate??front}:
-            escort?new[]{axis?.screen??target,relay,drop}:new[]{front,relay,Site("garrison",210,180)};
         if(laserRaid){
             // Each site activates on its own clock even if the previous site was missed.
             for(int i=0;i<3;i++){
@@ -332,7 +357,7 @@ sealed class Generator(Scenario s, Dictionary<string,Terrain> maps, Dictionary<s
             if(ultra)Event("siege_warning",Time(2*seconds/3-45),["packsay","HQ",T("huntUltra")]);
             Event("heavy_in",Time(10+2*seconds/3),["raise","op_heavy"],["packsay","HQ",T("huntHeavy")]);
             After("heavy_down","heavy_in",Loss("heavy:op_heavy",100),["say","cp_op_success"]);
-        }else if(!wall){
+        }else if(!wall && !cull){
             // Track only this operation's battery, never roaming Lasers or a native nest.
             var nest=axis?.ridge??Site("cluster",1100,800);
             // The native Sakaigawa line has linked herds across the central ridges.
@@ -378,7 +403,8 @@ sealed class Generator(Scenario s, Dictionary<string,Terrain> maps, Dictionary<s
             if(leg>0)Event("retire"+leg,Time(11+leg*seconds/3),["waves","sector"+(leg-1),"off"]);
             if(scripted){
                 actions.Add(["mark",point,laserRaid?$"SITE {leg+1}":$"WP {leg+1}"]);
-                if(laserRaid)actions.Add(["objective",leg==2?T("huntExit",priority+2):T("huntTarget",leg+1,priority+2)]);
+                if(cull)actions.Add(["objective",T("cullOrder")]);
+                else if(laserRaid)actions.Add(["objective",leg==2?T("huntExit",priority+2):T("huntTarget",leg+1,priority+2)]);
                 else if(!escort)actions.Add(["objective",attack?T("sweep",quota,seconds/60):T("sectorHold",seconds/60)]);
             }
             Event("phase"+leg,Time(12+leg*seconds/3),actions.ToArray());
@@ -437,10 +463,11 @@ sealed class Generator(Scenario s, Dictionary<string,Terrain> maps, Dictionary<s
         }
         var signature=Json.Encode(new{w.campaign,w.deadline,w.day,id,priority,cost,seed,kind,m,changes});
         var uid=Sign(stream==null?signature:stream+"|"+signature)[..32];
-        var title=$"UnitedFront P{3-priority} {n.name} {(ultra?"Laserjagd Ultra":laserRaid?"Laserjagd":kind)} {uid[..12]}";
+        var title=$"UnitedFront P{3-priority} {n.name} {template} {uid[..12]}";
+        if(cull&&title.Length>60)title=$"UnitedFront P{3-priority} {id} {template} {uid[..12]}";
         if(ultra&&title.Length>60)title=$"UnitedFront P1 {id} Laserjagd Ultra {uid[..12]}";
         var body=Json.Encode(new{format="ndiv.variant.1",title,seed,m.@base,m.zone,grade,changes,
             _uf=new{server_id=ServerId,war_id=w.campaign,expires_at=w.deadline.ToUnixTimeMilliseconds(),campaign=w.campaign,mission=uid,issuer="united-front-service",node=id,day=w.day}});
-        return new(id,kind,n.level,priority,cost,guns,npc,tanks,n.beta,groups,seconds,seed,w.turn,title,uid,Json.Digest(body),body,m.id,w.day,w.deadline.ToUnixTimeMilliseconds(),cap,wallDelivery);
+        return new(id,kind,n.level,priority,cost,guns,npc,tanks,n.beta,groups,seconds,seed,w.turn,title,uid,Json.Digest(body),body,m.id,w.day,w.deadline.ToUnixTimeMilliseconds(),cap,wallDelivery,cull);
     }
 }

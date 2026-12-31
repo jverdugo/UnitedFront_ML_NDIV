@@ -37,6 +37,16 @@ jobs:
           $manifest = Get-Content Client/mods/united_front/mod.json -Raw | ConvertFrom-Json
           if ($manifest.game_version -ne '0.8') { throw 'Player package must target NDIV 0.8.x' }
           $engine = [xml](Get-Content Engine/UnitedFront.csproj -Raw)
+          $checks = @{
+            'Engine/Setup.cs' = 'Release="{0}"'
+            'Client/UnitedFront/Connections.gd' = 'const RELEASE="{0}"'
+            'Tools/Installer/Setup.cs' = 'Target="{0}"'
+            'Engine/Setup/index.html' = 'id="minimumMod" readonly value="{0}"'
+          }
+          foreach ($file in $checks.Keys) {
+            if (!(Get-Content $file -Raw).Contains(($checks[$file] -f $version))) { throw "Release mismatch in $file" }
+          }
+          if ($manifest.version -ne $version) { throw 'Player version mismatch' }
           if ($engine.Project.PropertyGroup.Version -ne $version) { throw 'Version mismatch' }
           if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") { throw 'Unexpected tag' }
           $client = Get-Content Client/UnitedFront/connection.json -Raw | ConvertFrom-Json
@@ -162,4 +172,4 @@ jobs:
           unzip -p "UnitedFront_MM05_Companion_$GITHUB_REF_NAME.zip" mod.json | cmp - UnitedFront-Manager/mods/united_front/mod.json
           sha256sum UnitedFront-Setup.exe > UnitedFront-Setup.exe.sha256
           sha256sum *.zip UnitedFront-Setup.exe > SHA256SUMS.txt
-          gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease --title "UnitedFront $GITHUB_REF_NAME" --notes "Requires NDIV 0.8.x. Download UnitedFront-Setup.exe separately or use the Mod ZIP. Hosts and solo players also need a Server ZIP. Back up state and retain your campaign ID and rules. Updated installer for long paths. Combat targets are 10, 12 and 15 minutes. F7 adds guest nickname display and optional director HP for special BETA. Manager 0.5 users extract MM05_Scripts manually and import only MM05_Companion. Manager 0.6 users import the Manager ZIP. [HP settings](https://github.com/$GH_REPO/blob/$GITHUB_REF_NAME/docs/BETA-HEALTH.md) [Installation](https://github.com/$GH_REPO/blob/$GITHUB_REF_NAME/docs/INSTALLATION.md) · [Changes](https://github.com/$GH_REPO/blob/$GITHUB_REF_NAME/CHANGELOG.md)." *.zip UnitedFront-Setup.exe UnitedFront-Setup.exe.sha256 SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease --title "UnitedFront $GITHUB_REF_NAME" --notes "Requires NDIV 0.8.x including 0.8.1. Use matching $GITHUB_REF_NAME player and director builds. Finish flights and back up state before upgrading. Players can use UnitedFront-Setup.exe or the Mod ZIP. Hosts and solo players also need a Server ZIP. Includes the new F7 layout, F9 briefings, TSF Supply and pilot credential migration. Manager 0.5 users extract MM05_Scripts and import MM05_Companion. Manager 0.6 users import the Manager ZIP. [Installation](https://github.com/$GH_REPO/blob/$GITHUB_REF_NAME/docs/INSTALLATION.md) · [Changes](https://github.com/$GH_REPO/blob/$GITHUB_REF_NAME/CHANGELOG.md)." *.zip UnitedFront-Setup.exe UnitedFront-Setup.exe.sha256 SHA256SUMS.txt

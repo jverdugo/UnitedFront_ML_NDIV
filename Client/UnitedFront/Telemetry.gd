@@ -95,6 +95,7 @@ func feed(line,plans):
 		var event=fields[2]
 		if event=="_watch": report.watch=true
 		if event.begins_with("ufgun"): report["mlrs"]=maxi(report.get("mlrs",0),event.substr(5).to_int())
+		if event=="intercepted": report["intercepted"]=true
 		if event=="contact": started=true
 		if event.begins_with("kya"): report.mbt=maxi(report.mbt,event.substr(3).to_int())
 		if event in ["bonus","setback","arrived","fallback","regroup","salvaged","overrun"]:
@@ -108,6 +109,7 @@ func read_rows(rows,grade,slot,peers={}):
 	var kills=0
 	var seen={}
 	var individual=[]
+	var losses=[]
 	for row in rows:
 		if not row is Array or row.size()<11 or not (row[0] is int or row[0] is float) or seen.has(int(row[0])): continue
 		seen[int(row[0])]=true
@@ -115,8 +117,12 @@ func read_rows(rows,grade,slot,peers={}):
 		if row[0]==slot: report.personal_kills=int(row[3])
 		var peer=1 if row[0]==slot else peers.get(int(row[0]),0)
 		if peer>0 and individual.size()<8:
+			# The native debrief stores survival in column 2. Only seats mapped
+			# to human peers can spend player inventory, including a rescued pilot's hull.
+			if row[2] is bool and not row[2] and not losses.has(peer): losses.append(peer)
 			individual.append({"peer":peer,"slot":int(row[0]),"kills":maxi(0,int(row[3]))})
 	if not seen.has(slot): return
+	report["lost_peers"]=losses
 	report.pilot_rows=individual
 	report.wing_rows=seen.size()
 	report.flight_kills=mini(report.sector_limit,maxi(report.flight_kills,kills))

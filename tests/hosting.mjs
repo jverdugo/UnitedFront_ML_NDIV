@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { spawn, execFileSync } from 'node:child_process'
-import { existsSync, readdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, readdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { resolve, join } from 'node:path'
 import { once } from 'node:events'
@@ -47,14 +47,14 @@ const admin=(path='',body,source=origin)=>fetch(origin+'/manage'+path,{
   method:body?'POST':'GET',body:JSON.stringify(body)
 })
 function board(token,version){
-  if(typeof version!=='string')version='0.93.0'
+  if(typeof version!=='string')version=release
   return new Promise((resolve,reject)=>{
     https.get('https://127.0.0.1:15443/v1/board',{
       ca:readFileSync(file('cert.pem')),headers:{Authorization:'Bearer '+token,...(version?{'X-UF-Client':version}:{})}
     },res=>{
       if(version && [200,409].includes(res.statusCode)){
         assert.equal(res.headers['x-uf-director'],release)
-        assert.equal(res.headers['x-uf-min-client'],'0.93.0')
+        assert.equal(res.headers['x-uf-min-client'],release)
       }
       res.resume();resolve(res.statusCode)}).on('error',reject)
   })
@@ -63,7 +63,7 @@ function request(token,path,body,compress=false){
   return new Promise((resolve,reject)=>{
     const req=https.request('https://127.0.0.1:15443/v1/'+path,{
       ca:readFileSync(file('cert.pem')),method:body?'POST':'GET',
-      headers:{...(token==='guest.register'?{'X-UF-Register':'2'}:{}),'X-UF-Client':'0.93.0',...(compress?{'Accept-Encoding':'gzip'}:{}),Authorization:'Bearer '+token,'Content-Type':'application/json'}
+      headers:{...(token==='guest.register'?{'X-UF-Register':'2'}:{}),'X-UF-Client':release,...(compress?{'Accept-Encoding':'gzip'}:{}),Authorization:'Bearer '+token,'Content-Type':'application/json'}
     },res=>{
       const parts=[]
       res.on('data',chunk=>parts.push(chunk))
@@ -90,8 +90,8 @@ try {
   assert.equal(online.rules.days,90)
   assert.equal(online.director.mode,'multiplayer')
   assert.equal((await admin('/save',{...current,director:{...current.director,final_minutes:-1}})).status,400)
-  assert.equal(current.minimumClientVersion,'0.91.2')
-  assert.equal((await admin('/save',{...current,minimumClientVersion:future})).status,400)
+  assert.equal(current.minimumClientVersion,release)
+  for(const minimumClientVersion of ['0.101.1',future]) assert.equal((await admin('/save',{...current,minimumClientVersion})).status,400)
   assert.equal(current.telemetryEnabled,false)
   assert.equal(current.telemetryMinutes,30)
   for(const telemetryMinutes of [0,1441])
@@ -115,12 +115,19 @@ try {
   await stop()
   await start(false)
   const solo=readFileSync(file('solo.token'),'utf8')
+  assert.equal(readFileSync(file('solo-15088.token'),'utf8'),solo)
   assert.deepEqual(await Promise.all([one,two,old,revoked,solo].map(board)),[200,200,401,401,401])
   for(let i=1;i<30;i++) assert.equal(await board(one),200)
   assert.equal(await board(one),429)
   assert.equal(await board(two),200)
   await stop()
+  const savedSettings=JSON.parse(readFileSync(file('settings.json'),'utf8'))
+  savedSettings.minimumClientVersion='0.101.1'
+  writeFileSync(file('settings.json'),JSON.stringify(savedSettings))
   await start(true)
+  const upgraded=(await (await admin()).json()).current
+  assert.equal(upgraded.minimumClientVersion,release)
+  assert.equal(upgraded.director.campaign,current.director.campaign)
   assert.equal((await admin('/save',current)).status,200)
   const legacy='guest.'+randomSecret()
   assert.equal(current.allowGuests,false)
@@ -130,7 +137,9 @@ try {
   await start(false)
   assert.equal(await board(two,''),409)
   assert.equal(await board(two,'0.91.1'),409)
-  assert.equal(await board(two,'0.93.10'),200)
+  assert.equal(await board(two,'0.101.1'),409)
+  assert.equal(await board(two,future),409)
+  assert.equal(await board(two,release),200)
   assert.equal(await board(two,'broken'),409)
   assert.equal(await board('guest.short'),401)
   assert.equal(await board(legacy),401)
@@ -138,8 +147,12 @@ try {
   assert.match(guest,/^pilot2[.][a-f0-9]{32}[.][a-f0-9]{64}[.][a-f0-9]{64}$/)
   assert.equal(await board(guest),200)
   assert.equal((await fetch('http://127.0.0.1:15088/v1/board',{headers:{Authorization:'Bearer '+guest}})).status,401)
-  const plans=(await request(one,'board')).data.plans
-  const mission=Object.values(plans)[0]
+  const intel=(await request(one,'board')).data
+  assert.deepEqual(intel.plans,{})
+  const offer=Object.values(intel.briefings)[0]
+  assert.equal(offer.body,undefined)
+  const mission=(await request(one,'accept',{action:'accept',mission_id:offer.mission_id})).data.plans[offer.node]
+  assert.equal(offer.rank,JSON.parse(mission.body).grade)
   const proof=randomSecret()
   const host=await request(one,'team',{action:'share',proof,mission_id:mission.mission_id})
   assert.equal(host.status,200)
@@ -149,7 +162,8 @@ try {
   const wing=await request(guest,'team',{action:'join',code,proof})
   assert.equal(wing.status,200)
   assert.equal(wing.data.team.members,2)
-  assert.deepEqual(Object.values(wing.data.plans),[mission])
+  assert.deepEqual(wing.data.plans,{})
+  assert.deepEqual(Object.values((await request(guest,'accept',{action:'accept',mission_id:mission.mission_id})).data.plans),[mission])
   const claim={mission_id:mission.mission_id,sortie_id:'a'.repeat(32),file_hash:mission.file_hash}
   assert.equal((await request(guest,'claim',claim)).status,409)
   assert.equal((await request(one,'claim',claim)).status,200)
@@ -190,14 +204,17 @@ try {
   assert.equal(first.mode,'multiplayer')
   assert.notEqual(first.war_id,after.war_id)
   assert.equal(first.war_id,second.war_id)
-  const a=first.plans[mission.node], b=second.plans[mission.node]
+  const pick=async (token,board)=>(await request(token,'accept',{action:'accept',mission_id:board.briefings[mission.node].mission_id})).data
+  const a=(await pick(one,first)).plans[mission.node]
+  const chosen=await pick(two,second)
+  const b=chosen.plans[mission.node]
   assert.notEqual(a.mission_id,b.mission_id)
   const ticket=(p,id)=>({mission_id:p.mission_id,file_hash:p.file_hash,sortie_id:id.repeat(32)})
   const ta=ticket(a,'c'),tb=ticket(b,'d')
   assert.equal((await request(two,'claim',ta)).status,409)
   assert.equal((await request(one,'claim',ta)).status,200)
-  const compact=await request(two,'board?known='+second.rev,undefined,true)
-  assert.equal(compact.data.rev,second.rev)
+  const compact=await request(two,'board?known='+chosen.rev,undefined,true)
+  assert.equal(compact.data.rev,chosen.rev)
   assert.equal(compact.data.world,undefined)
   const full=await request(two,'board',undefined,true)
   assert.ok(full.gzip && full.size<full.raw)
@@ -211,7 +228,7 @@ try {
   assert.equal(settled.data.delta.kills,1)
   assert.equal(settled.data.delta.weight,0.5)
   const next=(await request(two,'board')).data
-  assert.notEqual(next.plans[mission.node].mission_id,b.mission_id)
+  assert.notEqual(next.briefings[mission.node].mission_id,b.mission_id)
   assert.equal(next.world.report_count,1)
   // A deliberately invalid TLS record must count without recording peer data.
   await new Promise(resolve=>{

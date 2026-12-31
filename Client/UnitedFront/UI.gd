@@ -50,13 +50,17 @@ func allowed():
 	var joined=roster is Dictionary and roster.has(net.get("my_slot"))
 	return permitted(sc.scene_file_path,pilots.get("campaign"),pilots.get("campaign_replay"),ready,network_base,online,joined)
 
-func _process(_dt):
+func _process(dt):
 	# Remember a network lobby even when the map is closed. A disconnect
 	# must not turn the same lobby into an offline Sorties session.
 	var sc=get_tree().current_scene
 	if not panel.visible and (not is_instance_valid(sc) or sc.scene_file_path!=BASE or (network_base and last_scene==sc.get_instance_id())): return
 	var ok=allowed()
 	if panel.visible and (not ok or opened_in!=last_scene): panel.hide()
+	if panel.visible and viewer!=null and viewer.officer>=0:
+		var frame=floori(viewer.briefing_time*40)
+		viewer.briefing_time+=dt
+		if floori(viewer.briefing_time*40)!=frame: panel.queue_redraw()
 
 func _input(e):
 	# Connections owns both shortcuts until a live board is available.

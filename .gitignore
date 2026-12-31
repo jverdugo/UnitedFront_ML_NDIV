@@ -85,3 +85,9 @@ known_hosts
 **/uf-survey-*/
 Tools/Survey/output/
 Tools/Survey/cache/
+
+# Local validation profiles and mission review copies
+/work/
+**/uf_review/
+**/uf_*.json
+**/connection.local.*

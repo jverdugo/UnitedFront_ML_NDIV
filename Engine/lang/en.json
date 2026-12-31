@@ -54,6 +54,8 @@
   "retreat": "PRIMARY LOST - REGROUP AT REAR POST",
   "huntUltra": "Site 3 fortified! Fort-Laser, Artillery and Aberrants ahead.",
   "huntBattery": "Destroy the marked Laser battery",
+  "cullOrder": "Reaver cull / intercept R1-R4 within 900 m when marked",
+  "cullContact": "Reaver cull complete / continue primary mission",
   "huntStart": "3 batteries + 1 Heavy / hold %d min / fallback %d flight kills",
   "huntTarget": "SITE %d/3 / DESTROY %d LASERS",
   "huntExit": "SITE 3/3 / %d LASERS + 1 HEAVY LASER",

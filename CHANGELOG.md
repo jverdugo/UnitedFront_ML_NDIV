@@ -1,10 +1,43 @@
 # Changelog
 
-## Unreleased
+## 0.102.0 — release candidate
 
-- **F9 → Rei** briefs the selected mission in English or Spanish. Fog of war controls the strength estimates and special BETA sightings she can share. [How to read the briefing](docs/ATLAS.md#reis-mission-briefing)
+- Upgrade the War Director and client together. Both require exactly 0.102.0. Setup automatically applies this requirement to older settings. Back up your state and finish active sorties before switching.
+- Windows Setup targets the matching 0.102.0 player ZIP for NDIV 0.8.x, including 0.8.1. Solo players also need the Windows director.
+- Hosted guests exchange an existing identity once on the same director. F9 highlights the pilot identified by the server. Keep the saved guest profile during the update.
+- Specialist encounters vary by approach. Four-Reaver ambushes roll once per mission at 5%, 10% and 15% for P3, P2 and P1.
+
+- **F9 → Rei and Nina** now show the speaker’s name and dialogue in a dedicated panel below the portrait and controls. Longer reports wrap to fit. [Dialogue display checks](docs/ATLAS.md#dialogue-display-checks)
+
+- **F9 → Rei** now reads [allied support](docs/ATLAS.md#allied-support) from the generated mission at every intelligence level. Tanks earned through a bonus objective appear separately as **Reserve tanks**.
+
+- **F7** now groups [connection settings](docs/INSTALLATION.md#connect-to-a-war-director) into three columns. Smaller windows switch to two columns or one. The action buttons stay visible while you scroll.
+
+- **F8** belongs to the companion Research Tree. Open **F9 → Nina → TSF Supply** for campaign equipment. The Director bridge leaves the research window on your personal account.
+
+- The client starts offline by default. In **F7**, select **Test & connect** or enable [automatic connection on startup](docs/INSTALLATION.md#connect-to-a-war-director). Disconnect before changing **Use War Director stock**.
+
+- Nina now uses a separate research and supply rate. With one of two human pilots on confirmed Director stock, orders earn 15% and war effort stays at 30%. Personal-only flights keep 1%. NPCs do not count. F7, F8 and F9 show the rates. Update the client and Director together. [Flight credit](docs/TSF-SUPPLY.md#flight-credit)
+
+- Added two S-rank [Reaver culls](docs/INSTALLATION.md#reaver-culling). TSF losses raise campaign-wide Reaver odds. Successful culls lower them once per flight. Hosts can [tune the rates](docs/CONFIGURATION.md#reaver-rates).
+- The director remembers each pilot’s F7 stock choice and uses the confirmed launch loadout for culling credit and loss penalties.
+
+- **F7** now lets you set a nickname before connecting in every mode, including local and LAN games. The director remembers it when you reconnect as the same pilot during the same war.
+
+- **F9 → Rei** now estimates regular BETA by class and counts special BETA, including Laser escorts, on confirmed missions. Fog of war hides the breakdown at lower intelligence levels. [Reading the projection](docs/ATLAS.md#reis-mission-briefing)
 - **F9 → Nina** shows free TSFs and guns, research and supply locations, and order progress. Eligible orders link to Rei’s briefing.
 - Artists can [replace the officer portraits and backgrounds](docs/OFFICER-ART.md).
+
+### Hangar and flight credit
+
+- **F7 → Use War Director stock** saves your equipment preference. Select a TSF in Nina’s supply dialog and confirm before launch. Flights using only personal equipment keep 1% credit. [Flight credit](docs/TSF-SUPPLY.md#flight-credit)
+- After launch, guests now see **Reservation closed** when a hangar reservation ends. A delayed renewal cannot clear a newer reservation. The inventory warning is reserved for aircraft and gun shortages.
+- If every TSF is in use, reserved or lost, Nina offers an unmodified Japanese F-4J with one base Type 87, even when gun stock is empty.
+
+### Campaign board
+
+- In player-supply campaigns, humans earn 35% of normal positive control gains. BETA advances at 1.5× its normal daily rate. Territory changes Nina’s slot count without changing flight credit.
+- Clients verify mission files at launch and debrief. The Director checks claims and repeated results after restart. [Mission validation](docs/API.md#mission-file-validation)
 
 - Hosted guests receive a director-issued credential. F7 remembers it per server. Existing guest pilots can exchange their previous credential once to keep their current campaign record. [Upgrade instructions](docs/HOSTING.md#guest-access)
 - F9 identifies your pilot from the director’s roster. Renaming a pilot keeps their personal results and squadron membership. [Pilot records](docs/ATLAS.md#tsf-squadrons)

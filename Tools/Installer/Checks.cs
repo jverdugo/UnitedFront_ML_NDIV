@@ -23,7 +23,7 @@ class Checks {
                     zip.CreateEntry("UnitedFront/UI.gd");
                     zip.CreateEntry(name);
                 }
-                try{Install.Unpack(bytes.ToArray(),"v0.101.1");throw new Exception("Invalid ZIP accepted");}
+                try{Install.Unpack(bytes.ToArray(),"v0.102.0");throw new Exception("Invalid ZIP accepted");}
                 catch(InvalidDataException e){Assert(e.Message.StartsWith("Unexpected or duplicate"),"ZIP rejected at manifest");}
             }
         }
@@ -31,6 +31,7 @@ class Checks {
         Reject(()=>Install.RequireGame(0,9));
         Reject(()=>Install.RequireGame(1,8));
         Install.RequireGame(0,8);
+        Assert(Install.Target=="0.102.0","installer target");
         var exe=Path.Combine(root,"NDIV.exe");
         File.WriteAllBytes(exe,new byte[0]);
         Reject(()=>Install.Root(root));
@@ -39,6 +40,9 @@ class Checks {
         Console.WriteLine("PASS 0.8.x only, reject missing version and unsupported branches");
         Assert(Install.Root(Path.Combine(root,"NDIV.exe"))==root,"NDIV path");
         var legacy=enc.GetBytes("[autoload]\nXinbaResearch=\"res://NDIV_Research/Pilot.gd\"\nFrameStats=\"res://NDIV_Performance/Flight.gd\"\nOther=\"res://other.gd\"\n[other]\nFrameStats=\"res://NDIV_Performance/Flight.gd\"\n");
+        var reversed=enc.GetBytes("[autoload]\n"+Install.MainEntry+"\n"+Install.Ui+"\nXinbaResearch=\"res://NDIV_Research/Pilot.gd\"\n");
+        var repaired=enc.GetString(Install.Merge(reversed));
+        Assert(repaired.IndexOf("XinbaResearch")<repaired.IndexOf(Install.Ui)&&repaired==enc.GetString(Install.Merge(enc.GetBytes(repaired))),"standalone installed last");
         var clean=enc.GetString(Install.Merge(legacy,true));
         var loader="[autoload]\r\nXinbaModules=\"res://XinbaModules.gd\"\r\nMods=\"*res://Xinba420/Start.gd\"\r\n";
         var expected=loader+Install.Ui+"\r\n"+Install.MainEntry+"\r\n";
@@ -59,6 +63,22 @@ class Checks {
         Console.WriteLine("PASS config merge, missing sections, BOM, idempotence, game selection");
         string tag;
         var files=args.Length>0?Install.Unpack(File.ReadAllBytes(args[0]),null):Install.Download(out tag);
+        Assert(Install.VersionOf(n=>files[n]).ToString()==Install.Target,"matching installer and client");
+        using(var bytes=new MemoryStream()){
+            using(var zip=new System.IO.Compression.ZipArchive(bytes,System.IO.Compression.ZipArchiveMode.Create,true)){
+                foreach(var pair in files){
+                    var data=pair.Value;
+                    if(pair.Key==Install.Mod||pair.Key.EndsWith("/active.json")||pair.Key.EndsWith("/Connections.gd"))
+                        data=enc.GetBytes(enc.GetString(data).Replace(Install.Target,"0.101.1"));
+                    using(var output=zip.CreateEntry(pair.Key).Open())output.Write(data,0,data.Length);
+                }
+            }
+            Reject(()=>Install.Unpack(bytes.ToArray(),"v0.101.1"));
+        }
+        Console.WriteLine("PASS reject previous client package");
+        Assert(files.Keys.Count(k=>k.StartsWith("UnitedFront/icons/"))==14,"officer images");
+        Assert(Install.Required.Contains("UnitedFront/icons/rei.png"),"required officer image");
+        Console.WriteLine("PASS required officer artwork");
         var oldManifest=enc.GetBytes(enc.GetString(files[Install.Mod]).Replace("\"0.8\"","\"0.7\""));
         Reject(()=>Install.VersionOf(n=>n==Install.Mod?oldManifest:files[n]));
         Reject(()=>Install.VersionOf(n=>n.Contains("/options/")?null:files[n]));
@@ -84,6 +104,11 @@ class Checks {
         var backup=Install.Apply(root,files,original,testBackups);
         Assert(File.ReadAllBytes(Path.Combine(backup,Install.Config)).SequenceEqual(original),"backup");
         Assert(Install.Apply(root,files,files[Install.Config],testBackups)=="","no-op");
+        var portrait=Path.Combine(root,"UnitedFront","icons","rei.png");
+        File.Move(portrait,portrait+".missing");
+        Install.Inspect(root,out ok);
+        Assert(!ok,"missing portrait flagged");
+        File.Move(portrait+".missing",portrait);
         var broken=new Dictionary<string,byte[]>{{"UnitedFront/Connections.gd",enc.GetBytes("broken")}};
         try{Install.Apply(root,broken,files[Install.Config],testBackups);throw new Exception("expected rollback");}catch(IOException){}
         Install.Inspect(root,out ok);

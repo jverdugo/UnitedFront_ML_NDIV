@@ -2,7 +2,7 @@
 
 ## TSF squadrons
 
-1. Connect in **F7**. The director assigns an anonymous alias and places you in **Squadronless**. Save a unique nickname of 2–20 characters or clear the field and save to return to an alias. Your current name, record and last deployment are visible to other players in this war.
+1. Open **F7** in any connection mode, including local and LAN. Enter a unique nickname of 2–20 characters before connecting. The client sends your edit after connecting. Leave the field untouched to keep your existing name or receive an anonymous alias as a new pilot. New pilots start in **Squadronless**. Your current name, record and last deployment are visible to other players in this war.
 2. In **F9**, select **TSF Squadrons** at the top left. Select a card to inspect its pilots and results. Press **+** to join or transfer immediately. Your unit is green. Press **−** to return to **Squadronless**. Select the Squadronless button above the cards to browse independent pilots. Finish any reserved flight before editing your profile.
 3. Choose **Back to map** at the top left or press **Esc** to return. Select **Show last sector** to return to the map. Green TSF numbers mark each squadron’s latest recorded engagement. Select the sector to see who flew there. A pilot can remain on the last crew list after leaving until the squadron flies again.
 
@@ -10,7 +10,7 @@ The win rate divides wins by recorded engagements. A shared flight counts once p
 
 Each member shows **Last flight kills** and **Kills / scored flights**. For example, 120 / 3 means 120 personal kills across three matched results. A dash means the host could not match a result, while 0 means a confirmed zero. NPC kills remain in the campaign flight total. The player board skips unmapped seats and seats observed to change occupants, so a disconnect can cost the pilot credit for that flight. Use matching builds and join the shared operation before launch. Discarded operations give no credit. Changing squadrons preserves personal results and leaves previous unit credit in place.
 
-**Unreleased pilot tracking** — F9 uses the director’s personal roster flag to highlight your row and locate your squadron. Older boards fall back to the nickname. To rename your pilot, save the new name in F7 between flights and check your F9 results. Clearing the name restores an anonymous alias. A new campaign resets the board. [Hosted guest migration](HOSTING.md#guest-access)
+To verify a change, check your highlighted row in **F9 → TSF Squadrons**. Reconnect to the same director as the same pilot during this war. F7 and the roster should show the saved name. Between flights, use **Save nickname** in F7 to rename your pilot or save a blank field to restore an anonymous alias. A new campaign resets the board. [Hosted guest migration](HOSTING.md#guest-access)
 
 Membership is independent of the multiplayer lobby. Setting a custom nickname is optional. These controls require a director that supports squadrons.
 
@@ -128,17 +128,48 @@ The kyoto98 template loads Kyoto98.json. Coastlines are adapted from Natural Ear
 
 ## Reading F9
 
+### Officer dialogue
+
+Select **Rei** or **Nina** to replace the lower map summary with a dialogue panel. The officer’s name and animated waveform appear beneath her portrait. Rei uses cyan and Nina uses gold. An orange line flags urgent reports or low stock.
+
+Rei’s mission header sits above her spoken report. Nina’s updates appear beside her name while you browse inventory and orders. Long messages wrap inside the panel. Press **Esc** to restore the map summary or **F9** to close the board.
+
+### Dialogue display checks
+
+An isolated NDIV 0.8.1-alpha session used the installed F9 script, a saved briefing and sample supply data. Both officers passed in English and Spanish at each resolution.
+
+| Game resolution | Rei | Nina |
+| --- | --- | --- |
+| 1024 × 768 | Pass | Pass |
+| 1280 × 720 | Pass | Pass |
+| 1920 × 1080 | Pass | Pass |
+| 2560 × 1440 | Pass | Pass |
+
+All 16 captures showed complete dialogue within the panel. At 1280 × 720, Rei’s estimated contact report wrapped to three lines.
+
+To repeat the check, open **F9** at the base. Select a mission with estimated intelligence and several contact groups, then switch to Nina and select an active order. In both languages, check that the speaker name, final word and closing quotation mark remain visible above the footer. Confirm that the mission and order controls stay clear of the dialogue.
+
 ### Rei’s mission briefing
 
 Open **F9 → Rei** and select a mission. Rei reports on the highlighted sector. P1 is the highest priority. The predicted rank comes from the generated mission.
 
-| Allied intelligence | What Rei can report |
-| --- | --- |
-| Blind | Strength and BETA types are unknown. Special BETA may still be present. |
-| Estimated | Rounded sector strength and possible contact groups, such as laser or heavy contacts. Exact types and counts remain unconfirmed. |
-| Confirmed | Sector strength, scheduled wave strength and identified special BETA by type and count. |
+#### Allied support
 
-Sector strength covers the whole node. Scheduled waves describe groups the mission can send. Timers, objectives and the active enemy limit affect how many arrive. A lack of sightings does not guarantee a clear route.
+Rei shows the forces assigned to the selected mission even when enemy intelligence is blind. **TSFs** counts AI pilots. **Tanks** and **MLRS** show vehicles deployed at launch. **Reserve tanks** appear in a separate row when a bonus objective can bring them into battle.
+
+#### Projected BETA
+
+| Enemy intelligence | What Rei reports |
+| --- | --- |
+| Blind | Enemy strength and types remain unknown. |
+| Estimated | Rounded sector strength and possible contact groups, such as Laser or heavy contacts. |
+| Confirmed | Sector strength, scheduled waves, active cap and projected counts by type. |
+
+- **Regular BETA** counts marked ≈ estimate Tanks, Warriors, Grapplers and Destroyers across scheduled waves and herds, including reserves.
+- **Special BETA** counts include placed units and Laser escorts attached to waves and herds. Additional contacts can appear during the sortie.
+- **Sector strength** covers the whole node. The **active cap** limits how many enemies can be active at once. Timers and objectives can prevent scheduled groups from arriving.
+
+The class breakdown requires the updated Director and client. If Rei asks for a Director update, the host needs to install the matching build.
 
 Select **Accept mission**, close F9, then open the Ready Room mission board and choose **United Front**. Accepting another mission replaces the current selection.
 
@@ -146,9 +177,14 @@ Select **Accept mission**, close F9, then open the Ready Room mission board and 
 
 Open **F9 → Nina**. The TSF and gun tabs show free campaign stock. Research and Supply show the target node, progress and required rank. When a mission qualifies, open Rei’s briefing from the order to accept it.
 
+**F9 → Nina → TSF Supply** includes your own reservation for editing, so you may see more equipment there than in Nina’s global count. See [hangar reservations](TSF-SUPPLY.md#hangar-reservations) and [shared order slots](TSF-SUPPLY.md#shared-order-slots).
+
 ### Campaign overview
 
 Open **Campaign** to see the required number of victory sectors, the named supply base and the campaign deadline. Both the base and the required sectors must be held at the decision. Losing every victory sector ends the war. The director also advertises any optional early victory or defeat conditions. Older directors may omit those settings.
+
+
+### Reading a sector
 
 Select a map marker to open **Sector**. The white tick on the control bar marks 50% allied control. Exactly 50% counts as held. Extra control helps absorb losses. Temporary sites affect their parent sector but do not count toward the victory target. The bar chart below the map uses the same threshold. Color indicates threat, so even a held sector may be under heavy attack.
 

@@ -35,7 +35,19 @@ func threat(n): return int(n.level)
 func verify(plan):
 	var path="user://operations/"+plan.title+".json"
 	error="Mission file missing or modified"
-	return FileAccess.file_exists(path) and FileAccess.get_sha256(path)==plan.file_hash and plan.op._uf.campaign==campaign and plan.op._uf.war_id==campaign and plan.op._uf.server_id==server_id
+	if not FileAccess.file_exists(path) or FileAccess.get_sha256(path)!=plan.file_hash: return false
+	# The engine launches the file, while telemetry compares a decoded copy.
+	# Both must describe exactly the same director-issued operation.
+	error="Board operation changed. Refresh the mission."
+	if plan.body.sha256_text()!=plan.file_hash or JSON.parse_string(plan.body)!=plan.op: return false
+	var stamp=plan.op.get("_uf")
+	if not stamp is Dictionary or stamp.get("mission")!=plan.mission_id or stamp.get("node")!=plan.node: return false
+	if typeof(plan.op.get("seed")) not in [TYPE_INT,TYPE_FLOAT] or typeof(plan.seed) not in [TYPE_INT,TYPE_FLOAT]: return false
+	if plan.op.seed!=plan.seed or plan.op.get("title")!=plan.title: return false
+	error="Mission belongs to a different server or campaign"
+	if stamp.get("campaign")!=campaign or stamp.get("war_id")!=campaign or stamp.get("server_id")!=server_id: return false
+	error=""
+	return true
 
 func receipt(r):
 	var data=r.duplicate(true)

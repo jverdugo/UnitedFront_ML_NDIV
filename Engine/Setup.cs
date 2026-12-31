@@ -2,7 +2,7 @@ using System.Net;
 using System.Text.RegularExpressions;
 using System.Security.Cryptography.X509Certificates;
 
-record Settings(Config director, Scenario? rules=null, bool hosted=false, string address="", int port=5443, int requestsPerMinute=120, bool allowGuests=false, bool telemetryEnabled=false, int telemetryMinutes=30, string minimumClientVersion="0.91.2", bool lan=false, string lanAddress="", int lanPort=5089, string lanPeers="",string[]? squadrons=null,bool rotateScenarios=false,Dictionary<string,int>? specialHp=null);
+record Settings(Config director, Scenario? rules=null, bool hosted=false, string address="", int port=5443, int requestsPerMinute=120, bool allowGuests=false, bool telemetryEnabled=false, int telemetryMinutes=30, string minimumClientVersion=Setup.Release, bool lan=false, string lanAddress="", int lanPort=5089, string lanPeers="",string[]? squadrons=null,bool rotateScenarios=false,Dictionary<string,int>? specialHp=null);
 sealed class Setup(string root,string state){
     internal static Dictionary<string,int> Health(Dictionary<string,int>? overrides){
         var hp=new Dictionary<string,int>{
@@ -16,7 +16,7 @@ sealed class Setup(string root,string state){
         }
         return hp;
     }
-    public const string Release="0.101.1";
+    public const string Release="0.102.0";
     public static Version? ParseRelease(string? text)=>text is {Length:<=17} && Regex.IsMatch(text,@"\A[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}\z") ? Version.Parse(text) : null;
     string FileName=>StatePaths.Under(state,"settings.json");
     public string Certificate=>StatePaths.Under(state,"hosted.pfx");
@@ -39,9 +39,8 @@ sealed class Setup(string root,string state){
     }
     public Settings Read(){
         Settings settings=File.Exists(FileName)?Json.Load<Settings>(FileName):new(Json.Load<Config>(Path.Combine(root,"director.json")));
-        // Older F9 builds dereference convoy coordinates even on missions without trucks.
-        return ParseRelease(settings.minimumClientVersion) is Version old && old<new Version(0,91,2)
-            ?settings with{minimumClientVersion="0.91.2"}:settings;
+        // Keep existing campaign rules and upgrade the wire version on load.
+        return settings with{minimumClientVersion=Release};
     }
     public Scenario Template(string id)=>Json.Load<Scenario>(Data("scenarios",id));
     public Dictionary<string,string> Language(string id){
@@ -60,10 +59,13 @@ sealed class Setup(string root,string state){
     public void Validate(Settings value,Dictionary<string,Terrain> maps,bool checkSave=true){
         SquadronBoard.Names(value.squadrons);
         Health(value.specialHp);
-        if(ParseRelease(value.minimumClientVersion) is not Version minimum || minimum<new Version(0,91,2) || minimum>Version.Parse(Release))
-            throw new InvalidDataException($"Minimum mod must be between 0.91.2 and {Release}.");
+        if(value.minimumClientVersion!=Release)
+            throw new InvalidDataException($"This director requires mod {Release}.");
         if(value.telemetryMinutes is <1 or >1440)throw new InvalidDataException("Telemetry interval must be 1–1440 minutes.");
         var c=value.director;
+        foreach(decimal rate in new[]{c.reaver_loss_percent,c.reaver_win_percent,c.reaver_pyrrhic_percent})
+            if(rate is <0 or >60 || decimal.Round(rate,2)!=rate)
+                throw new InvalidDataException("Reaver rates must be 0–60 percentage points with up to two decimal places.");
         if(c.final_minutes is <0 or >1440||c.mode is not ("singleplayer" or "multiplayer")||!Ids("scenarios").Contains(c.scenario)||!Ids("lang").Contains(c.language)||
            !Regex.IsMatch(c.campaign,@"\A[A-Za-z0-9_-]{1,64}\z")||
            c.restart_minutes is <0 or >10080||c.minutes_per_day is <0.05 or >1440||c.grace_minutes is <1 or >1440||c.timeout_outcome is not ("discard" or "failed")||

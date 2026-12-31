@@ -19,9 +19,8 @@ func setup(g):
 		var clean={}
 		for k in base:
 			var value=data.get(k)
-			if value is String and not value.strip_edges().is_empty() and value.count("%d")==base[k].count("%d"):
-				# Formatted translations only accept %d. Plain labels may include literal percentages.
-				if base[k].contains("%d") and value.replace("%d","").contains("%"): continue
+			if value is String and not value.strip_edges().is_empty():
+				if placeholders(base[k])!=placeholders(value): continue
 				clean[k]=value
 		languages[file.get_basename()]=clean
 	var code=config.get("language","auto")
@@ -36,6 +35,18 @@ func update_calendar(g):
 	if Time.get_date_string_from_unix_time(epoch)!=date: epoch=Time.get_unix_time_from_datetime_string("1998-07-07T00:00:00")
 	day=maxi(1,int(calendar.get("first_war_day",1)))
 	g.world.calendar={"start_date":Time.get_date_string_from_unix_time(epoch),"first_war_day":day}
+
+# Godot format arguments must keep their order and precision across languages.
+func placeholders(value):
+	var tokens=[]
+	var i=0
+	while i<value.length():
+		var pos=value.find("%",i)
+		if pos<0: break
+		var token=value.substr(pos,4) if value.substr(pos,4)=="%.2f" else value.substr(pos,2)
+		tokens.append(token)
+		i=pos+token.length()
+	return tokens
 
 func text(k):
 	return languages[lang].get(k,languages.en.get(k,k))

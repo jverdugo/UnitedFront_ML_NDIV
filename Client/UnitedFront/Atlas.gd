@@ -283,7 +283,20 @@ func points(a):
 
 func setup(host):
 	g=host
+	var patches={}
+	for file in ["intelligence.png","procurement.png","rei.png","nina.png","rei_rest.png","rei_blink.png","nina_rest.png","nina_blink.png",
+			"rei_calm_rest.png","nina_worried.png","nina_worried_rest.png","nina_worried_blink.png"]:
+		if not FileAccess.file_exists(g.DIR+"icons/"+file): continue
+		var portrait=Image.new()
+		if portrait.load_png_from_buffer(FileAccess.get_file_as_bytes(g.DIR+"icons/"+file))==OK:
+			if file.begins_with("rei"):
+				patches[file]=portrait
+				if file!="rei.png": continue
+			portrait.generate_mipmaps()
+			textures[file]=ImageTexture.create_from_image(portrait)
+	prepare_rei(patches)
 	panel=g.panel
+	panel.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	sheet=Control.new()
 	sheet.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	sheet.clip_contents=true
@@ -609,6 +622,33 @@ func guide_rows(w,spec):
 	row("partialGain")
 	if w.mode=="multiplayer": row("weightedGain")
 	row("dailyChange")
+	if w.get("supply") is Dictionary:
+		section("Nina · Shared orders")
+		row("0–3 allied nodes: no orders")
+		row("4 nodes: 1 order. Each extra +1.")
+		row("10+ nodes: 7 orders total")
+		row("Research and supply share slots.")
+		row("Lost slots pause progress.")
+		row("Flight credit stays the same.")
+		section("F9 → Nina · TSF Supply")
+		row("All TSFs out or reserved?")
+		row("Japanese F-4 (Tier 1)")
+		row("One base Type 87 included.")
+		row("No upgrades or stock costs.")
+		row("Confirm before launch.")
+		section("directorStock")
+		row("stockMenu")
+		row("stockConfirm")
+		row("stockWhy")
+		row("stockMinimum")
+		row("stockMixed")
+		row("stockFull")
+		row("stockRewards")
+		section("deskControl")
+		row("deskSupplyRule")
+		row("deskEnemyRate")
+		row("deskAllyRate")
+		row("deskCarry")
 	section("pushRule")
 	if w.has("advance"):
 		row("pushGate")
@@ -639,6 +679,7 @@ func t(key):
 	return g.catalog.text(key)
 
 func opened():
+	officer=-1
 	choice=false
 	dragging=false
 	if current_turn!=g.world.turn:
@@ -656,9 +697,503 @@ func magnify(cursor,factor):
 	pan=anchor-(anchor-pan)*zoom/old
 	clamp_pan()
 
+var officer=-1
+var briefing_time=0.0
+var first_line=0
+const DESKS=[Rect2(242,948,310,25),Rect2(562,948,345,25)]
+
+var dispatch_node=""
+const ACCEPT_BOX=Rect2(488,604,660,45)
+
+func ranked_nodes():
+	var result=[]
+	for tier in [2,1,0]:
+		for k in g.briefings:
+			if g.briefings[k].priority==tier: result.append(k)
+	return result
+
+func order_available(job):
+	var offer=g.briefings.get(job.node)
+	var grades=["C","B","A","S"]
+	var required=grades.find(job.get("grade","C"))
+	return offer is Dictionary and required>=0 and grades.find(offer.rank)>=required
+
+func briefing():
+	var lines=[]
+	if officer==0:
+		for k in ranked_nodes():
+			var plan=g.briefings[k]
+			var tag="✓ " if g.plans.has(k) else ""
+			lines.append(t("reiRow")%[tag,3-plan.priority,name_of(k),t(plan.kind),plan.rank])
+		if lines.is_empty(): lines.append(t("recoverHint" if g.own_flight!="" else "nooffers"))
+	return lines
+
+const LOW_TSF=4
+const LOW_GUNS=8
+var last_message=""
+
+func stock_count(items):
+	var count=0
+	for amount in items.values(): count+=maxi(0,int(amount))
+	return count
+
+# Read only the Director's redacted briefing, even after a mission is accepted.
+func rei_report(p):
+	var level=int(p.confidence)
+	if level==0 or p.get("enemy")==null:
+		return [t("reiFog"),t("reiFogTypes")]
+	if level==1:
+		var groups=[]
+		var signals=p.get("signatures",[])
+		if signals is Array:
+			for signal_name in signals:
+				if signal_name in ["Laser contacts","Heavy contacts","Specialist contacts"]:
+					groups.append(t(signal_name))
+		return [t("reiRough")%int(p.enemy),t("reiUnidentified") if groups.is_empty() else t("reiPossibleTypes")%", ".join(groups)]
+	if level!=2: return [t("reiFog"),t("reiFogTypes")]
+	var strength=t("reiSurvey")%int(p.enemy)
+	if p.get("waves")!=null: strength+=t("reiWaveReport")%int(p.waves)
+	var spotted=[]
+	var types=p.get("types",{})
+	if types is Dictionary:
+		for id in types:
+			var key="beta_"+str(id)
+			if g.catalog.languages.en.has(key) and int(types[id])>0:
+				spotted.append("%s × %d"%[t(key),int(types[id])])
+	if spotted.size()>3: return [strength,t("reiManyTypes")%[", ".join(spotted.slice(0,3)),spotted.size()-3]]
+	return [strength,t("reiNoSightings") if spotted.is_empty() else t("reiSightings")%", ".join(spotted)]
+
+func response_line():
+	if officer==0:
+		var orders=ranked_nodes()
+		if not orders.is_empty():
+			if not orders.has(dispatch_node):
+				dispatch_node=g.plans.keys().front() if not g.plans.is_empty() and orders.has(g.plans.keys().front()) else orders.front()
+				first_line=maxi(0,orders.find(dispatch_node)-PAGE_ROWS+1)
+			var selected=g.briefings[dispatch_node]
+			var intro=t("reiClear")%name_of(dispatch_node) if g.plans.has(dispatch_node) else t("reiSelected")%[name_of(dispatch_node),3-selected.priority,t(selected.kind),selected.rank]
+			return [selected.priority==2,intro,rei_report(selected)]
+		if g.own_flight!="": return [false,t("reiFlight")]
+		return [false,t("reiWait")]
+	var stock=g.world.get("supply")
+	if not stock is Dictionary or not stock.get("available") is Dictionary or not stock.get("guns") is Dictionary:
+		return [false,t("ninaDisabled")]
+	var job=nina_job(stock)
+	stock=stock.get("global_stock",stock)
+	var units=stock_count(stock.available)
+	var guns=stock_count(stock.guns)
+	if job is Dictionary:
+		var low=units<=LOW_TSF or guns<=LOW_GUNS
+		var warning=t("ninaLowBoth") if units<=LOW_TSF and guns<=LOW_GUNS else t("ninaLowUnits") if units<=LOW_TSF else t("ninaLowGuns") if guns<=LOW_GUNS else ""
+		return [low,t("ninaProgress")%[warning,g.order_label(job),name_of(job.node),job.success/100.0]]
+	if units<=LOW_TSF and guns<=LOW_GUNS:
+		if units==0 and guns==0: return [true,t("ninaEmpty")]
+		return [true,t("ninaBoth")%[units,guns]]
+	if units==0: return [true,t("ninaNoUnits")]
+	if guns==0: return [true,t("ninaNoGuns")]
+	if units<=LOW_TSF: return [true,t("ninaUnits")%[units]]
+	if guns<=LOW_GUNS: return [true,t("ninaGuns")%[guns]]
+	return [false,t("ninaReady")%[units,guns]]
+
+const PORTRAIT_AREA=Rect2(16,80,452,670)
+
+func draw_room():
+	var room=textures.get(["intelligence.png","procurement.png"][officer])
+	if not room: return
+	var dimensions=room.get_size()
+	var cover=maxf(PORTRAIT_AREA.size.x/dimensions.x,PORTRAIT_AREA.size.y/dimensions.y)
+	var crop=PORTRAIT_AREA.size/cover
+	panel.draw_texture_rect_region(room,PORTRAIT_AREA,Rect2((dimensions-crop)*0.5,crop))
+
+# Build small, feathered animation cells in the current portrait's coordinates.
+# Never lay the old portrait's hair, chin or headset over the new illustration.
+const REI_FACE=Vector2(268,192)
+const REI_EYES=Rect2i(4,33,212,68)
+const REI_LIPS=Rect2i(89,130,68,52)
+var rei_lips=[]
+var rei_lids=[]
+
+func prepare_rei(parts):
+	if not parts.has_all(["rei.png","rei_rest.png","rei_blink.png","rei_calm_rest.png"]): return
+	var base=parts["rei.png"]
+	var face=base.get_region(Rect2i(Vector2i(REI_FACE),Vector2i(220,182)))
+	rei_lips.clear()
+	rei_lids.clear()
+	# Preserve the original brow and lashes. Compress each iris towards
+	# the closed lash line before the lid reaches its resting position.
+	rei_lids.append(null) # The original portrait already has open eyes.
+	for amount in [0.45,1.0]:
+		var eyes=face.get_region(REI_EYES)
+		var shut=parts["rei_blink.png"]
+		for y in eyes.get_height():
+			for x in eyes.get_width():
+				var at=Vector2i(x,y)+REI_EYES.position
+				var left=at.x<106
+				var delta=Vector2(at)-Vector2(52,65) if left else Vector2(at)-Vector2(172,57)
+				delta.y+=delta.x*(0.06 if left else 0.15)
+				var distance=(delta/Vector2(43,23)).length()
+				if distance>=1.0:
+					eyes.set_pixel(x,y,Color.TRANSPARENT)
+					continue
+				var color=shut.get_pixelv(at)
+				var source_y=at.y+(delta.y-5)*amount/maxf(0.1,1.0-amount)
+				if amount<1.0 and absf(source_y-at.y+delta.y)<16:
+					color=face.get_pixel(at.x,floori(source_y)).lerp(face.get_pixel(at.x,ceili(source_y)),source_y-floorf(source_y))
+				color.a*=1.0-smoothstep(0.76,1.0,distance)
+				eyes.set_pixel(x,y,color)
+		eyes.fix_alpha_edges()
+		eyes.generate_mipmaps()
+		rei_lids.append(ImageTexture.create_from_image(eyes))
+	for variant in ["rei_calm_rest.png","rei_rest.png"]:
+		var frames=[]
+		for step in 5:
+			var mouth=face.get_region(REI_LIPS)
+			var amount=step*0.25
+			for y in mouth.get_height():
+				for x in mouth.get_width():
+					var at=Vector2i(x,y)+REI_LIPS.position
+					var delta=Vector2(at)-Vector2(123,160)
+					var distance=(delta/Vector2(31,24)).length()
+					if distance>=1.0:
+						mouth.set_pixel(x,y,Color.TRANSPARENT)
+						continue
+					var skin=parts[variant].get_pixelv(at)
+					# Narrow the opening between syllables without moving the jaw.
+					var v=159.0+delta.y/maxf(0.1,amount)
+					if step>0 and absf(v-159.0)<19.0:
+						var pixel=face.get_pixel(at.x,floori(v)).lerp(face.get_pixel(at.x,ceili(v)),v-floorf(v))
+						skin=skin.lerp(pixel,1.0-smoothstep(15.0,19.0,absf(v-159.0)))
+					skin.a*=1.0-smoothstep(0.76,1.0,distance)
+					mouth.set_pixel(x,y,skin)
+			mouth.fix_alpha_edges()
+			mouth.generate_mipmaps()
+			frames.append(ImageTexture.create_from_image(mouth))
+		rei_lips.append(frames)
+
+func draw_rei_face(corner,ratio,urgent):
+	if rei_lips.is_empty(): return
+	var cycle=fmod(briefing_time,4.35)
+	var lid=roundi(2.0*smoothstep(0.0,0.082,0.113-absf(cycle-1.72)))
+	var opening=0
+	if briefing_time<3.2:
+		var beat=sin(briefing_time*15.0)+0.28*sin(briefing_time*22.0)
+		var envelope=1.0-smoothstep(2.8,3.2,briefing_time)
+		opening=roundi(clampf(beat+0.22,0.0,1.0)*envelope*(4 if urgent else 3))
+	var eyes=Rect2(Vector2(REI_EYES.position),Vector2(REI_EYES.size))
+	var lips=Rect2(Vector2(REI_LIPS.position),Vector2(REI_LIPS.size))
+	var anchor=corner+REI_FACE*ratio
+	if lid>0: panel.draw_texture_rect(rei_lids[lid],Rect2(anchor+eyes.position*ratio,eyes.size*ratio),false)
+	panel.draw_texture_rect(rei_lips[int(urgent)][opening],Rect2(anchor+lips.position*ratio,lips.size*ratio),false)
+
+func draw_portrait(alert=false):
+	draw_room()
+	var key=["rei","nina"][officer]
+	var sprite=textures.get(key+".png")
+	if not sprite: return
+	var breath=sin(briefing_time*1.85)*1.4 if officer==1 else 0.0
+	var fit=minf(PORTRAIT_AREA.size.x/sprite.get_width(),(PORTRAIT_AREA.size.y-10.0+breath)/sprite.get_height())
+	var ratio=Vector2.ONE*fit
+	var size=sprite.get_size()*ratio
+	var corner=Vector2(PORTRAIT_AREA.get_center().x-size.x/2,PORTRAIT_AREA.end.y-size.y)
+	if officer==0:
+		# Keep face scale fixed and move every layer together.
+		corner.y+=1.2*(1.0-cos(briefing_time*1.65))
+	panel.draw_texture_rect(sprite,Rect2(corner,size),false)
+	if officer==0:
+		draw_rei_face(corner,ratio,alert)
+		return
+	var blink=fmod(briefing_time,4.9)
+	var closed=blink>=1.65 and blink<1.8
+	var talking=briefing_time<3.2 and int(briefing_time*10)%8 in [0,1,3,5]
+	var variant="nina_worried" if alert else key
+	if talking and not closed and variant==key: return
+	var face=textures.get(variant+("_blink.png" if closed else ".png" if talking else "_rest.png"))
+	if face:
+		var region=Rect2(Vector2.ZERO,face.get_size())
+		if talking and closed: region.size.y=99
+		var face_origin=Vector2(210+(sprite.get_width()-648)*0.5,210)
+		panel.draw_texture_rect_region(face,Rect2(corner+face_origin*ratio,region.size*ratio),region)
+
+const PAGE_ROWS=8
+func draw_orders():
+	var keys=ranked_nodes()
+	if keys.is_empty():
+		label(488,236,t("recoverHint" if g.own_flight!="" else "nooffers"),22,IVORY,660)
+		return
+	first_line=clampi(first_line,0,maxi(0,keys.size()-PAGE_ROWS))
+	var lines=briefing()
+	for i in mini(PAGE_ROWS,keys.size()-first_line):
+		var idx=first_line+i
+		var active=keys[idx]==dispatch_node
+		if active: box(484,207+i*32,672,32,BRIGHT[2])
+		label(493,231+i*32,lines[idx],21,SEA if active else IVORY,658)
+	if keys.size()>PAGE_ROWS: label(488,482,t("deskScroll")%[first_line+1,first_line+PAGE_ROWS,keys.size()],16,IVORY)
+	var p=g.briefings[dispatch_node]
+	draw_projection(p)
+	label(488,577,t("reiRank")%[name_of(dispatch_node),t(p.kind),p.rank],21,BRIGHT[2],660)
+	var ready=g.plans.has(dispatch_node)
+	box(488,604,660,45,GREEN if ready else BRIGHT[2])
+	label(488,634,t("reiAccepted") if ready else t("reiAccept")+name_of(dispatch_node),21,SEA,660,1)
+	label(488,676,g.dispatch_note if g.dispatch_note!="" else t("reiHelp"),18,IVORY,664)
+
+func draw_beta_counts(counts,y,regular):
+	var ids=["tank","warrior","grappler","destroyer"] if regular else counts.keys()
+	var rows=ceili(ids.size()/2.0)
+	var step=24 if regular else mini(24,floori(103.0/rows))
+	for i in ids.size():
+		var id=ids[i]
+		var x=1206+180*floori(i/float(rows))
+		var line=y+(i%rows)*step
+		var value=int(counts.get(id,0))
+		var key=str(id) if regular else "beta_"+str(id)
+		var title=t(key) if g.catalog.languages.en.has(key) else str(id).capitalize()
+		label(x,line,title,mini(17,step-1),IVORY,111)
+		label(x+112,line,("≈ " if regular else "× ")+str(value),mini(17,step-1),BRIGHT[2] if regular else IVORY,60,2)
+
+func draw_projection(p):
+	var level=clampi(int(p.confidence),0,2)
+	var tint=[BRIGHT[3],BRIGHT[2],GREEN][level]
+	label(488,524,t("reiIntel")+[t("reiBlind"),t("reiEstimate"),t("reiConfirmed")][level],20,tint,655)
+	box(1185,162,398,501,INK)
+	label(1206,198,t("reiBeta"),21,BRIGHT[2],355)
+	var count=t("reiUnknownCount") if level==0 or p.enemy==null else ("≈ " if level==1 else "")+str(int(p.enemy))
+	label(1206,238,t("reiSector"),19,IVORY)
+	label(1390,238,count,22,tint,167,2)
+	if level==2:
+		label(1206,273,t("reiWaves")%[str(int(p.waves)) if p.get("waves")!=null else "?",str(int(p.active_cap)) if p.get("active_cap")!=null else "?"],18,IVORY,352)
+		var regular=p.get("regular",{})
+		if regular is Dictionary and not regular.is_empty():
+			label(1206,302,t("reiRegular")%int(p.get("reserves",0)),17,BRIGHT[2],352)
+			draw_beta_counts(regular,327,true)
+		else:
+			label(1206,328,t("reiOldReport"),17,IVORY,350)
+		label(1206,383,t("reiSpecials"),17,BRIGHT[2],352)
+		var types=p.get("types",{})
+		if types is Dictionary and not types.is_empty():
+			draw_beta_counts(types,407,false)
+		else:
+			label(1206,418,t("reiNoTypes"),18,IVORY,350)
+	elif level==1:
+		label(1206,295,t("reiPossible"),17,BRIGHT[2])
+		var signals=p.get("signatures",[])
+		if not signals is Array or signals.is_empty(): label(1206,340,t("reiUnclear"),20,IVORY)
+		elif signals.size()>0:
+			for i in mini(3,signals.size()): label(1206,340+i*33,t(str(signals[i])),20,IVORY,350)
+		label(1206,473,t("reiCounts"),18,IVORY,350)
+	else:
+		label(1206,308,t("reiNoReport"),21,IVORY,353)
+		label(1206,351,t("reiUnknown"),18,IVORY,350)
+	rule(1206,514,1558,514,IVORY)
+	label(1206,552,t("reiSupport"),20,GREEN)
+	var reserve=int(p.get("reserve_tanks",0))
+	var support=[[t("deskTSF"),p.npc],[t("reiTanks"),int(p.mbt)-reserve],[t("reiRockets"),p.get("guns",0)]]
+	if reserve>0:
+		support.append([t("reiReserveTanks"),reserve])
+	for i in support.size():
+		var y=579+i*25
+		label(1206,y,support[i][0],19,IVORY,220)
+		label(1430,y,str(int(support[i][1])),20,IVORY,120,2)
+
+# The map's lower strip becomes the dialogue area while an officer is open.
+func draw_dialogue(reply):
+	var accent=BRIGHT[1] if officer==0 else BRIGHT[2]
+	var edge=BRIGHT[3] if reply[0] else accent
+	box(16,750,1568,194,Color("101529"))
+	box(16,750,452,194,Color("18243c") if officer==0 else Color("302033"))
+	rule(16,750,1584,750,edge,3)
+	rule(468,762,468,932,accent,2)
+	panel.draw_colored_polygon(PackedVector2Array([Vector2(468,835),Vector2(481,847),Vector2(468,859)]),accent)
+	var speaker=t("reiName" if officer==0 else "ninaName")
+	label(42,888,speaker,31,IVORY,400,1)
+	var beat=minf(briefing_time,3.2)*6.0
+	for i in 19:
+		var amplitude=5.0+22.0*absf(sin(i*2.3+beat))*sin(PI*i/18.0)
+		box(150+i*10,815-amplitude,5,2*amplitude,accent)
+	var report=reply.size()==3
+	var top=775
+	if report:
+		label(506,793,reply[1],22,edge,1040)
+		top=804
+	var speech="“%s”"%(" ".join(reply[2]) if report else reply[1])
+	var size=25 if report else 28
+	var height=font.get_multiline_string_size(speech,HORIZONTAL_ALIGNMENT_LEFT,1040,size).y
+	while height>930-top and size>16:
+		size-=1
+		height=font.get_multiline_string_size(speech,HORIZONTAL_ALIGNMENT_LEFT,1040,size).y
+	var baseline=top+(930-top-height)*0.5+font.get_ascent(size)
+	panel.draw_multiline_string(font,Vector2(506,baseline),speech,HORIZONTAL_ALIGNMENT_LEFT,1040,size,-1,IVORY)
+
+func draw_desk():
+	for i in DESKS.size():
+		var rect=DESKS[i]
+		box(rect.position.x,948,rect.size.x,25,BRIGHT[2] if officer==i else SEA)
+		panel.draw_rect(rect,BRIGHT[2],false,1)
+		label(rect.position.x,967,[t("reiMenu"),t("ninaMenu")][i],18,SEA if officer==i else IVORY,rect.size.x,1)
+	if officer<0: return
+	box(16,80,1568,670,SEA)
+	var reply=response_line()
+	var message=str(reply)
+	if last_message!=message:
+		last_message=message
+		briefing_time=0.0
+	draw_portrait(reply[0])
+	label(488,142,[t("reiName"),t("ninaName")][officer],32,IVORY)
+	label(488,181,[t("reiTitle"),t("ninaTitle")][officer],20,BRIGHT[2])
+	rule(488,198,1156,198,BRIGHT[2])
+	if officer==0: draw_orders()
+	else: draw_logistics()
+	draw_dialogue(reply)
+	label(1350,140,t("deskBack"),20,IVORY,190,2)
+
+const LOG_TABS=["deskTSF","deskGuns","deskResearch","deskSupply"]
+const STOCK_BUTTON=Rect2(1210,648,334,42)
+const ORDER_LINK=Rect2(1210,585,334,48)
+var logistics_tab=0
+var nina_node=""
+const JOB_LIST=Rect2(488,308,654,7*32)
+
+func nina_jobs(stock):
+	if not stock is Dictionary: return []
+	var jobs=stock.get("orders",[])
+	if not stock.has("orders") and stock.get("order") is Dictionary: jobs=[stock.order]
+	if logistics_tab<2: return jobs
+	return jobs.filter(func(job):return order_tab(job)==logistics_tab)
+
+func nina_job(stock):
+	var jobs=nina_jobs(stock)
+	for job in jobs:
+		if job.node==nina_node: return job
+	return null if jobs.is_empty() else jobs[0]
+
+
+func logistics_button(i):
+	return Rect2(488+i*167,214,161,42)
+
+func order_tab(job):
+	return 2 if job.get("kind","") in ["research","aircraft","upgrade"] else 3
+
+func draw_logistics():
+	for i in LOG_TABS.size():
+		var tab=logistics_button(i)
+		var selected=i==logistics_tab
+		box(tab.position.x,214,161,42,IVORY if selected else INK)
+		label(tab.position.x,243,t(LOG_TABS[i]),21,SEA if selected else IVORY,161,1)
+	rule(1184,172,1184,651,IVORY)
+	label(1210,195,t("ninaActive"),19,BRIGHT[2],334)
+	var stock=g.world.get("supply")
+	if not stock is Dictionary:
+		label(488,315,t("ninaOff"),22,IVORY,660)
+		return
+	box(STOCK_BUTTON.position.x,STOCK_BUTTON.position.y,STOCK_BUTTON.size.x,STOCK_BUTTON.size.y,BRIGHT[2])
+	label(STOCK_BUTTON.position.x,STOCK_BUTTON.position.y+28,t("ninaStockButton"),20,SEA,STOCK_BUTTON.size.x,1)
+	var job=nina_job(stock)
+	if job is Dictionary:
+		label(1210,242,g.order_label(job),22,IVORY,334)
+		label(1210,284,name_of(job.node),30,BRIGHT[2],334)
+		label(1210,323,g.supply_name(job.reward),21,IVORY,334)
+		for i in 2:
+			var value=(job.success if i==0 else job.failure)/100.0
+			var y=387+i*68
+			label(1210,y,[t("ninaSuccess"),t("ninaFailure")][i],19,IVORY)
+			label(1394,y,"%.2f%%"%value,19,IVORY,150,2)
+			box(1210,y+12,334,8,INK)
+			box(1210,y+12,334*clampf(value/100.0,0,1),8,GREEN if i==0 else BRIGHT[3])
+		label(1210,505,t("stockNina")%int(stock.get("order_percent",stock.percent)),18,BRIGHT[2],334)
+		label(1210,543,t("ninaRank")%job.get("grade","C"),20,IVORY,334)
+		var ready=order_available(job)
+		box(1210,585,334,48,BRIGHT[2] if ready else INK)
+		label(1210,616,t("ninaRei") if ready else t("ninaLocked"),20,SEA if ready else IVORY,334,1)
+	else:
+		label(1210,262,t("ninaIdle"),22,IVORY,334)
+	if logistics_tab>=2:
+		var jobs=nina_jobs(stock)
+		var count=stock.get("orders",jobs).size()
+		var limit=int(stock.get("capacity",1))
+		label(488,291,"%s   ·   %d / %d active   ·   %d allied nodes"%[t(LOG_TABS[logistics_tab]),count,limit,int(stock.get("allied",0))],19,BRIGHT[2],654)
+		if limit==0:
+			label(488,367,"Hold 4 allied nodes to resume orders.",22,IVORY,654)
+		elif jobs.is_empty():
+			label(488,367,t("ninaInactive")%t(LOG_TABS[logistics_tab]).to_lower(),22,IVORY,654)
+		for i in mini(7,jobs.size()):
+			var entry=jobs[i]
+			var y=JOB_LIST.position.y+i*32
+			if entry==job: box(488,y,654,31,INK)
+			label(495,y+22,name_of(entry.node),18,BRIGHT[2] if entry==job else IVORY,205)
+			label(706,y+22,g.supply_name(entry.reward),18,IVORY,279)
+			label(990,y+22,entry.get("grade","C")+"+",17,IVORY,40)
+			label(1034,y+22,"%.2f%%"%(entry.success/100.0),17,GREEN,100,2)
+		label(488,554,t("ninaUpgrades")+g.upgrade_names(stock.get("upgrades",[])),19,IVORY,654)
+		var prev=stock.get("previous")
+		if prev is Dictionary: label(488,603,t("ninaLast")%[g.supply_name(prev.reward),t("ninaDelivered") if prev.success==10000 else t("ninaFailed")],19,IVORY,654)
+		return
+	var items=stock.get("global_stock",stock).get(["available","guns"][logistics_tab],{})
+	label(488,309,t("ninaAvailable")%stock_count(items),20,BRIGHT[2])
+	label(966,309,t("ninaFree"),18,IVORY,175,2)
+	var ids=items.keys()
+	ids.sort()
+	first_line=clampi(first_line,0,maxi(0,ids.size()-8))
+	if ids.is_empty(): label(488,364,t("ninaZero"),22,IVORY)
+	for i in mini(8,ids.size()-first_line):
+		var id=ids[first_line+i]
+		var y=357+i*39
+		if i%2==0: box(488,y-27,668,37,INK)
+		label(500,y,g.supply_name(id),21,IVORY,520)
+		label(1030,y,str(int(items[id])),21,GREEN if items[id]>0 else BRIGHT[3],111,2)
+	if ids.size()>8: label(488,667,t("deskScroll")%[first_line+1,first_line+8,ids.size()],17,IVORY)
+
 func handle(e):
+	if officer>=0 and e is InputEventKey and e.pressed and e.keycode==KEY_ESCAPE:
+		officer=-1
+		panel.queue_redraw()
+		return true
 	var cursor=(panel.get_local_mouse_position()-origin)/scale_ui
 	if e is InputEventMouseButton: cursor=(panel.make_input_local(e).position-origin)/scale_ui
+	if e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT and not choice and not roster_open:
+		for i in DESKS.size():
+			if DESKS[i].has_point(cursor):
+				officer=-1 if officer==i else i
+				first_line=0
+				g.dispatch_note=""
+				dispatch_node=""
+				briefing_time=0.0
+				dragging=false
+				panel.queue_redraw()
+				return true
+	if officer>=0 and e is InputEventMouseButton:
+		if e.pressed:
+			if officer==1 and e.button_index==MOUSE_BUTTON_LEFT:
+				if STOCK_BUTTON.has_point(cursor) and g.world.get("supply") is Dictionary:
+					g.open_supply()
+					return true
+				for i in LOG_TABS.size():
+					if logistics_button(i).has_point(cursor):
+						logistics_tab=i
+						first_line=0
+				var stock=g.world.get("supply")
+				if logistics_tab>=2 and JOB_LIST.has_point(cursor):
+					var jobs=nina_jobs(stock)
+					var index=floori((cursor.y-JOB_LIST.position.y)/32)
+					if index<jobs.size(): nina_node=jobs[index].node
+				var job=nina_job(stock)
+				if job is Dictionary and ORDER_LINK.has_point(cursor) and order_available(job):
+					officer=0
+					dispatch_node=job.node
+					first_line=maxi(0,ranked_nodes().find(job.node)-PAGE_ROWS+1)
+					g.dispatch_note=""
+			if officer==0 and e.button_index==MOUSE_BUTTON_LEFT:
+				var keys=ranked_nodes()
+				if Rect2(484,207,672,PAGE_ROWS*32).has_point(cursor):
+					var idx=first_line+floori((cursor.y-207)/32)
+					if idx<keys.size():
+						dispatch_node=keys[idx]
+						g.dispatch_note=""
+				elif ACCEPT_BOX.has_point(cursor) and keys.has(dispatch_node) and not g.plans.has(dispatch_node):
+					g.accept_operation(dispatch_node)
+			if e.button_index==MOUSE_BUTTON_LEFT and Rect2(1350,104,190,55).has_point(cursor): officer=-1
+			if e.button_index==MOUSE_BUTTON_WHEEL_DOWN: first_line+=1
+			if e.button_index==MOUSE_BUTTON_WHEEL_UP: first_line-=1
+			panel.queue_redraw()
+		return true
 	if not g.squadrons.is_empty() and e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT and SWITCH.has_point(cursor):
 		toggle_roster()
 		return true
@@ -921,11 +1456,10 @@ func build_rows():
 			else: row(g.blocked[selected] if g.blocked.has(selected) else "played" if selected in w.played else "short" if n.beta>=10 else "idle")
 		else: row("pickSector")
 		section("orders")
-		for tier in [2,1,0]:
-			for k in g.plans:
-				var order=g.plans[k]
-				if order.priority==tier: row("P%d  "%(3-tier)+name_of(k),t(order.kind)+("  L%d"%order.level if order.level>0 else "  ?"),BRIGHT[2+tier])
-		if g.plans.is_empty(): row("recoverHint" if g.own_flight!="" else "nooffers")
+		for k in g.plans:
+			row(name_of(k),t(g.plans[k].kind),GREEN)
+		if not g.briefings.is_empty(): row("REI","F9   /   Mission intel",BRIGHT[2])
+		elif g.plans.is_empty(): row("recoverHint" if g.own_flight!="" else "nooffers")
 	elif view==3:
 		section("pressure")
 		if forecasts.is_empty(): row("none")
@@ -1184,19 +1718,24 @@ func render():
 	else:
 		panel.draw_rect(SWITCH,INK)
 		label(34,57,("‹   "+t("tacMap") if roster_open else t("tsfUnits")+"   ›"),21,IVORY,286,1)
-	label(353,59,"UnitedFront   /   "+t(g.director.spec.title),26,IVORY,815,1)
+	label(353,45,"UnitedFront   /   "+t(g.director.spec.title),23,IVORY,815,1)
+	var hint=t("reiHint")
+	if not g.plans.is_empty(): hint=t("reiBoard")
+	if officer==1: hint=t("ninaHint")
+	label(353,70,hint,18,BRIGHT[2],815,1)
 	rule(1184,16,1184,750)
 	label(1195,57,g.catalog.date(g.world.day),26,IVORY,172,1)
 	label(1372,57,t("day")+"  %03d"%(g.catalog.day+int(g.world.day)-1),23,BRIGHT[2],194,1)
 	box(16,80,1168,670,SEA)
-	sheet.visible=not roster_open
+	sheet.visible=not roster_open and officer<0
 	if roster_open: draw_roster()
 	sheet.position=origin+MAP.position*scale_ui
 	sheet.scale=Vector2.ONE*scale_ui
 	sheet.queue_redraw()
 	var r={} if g.world.reports.is_empty() else g.world.reports.back()
-	report_panel()
-	insets(r)
+	if officer<0 or roster_open:
+		report_panel()
+		insets(r)
 	rule(16,80,1584,80)
 	rule(1184,80,1184,750)
 	rule(16,944,1584,944)
@@ -1207,7 +1746,12 @@ func render():
 		label(31,967,phase,19,BRIGHT[2],890)
 	else:
 		label(31,967,clock,20,BRIGHT[2],205)
-		label(243,967,t("unitFooter" if roster_open else "hint")+"   "+g.catalog.lang.to_upper(),18,IVORY,681)
-	label(935,967,status(),18,BRIGHT[2],472,1)
+		if roster_open: label(243,967,t("unitFooter"),18,IVORY,681)
+	if not roster_open: draw_desk()
+	var footer=status()
+	if g.world.get("supply") is Dictionary and g.notice=="":
+		var stock=g.world.supply
+		footer=t("stockSplit") % [int(stock.percent),int(stock.get("order_percent",stock.percent))]
+	label(935,967,footer,18,BRIGHT[2],472,1)
 	label(1415,967,"F9    "+t("close"),18,IVORY,145,2)
 	panel.draw_rect(Rect2(16,16,1568,960),IVORY,false,3)

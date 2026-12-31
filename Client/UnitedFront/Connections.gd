@@ -1,7 +1,11 @@
 extends Node
 var game
-const RELEASE="0.101.1"
-const MIN_DIRECTOR="0.91.0"
+
+func stock_header():
+	return "X-UF-Stock: "+("1" if game.supply_enabled else "0")
+
+const RELEASE="0.102.0"
+const MIN_DIRECTOR=RELEASE
 const VERSION_HEADER="X-UF-Client: "+RELEASE
 var disconnect_button=Button.new()
 var recover_button=Button.new()
@@ -36,9 +40,13 @@ func outcome(result,http_code,headers,profile):
 		if version_number(value)<0: continue
 		if key=="x-uf-director": info.director=value
 		else: info.minimum=value
-	if version_number(info.minimum)>version_number(RELEASE): info.check="updateMod"
-	elif info.director!="?" and version_number(info.director)<version_number(MIN_DIRECTOR): info.check="updateDirector"
-	elif info.director!="?" and info.minimum!="?": info.check="compatible"
+	if http_code==409 or http_code==200:
+		if version_number(info.director)>version_number(RELEASE) or version_number(info.minimum)>version_number(RELEASE):
+			info.check="updateMod"
+		elif info.director!=RELEASE or info.minimum!=RELEASE:
+			info.check="updateDirector"
+		elif http_code==200:
+			info.check="compatible"
 	if blocked(info): info.outcome=info.check
 	return info
 
@@ -64,24 +72,31 @@ func generate_report():
 	preview.popup_centered_clamped(Vector2i(465,365),0.94)
 
 var dialog=AcceptDialog.new()
+var directors=OptionButton.new()
+var presets=[]
 var mode=OptionButton.new()
 var address=LineEdit.new()
 var port=LineEdit.new()
 var invite=LineEdit.new()
+var auto_connect_option=CheckBox.new()
+var stock_option=CheckBox.new()
+var stock_help=Label.new()
 var hp_toggle=CheckBox.new()
 var hp_help=Label.new()
 var nickname=LineEdit.new()
-var guest_edited=false
+var nickname_edited=false
 var joining_name=false
 
 func refresh_pilot():
 	var guest=mode.selected==2
 	var connected=game.online and not game.squadrons.is_empty()
-	var same_guest=connected and game.config.get("guest",false) and game.config.url=="https://"+address.text.strip_edges()+":"+port.text.strip_edges()
-	pilot_fields.visible=guest or connected
-	save_name.visible=not guest or same_guest
-	if guest and not guest_edited:
-		var current=game.squadrons.get("nickname","") if same_guest else ""
+	var scheme="http://" if mode.selected in [0,3] else "https://"
+	var same_host=connected and game.config.url==scheme+address.text.strip_edges()+":"+port.text.strip_edges()
+	var same_pilot=same_host and guest==game.config.get("guest",false) and (mode.selected==3)==game.config.get("lan",false)
+	pilot_fields.visible=true
+	save_name.visible=same_pilot
+	if not nickname_edited:
+		var current=game.squadrons.get("nickname","") if same_pilot else ""
 		if nickname.text!=current: nickname.text=current
 	var title=words.guestHost
 	if guest and nickname.text.strip_edges()!="": title+=" · "+nickname.text.strip_edges()
@@ -95,7 +110,7 @@ func unit_feedback(key):
 	joining_name=false
 	if not dialog.visible: return
 	if key=="unitSaved":
-		guest_edited=false
+		nickname_edited=false
 		nickname.text=game.squadrons.nickname
 		if close_after_save: dialog.hide()
 	name_help.text=words[key]+"  "+words.callSignHelp
@@ -121,6 +136,20 @@ var copy_code=Button.new()
 var summary=Label.new()
 var team_feedback=Label.new()
 var status_key="savedLocally"
+
+func settings_column(grid, key):
+	var column=VBoxContainer.new()
+	column.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	column.custom_minimum_size.x=280
+	column.add_theme_constant_override("separation",6)
+	grid.add_child(column)
+	var heading=Label.new()
+	labels[key]=heading
+	heading.add_theme_font_size_override("font_size",18)
+	heading.add_theme_color_override("font_color",Color("#a9d6ed"))
+	column.add_child(heading)
+	column.add_child(HSeparator.new())
+	return column
 
 func setup(g):
 	game=g
@@ -174,10 +203,21 @@ func setup(g):
 			candidate={})
 	var box=VBoxContainer.new()
 	var scroll=ScrollContainer.new()
-	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_AUTO
 	dialog.add_child(scroll)
 	box.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	scroll.add_child(box)
+	var grid=GridContainer.new()
+	grid.add_theme_constant_override("h_separation",20)
+	grid.add_theme_constant_override("v_separation",16)
+	box.add_child(grid)
+	var server=settings_column(grid,"directorSettings")
+	var pilot=settings_column(grid,"pilotSettings")
+	var campaign=settings_column(grid,"campaignSettings")
+	scroll.resized.connect(func():
+		grid.columns=3 if scroll.size.x>=940 else 2 if scroll.size.x>=620 else 1)
+	directors.fit_to_longest_item=false
+	directors.clip_text=true
 	mode.add_item("")
 	mode.add_item("")
 	mode.add_item("")
@@ -187,20 +227,23 @@ func setup(g):
 	mode.add_item("")
 	mode.item_selected.connect(change)
 	invite.secret=true
-	box.add_child(pilot_fields)
+	server.add_child(directors)
+	directors.item_selected.connect(select_director)
+
 	name_help.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	name_help.custom_minimum_size=Vector2(280,42)
-	pilot_fields.add_child(name_help)
+
 	var profile_row=HBoxContainer.new()
 	pilot_fields.add_child(profile_row)
 	nickname.max_length=20
 	nickname.text_changed.connect(func(_value):
-		guest_edited=mode.selected==2)
+		nickname_edited=true)
 	mode.fit_to_longest_item=false
 	mode.clip_text=true
 	nickname.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	profile_row.add_child(nickname)
 	profile_row.add_child(save_name)
+	pilot_fields.add_child(name_help)
 	save_name.pressed.connect(func():
 		var call_sign=nickname.text.strip_edges()
 		if call_sign.length()==1:
@@ -211,13 +254,35 @@ func setup(g):
 	for pair in [[language,"uiLanguage"],[mode,"connection"],[address,"domain"],[port,"apiPort"],[invite,"invite"]]:
 		var label=Label.new()
 		labels[pair[1]]=label
-		box.add_child(label)
-		box.add_child(pair[0])
+		var target=pilot if pair[0]==language else server
+		label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+		target.add_child(label)
+		target.add_child(pair[0])
+	pilot.add_child(pilot_fields)
 	status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	status.custom_minimum_size=Vector2(280,42)
+	status.custom_minimum_size=Vector2(280,0)
 	guidance.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	guidance.custom_minimum_size=Vector2(280,88)
-	box.add_child(hp_toggle)
+	guidance.custom_minimum_size=Vector2(280,0)
+	stock_option.name="UFDirectorStock"
+	stock_option.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	stock_option.custom_minimum_size=Vector2(280,36)
+	stock_help.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	stock_help.custom_minimum_size=Vector2(280,62)
+	auto_connect_option.name="UFAutoConnect"
+	auto_connect_option.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	auto_connect_option.custom_minimum_size=Vector2(280,40)
+	auto_connect_option.set_pressed_no_signal(game.auto_connect)
+	auto_connect_option.toggled.connect(func(on):
+		game.set_auto_connect(on)
+		auto_connect_option.set_pressed_no_signal(game.auto_connect))
+	server.add_child(auto_connect_option)
+	campaign.add_child(stock_option)
+	campaign.add_child(stock_help)
+	stock_option.toggled.connect(func(on):
+		game.set_supply_enabled(on)
+		update_stock_option())
+	campaign.add_child(HSeparator.new())
+	campaign.add_child(hp_toggle)
 	hp_toggle.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	hp_toggle.custom_minimum_size=Vector2(280,40)
 	hp_toggle.button_pressed=game.mod_hp
@@ -228,13 +293,14 @@ func setup(g):
 		update_health_help())
 	hp_help.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	hp_help.custom_minimum_size=Vector2(280,42)
-	box.add_child(hp_help)
-	box.add_child(guidance)
+	campaign.add_child(hp_help)
+	pilot.add_child(guidance)
+	box.add_child(HSeparator.new())
 	box.add_child(status)
 	compatibility.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(compatibility)
-	box.add_child(disconnect_button)
-	box.add_child(recover_button)
+	pilot.add_child(disconnect_button)
+	pilot.add_child(recover_button)
 	dialog.add_child(release_prompt)
 	disconnect_button.pressed.connect(game.pause_connection)
 	recover_button.pressed.connect(func():
@@ -246,7 +312,7 @@ func setup(g):
 			game.enqueue("cancel","/v1/claim/"+releasing,HTTPClient.METHOD_DELETE,null)
 			game.own_flight=""
 			availability_changed())
-	box.add_child(report_button)
+	pilot.add_child(report_button)
 	game.catalog.language_changed.connect(refresh_language)
 	refresh_language()
 
@@ -256,9 +322,25 @@ func update_health_help():
 	if game.mod_hp and (not game.online or game.special_hp.is_empty()):
 		hp_help.text+=" "+words.specialMissing
 
+func update_stock_option():
+	stock_option.set_pressed_no_signal(game.supply_enabled)
+	stock_option.disabled=not game.can_change_supply()
+	auto_connect_option.text=words.autoConnectDirector
+	stock_option.tooltip_text=words.stockLocked if game.online else ""
+	stock_option.text=words.directorStock
+	if game.online:
+		stock_help.text=words.stockLocked
+		return
+	stock_help.text=words.stockCredit
+	if game.supply_enabled:
+		stock_help.text+=" "+words.stockFit
+	else:
+		stock_help.text+=" "+words.stockPersonal
+
 func refresh_language():
 	words=game.catalog.languages.en.duplicate()
 	words.merge(game.catalog.languages[game.catalog.lang],true)
+	update_stock_option()
 	language.select(game.catalog.languages.keys().find(game.catalog.lang))
 	dialog.title="UnitedFront  /  "+words.connection
 	dialog.get_ok_button().text=words.connectNow
@@ -300,9 +382,11 @@ func refresh_language():
 
 func _process(_dt):
 	if not dialog.visible or words.is_empty(): return
+	stock_option.disabled=not game.can_change_supply()
 	refresh_pilot()
-	mode.disabled=not candidate.is_empty() or joining_name
-	nickname.editable=not mode.disabled
+	directors.disabled=not candidate.is_empty() or joining_name
+	mode.disabled=directors.selected>0 or not candidate.is_empty() or joining_name
+	nickname.editable=candidate.is_empty() and not joining_name
 	save_name.disabled=not allowed() or not candidate.is_empty() or game.world.get("phase")!="active" or game.own_flight!=""
 	disconnect_button.visible=not game.paused_by_user
 	recover_button.visible=game.online and game.own_flight!=""
@@ -317,7 +401,7 @@ func show_status(key):
 	refresh_check()
 
 func change(index):
-	guest_edited=false
+	nickname_edited=false
 	nickname.text=game.squadrons.get("nickname","")
 	address.editable=index!=0
 	invite.editable=index==1
@@ -344,28 +428,65 @@ func _input(event):
 	get_viewport().set_input_as_handled()
 	open_connection()
 
+func select_director(index):
+	var named=index>0
+	mode.disabled=named
+	port.editable=not named
+	if not named:
+		change(mode.selected)
+		return
+	var url=presets[index-1].url
+	mode.select(1 if url.begins_with("https://") else 0)
+	change(mode.selected)
+	var parts=url.split("://")[1].split(":")
+	address.text=parts[0]
+	port.text=parts[1] if parts.size()>1 else "443"
+	address.editable=false
+	invite.editable=false
+
 func open_connection():
 	if dialog.visible or not safe_scene(): return
 	update_health_help()
+	update_stock_option()
 	if squad.visible: squad.hide()
 	if is_instance_valid(game.panel): game.panel.hide()
 	nickname.text=game.squadrons.get("nickname","")
 	pilot_fields.visible=game.online and not game.squadrons.is_empty()
+	directors.clear()
+	directors.add_item("Manual")
+	presets.clear()
+	var entries=game.read_json(game.DIR+"connection.json").get("directors",{})
+	if entries is Dictionary:
+		for title in entries:
+			var entry=entries[title]
+			if not entry is Dictionary or not game.valid_url(entry.get("url","")): continue
+			if not entry.get("token_file","") is String or entry.get("token_file","")=="" or title.strip_edges()=="": continue
+			presets.append(entry)
+			directors.add_item(title)
+	directors.visible=not presets.is_empty()
+	directors.select(0)
+	port.editable=true
 	var url=game.config.url
 	mode.select(3 if game.config.get("lan",false) else 2 if game.config.get("guest",false) else 1 if url.begins_with("https://") else 0)
 	change(mode.selected)
 	var host=url.split("://")[1].split(":")
 	address.text=host[0]
 	port.text=host[1] if host.size()>1 else "443"
+	for index in range(1,directors.item_count):
+		if directors.get_item_text(index)==game.config.get("director_name","") and presets[index-1].url==url:
+			directors.select(index)
+			select_director(index)
 	refresh_pilot()
 	var locked=not allowed()
 	team_button.disabled=locked or not game.online
 	dialog.get_ok_button().disabled=locked
 	show_status("disconnected" if game.paused_by_user else "pendingSync" if locked else "savedLocally" if game.online else "directorOffline")
-	dialog.popup_centered_clamped(Vector2i(510,635),0.94)
+	dialog.popup_centered_clamped(Vector2i(1180,556),0.94)
 
 func availability_changed():
-	if not words.is_empty(): update_health_help()
+	if not words.is_empty():
+		update_health_help()
+		update_stock_option()
 	if squad.visible and not game.online: squad.hide()
 	if not dialog.visible or not candidate.is_empty(): return
 	var locked=not allowed()
@@ -393,7 +514,7 @@ func connection_error(result,http_code,profile):
 
 func test():
 	if not allowed() or dialog.get_ok_button().disabled: return
-	if mode.selected==2 and guest_edited and nickname.text.strip_edges().length()==1:
+	if nickname_edited and nickname.text.strip_edges().length()==1:
 		show_status("nickname_invalid")
 		return
 	manual={}
@@ -414,7 +535,15 @@ func test():
 			show_status("addressError")
 			return
 	var profile={"url":url,"poll_seconds":game.config.get("poll_seconds",5)}
-	if lan:
+	if directors.selected>0:
+		var entry=presets[directors.selected-1]
+		if url!=entry.url:
+			show_status("addressError")
+			return
+		profile.director_name=directors.get_item_text(directors.selected)
+		profile.token_file=entry.token_file
+		credential=FileAccess.get_file_as_string(entry.token_file).strip_edges() if FileAccess.file_exists(entry.token_file) else ""
+	elif lan:
 		profile.lan=true
 		credential=game.config.get("invite","") if game.config.get("lan",false) and url==game.config.url else ""
 		if not credential.begins_with("lan."): credential="lan."+Crypto.new().generate_random_bytes(32).hex_encode()
@@ -422,14 +551,14 @@ func test():
 	elif remote:
 		profile.guest=mode.selected==2
 		credential=invite.text.strip_edges()
-		if credential=="" and url==game.config.url and profile.guest==game.config.get("guest",false):
+		if credential=="" and not game.config.has("director_name") and url==game.config.url and profile.guest==game.config.get("guest",false):
 			credential=game.config.get("invite","")
 		if profile.guest and credential=="":
 			credential=game.read_json("user://uf_pilot_"+url.sha256_text()+".json").get("token","guest.register")
 		profile.invite=credential
 	else:
-		var path=game.local_path()
-		if game.config.url.begins_with("http://127.0.0.1:") and game.config.get("token_file","")!="": profile.token_file=path
+		var path=game.local_path(url)
+		if not game.config.has("director_name") and url==game.config.url and game.config.get("token_file","")!="": profile.token_file=game.config.token_file
 		credential=FileAccess.get_file_as_string(path).strip_edges() if FileAccess.file_exists(path) else ""
 	if not remote and credential=="":
 		automatic={}
@@ -438,7 +567,7 @@ func test():
 	if credential=="" or credential.contains("\n") or credential.contains("\r"):
 		show_status("inviteDenied" if remote else "localMissing")
 		return
-	var headers=[VERSION_HEADER,"Authorization: Bearer "+credential]
+	var headers=[VERSION_HEADER,stock_header(),"Authorization: Bearer "+credential]
 	if profile.get("guest",false): headers.append("X-UF-Register: 2")
 	if request.request(url+"/v1/board",headers)!=OK:
 		show_status("addressError")
@@ -463,7 +592,7 @@ func done(result,code,_headers,body):
 	if code==401 and profile.get("guest",false) and credential!="guest.register":
 		credential="guest.register"
 		profile.invite=credential
-		if request.request(profile.url+"/v1/board",[VERSION_HEADER,"X-UF-Register: 2","Authorization: Bearer "+credential])==OK:
+		if request.request(profile.url+"/v1/board",[VERSION_HEADER,stock_header(),"X-UF-Register: 2","Authorization: Bearer "+credential])==OK:
 			candidate=profile
 			dialog.get_ok_button().disabled=true
 			return
@@ -491,7 +620,7 @@ func done(result,code,_headers,body):
 			return
 		vault.store_string(JSON.stringify({"token":credential}))
 		vault.close()
-	var submit_name=profile.get("guest",false) and guest_edited
+	var submit_name=nickname_edited
 	var desired=nickname.text.strip_edges()
 	if game.switch_host(profile,credential,data):
 		automatic=manual.duplicate()
@@ -546,6 +675,10 @@ func refresh_team():
 	else:
 		summary.text=words.teamHelp if ready else words.teamBase
 		if ready and host and game.plans.has(selected): summary.text=game.plans[selected].title
+
+	if game.world.get("supply") is Dictionary:
+		var stock=game.world.supply
+		summary.text+="\n"+words.stockSplit % [int(stock.percent),int(stock.get("order_percent",stock.percent))]
 
 func team_action(kind):
 	if not allowed() or not game.online or (kind!="leave" and not multiplayer_base()): return
