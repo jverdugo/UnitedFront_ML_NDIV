@@ -2,12 +2,18 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 
-record TeamRequest(string action,string? mission_id=null,string? code=null,string? proof=null,int peer=0,Requisition? supply=null,string? hold=null);
+record TeamRequest(string action,string? mission_id=null,string? code=null,string? proof=null,int peer=0,Requisition? supply=null,string? hold=null,string? campaign=null,string? research=null);
 record TeamView(string code,string node,string mission_id,bool leader,int members);
-record Claim(string mission_id,string file_hash,string sortie_id,string[]? extensions=null,string? hold=null);
+record Claim(string mission_id,string file_hash,string sortie_id,string[]? extensions=null,string? hold=null,int[]? wing_peers=null);
 record Snapshot(World world,List<Lease> leases,string rules){
+    public int dispatchSerial;
+    public Dictionary<string,int> variantSteps=new();
+    public Dictionary<string,SurveyUse[]> terrainHistory=new();
     public Dictionary<string,long> streams=new();
     public Participation activity=new();
+    public Dictionary<string,string> lastSector=new();
+    // Private campaign-scoped HMACs, never serialized in public reports.
+    public Dictionary<string,string> resultOwners=new();
     public SquadronBoard squadrons=new();
 }
 record Envelope(string body,string tag);
@@ -33,14 +39,34 @@ sealed partial class Campaign:IDisposable {
     string Stream(string owner)=>Json.Digest(Json.Encode(new{owner,sequence=state.streams.GetValueOrDefault(owner)}));
     internal Dictionary<string,Plan> OffersFor(string owner){
         if(World.phase!="active")return [];
-        if(!Multiplayer)return plans;
-        if(state.leases.Any(l=>l.owner==owner))return [];
-        if(!issued.TryGetValue(owner,out var board)){
-            if(issued.Count>=256)issued.Clear();
-            issued[owner]=board=generator.Orders(World,Stream(owner));
-            metrics?.Generated(board.Count);
+        var board=plans;
+        if(Multiplayer){
+            if(state.leases.Any(l=>l.owner==owner))return [];
+            if(!issued.TryGetValue(owner,out board)){
+                if(issued.Count>=256)issued.Clear();
+                issued[owner]=board=generator.Orders(World,Stream(owner));
+                metrics?.Generated(board.Count);
+            }
         }
+        // Never write an individual dispatch back to the shared solo template.
+        // Solo retains its normal budget and sector locks. Multiplayer can keep
+        // loading an accepted operation across another wing's settlement.
+        if(accepted.TryGetValue(owner,out var dispatch)&&dispatch.launch is {} pinned&&
+           dispatch.until==World.deadline&&World.nodes.ContainsKey(pinned.node)&&
+           (Multiplayer||board.GetValueOrDefault(pinned.node)?.mission_id==dispatch.source?.mission_id))
+            return new(board){[pinned.node]=pinned};
         return board;
+    }
+    // A short-lived reaction shared by everyone viewing this campaign.
+    readonly Queue<DateTimeOffset> recentVotes=new();
+    string votingCampaign="";
+    bool Tired(DateTimeOffset now){
+        if(votingCampaign!=World.campaign){
+            votingCampaign=World.campaign;
+            recentVotes.Clear();
+        }
+        while(recentVotes.TryPeek(out var time)&&now-time>=TimeSpan.FromSeconds(60))recentVotes.Dequeue();
+        return recentVotes.Count>=5;
     }
     // Hangar holds are transient. A successful claim atomically moves the entire
     // roster into the persisted sortie. HTTP handlers and Tick share Program's gate.
@@ -80,6 +106,17 @@ sealed partial class Campaign:IDisposable {
     // Prior releases included radio text in the rule fingerprint. Match only the
     // shipped layouts with identical scenario, terrain and all shared translations.
     internal static bool PriorRadioCatalog(string saved,Scenario spec,Dictionary<string,Terrain> maps,Dictionary<string,string> current,string locale){
+        // Accept the two earlier catalogs: before Marrow and while it was in rotation.
+        // Preserve every other field, including the map and language ordering.
+        if(maps.ContainsKey("marrow")&&maps.TryGetValue("basin",out var basin)&&!basin.attacks.Contains("marrow")){
+            var previous=new Dictionary<string,Terrain>(maps);
+            previous["basin"]=basin with{attacks=[..basin.attacks,"marrow"]};
+            if(saved==Json.Digest(Json.Encode(new{spec,maps=previous,language=current})))return true;
+            previous["basin"]=basin;
+            previous.Remove("marrow");
+            if(saved==Json.Digest(Json.Encode(new{spec,maps=previous,language=current}))||
+                PriorRadioCatalog(saved,spec,previous,current,locale))return true;
+        }
         var language=new Dictionary<string,string>(current);
         // 0.101.0 added only these nine strings. Keep all existing values and their order.
         foreach(var key in new[]{"huntUltra","huntBattery","huntStart","huntTarget","huntExit","huntDone","huntHeavy","huntClear","huntFallback"})
@@ -104,6 +141,7 @@ sealed partial class Campaign:IDisposable {
         specialHp=Setup.Health(health);
         squadronNames=SquadronBoard.Names(names);
         this.metrics=metrics;
+        cfg.ValidateMissions();
         config=cfg;spec=primary=scenario;maps=terrain;radio=language;
         this.alternate=Multiplayer?alternate:null;
         this.alternate?.Validate(maps);
@@ -119,7 +157,7 @@ sealed partial class Campaign:IDisposable {
         if(!File.Exists(keyPath)&&!File.Exists(file)&&!File.Exists(file+".bak"))Json.Store(keyPath,Json.Random(32));
         secret=Convert.FromHexString(File.ReadAllText(keyPath));
         ruleHash=Json.Digest(Json.Encode(new{spec,maps,language}));
-        generator=new(spec,maps,language,secret);director=new(spec,Multiplayer,cfg);
+        generator=new(spec,maps,language,secret,cfg.language,cfg);director=new(spec,Multiplayer,cfg);
         try{
             if(File.Exists(file)||File.Exists(file+".bak")){
                 bool recovered=false;
@@ -145,9 +183,17 @@ sealed partial class Campaign:IDisposable {
                 state=Fresh(now);
                 Save(state);
             }
+            if(World.reaver_pressure>config.reaver_cap_percent){
+                World.reaver_pressure=config.reaver_cap_percent;
+                Save(state);
+            }
             if(config.player_supply&&(World.fleet?.inventory_version is null or 0 ||
                World.fleet.order?.Balance()!=World.fleet.order)){
                 (World.fleet??=new()).Initialize(Japan);
+                Save(state);
+            }
+            if(config.strategic&&World.command==null){
+                World.command=Command.Start(World,spec);
                 Save(state);
             }
             metrics?.Observe(state);
@@ -159,7 +205,7 @@ sealed partial class Campaign:IDisposable {
     void SelectScenario(Scenario next){
         spec=next;
         ruleHash=Fingerprint(spec);
-        generator=new(spec,maps,radio,secret);
+        generator=new(spec,maps,radio,secret,config.language,config);
         director=new(spec,Multiplayer,config);
     }
     bool Japan=>config.scenario.StartsWith("Japan",StringComparison.OrdinalIgnoreCase)||spec.chart.StartsWith("Kyoto",StringComparison.OrdinalIgnoreCase);
@@ -168,12 +214,12 @@ sealed partial class Campaign:IDisposable {
         fleet.Initialize(Japan);
         return fleet;
     }
-    // Scripted missions can have a lower grade than the sector.
+    // Fixed-grade templates carry the playable rank in the signed stamp.
     static int MissionGrade(Plan plan){
         using var json=JsonDocument.Parse(plan.body);
-        return SupplyTech.Difficulty(json.RootElement.GetProperty("grade").GetString()??"");
+        return SupplyTech.Difficulty(Generator.Rank(json.RootElement)??"");
     }
-    Snapshot Fresh(DateTimeOffset now)=>new(new World{fleet=config.player_supply?NewFleet():null,deadline=now.AddMinutes(config.minutes_per_day),
+    Snapshot Fresh(DateTimeOffset now)=>new(new World{reaver_pressure=config.reaver_start_percent,fleet=config.player_supply?NewFleet():null,deadline=now.AddMinutes(config.minutes_per_day),
         nodes=Json.Clone(spec.nodes),stock=Json.Clone(spec.stock),player_node=spec.@base},[],ruleHash);
     Snapshot ReadSnapshot(string path){
         var envelope=Json.Load<Envelope>(path);
@@ -185,6 +231,7 @@ sealed partial class Campaign:IDisposable {
     public void Checkpoint()=>Save(state);
     byte[] Mac(string raw)=>HMACSHA256.HashData(secret,Encoding.UTF8.GetBytes(raw));
     void Save(Snapshot next){
+        if(config.strategic&&next.world.command==null)next.world.command=Command.Start(next.world,spec);
         var raw=Json.Encode(next);
         var signed=Json.Encode(new Envelope(raw,Json.Hex(Mac(raw))));
         Json.Store(file,signed);
@@ -217,14 +264,20 @@ sealed partial class Campaign:IDisposable {
     }
     Impact? Score(Snapshot next,Lease lease,DateTimeOffset now)=>
         Multiplayer?next.activity.Score(lease,now):null;
-    Impact? FlightImpact(Snapshot next,Lease lease,DateTimeOffset now,bool win){
+    Impact? FlightImpact(Snapshot next,Lease lease,DateTimeOffset now,bool win,PilotRow?[]? rows=null){
         var impact=Score(next,lease,now);
         if(lease.allocation is {} allocation){
             var original=impact??new Impact(1,1,1,1);
-            impact=original with{weight=original.weight*allocation.percent/100};
+            // A guest can fly in NDIV without joining the Director lobby. Debrief
+            // evidence may lower full credit, never promote a partial allocation.
+            if(Multiplayer&&allocation.percent==100&&rows is {Length:>0 and <=8}&&
+                rows.Any(row=>row is {peer:>1,slot:>0}&&!allocation.seats.ContainsKey(row.peer)))
+                allocation=allocation.PersonalWing();
             var fleet=next.world.fleet!;
             fleet.Limit(Fleet.Capacity(next.world.nodes.Values.Count(n=>n.control>=50)));
-            fleet.Apply(allocation,lease.plan.node,win,MissionGrade(lease.plan));
+            bool applied=fleet.Apply(allocation,lease.plan.node,win,MissionGrade(lease.plan));
+            impact=original with{weight=original.weight*allocation.percent/100,
+                loadout=new(allocation.percent,applied?(allocation.order_percent??allocation.percent):0)};
         }
         return impact;
     }
@@ -237,7 +290,13 @@ sealed partial class Campaign:IDisposable {
             var report=director.Settle(next.world,p,loss,FlightImpact(next,lease,now,false));
             next.world.reports[^1]=report with{reason=reason};
             next.squadrons.Credit(lease.Roster().Select(PilotKey),report);
-        }else if(!Multiplayer)next.world.discarded.Add(p.node);
+        }else{
+            if(!Multiplayer)next.world.discarded.Add(p.node);
+            if(next.world.command is {} c){
+                c.news.Add(new(next.world.day,reason,next.world.nodes[p.node].name,"",0,0));
+                if(c.news.Count>80)c.news.RemoveAt(0);
+            }
+        }
     }
     void Archive(){
         var folder=Path.GetDirectoryName(file)!;
@@ -261,14 +320,26 @@ sealed partial class Campaign:IDisposable {
         w.turn++;
         director.Decide(w);
         if(w.outcome==""){
-            w.day++;
+            w.day++;w.command?.Plan(w,spec);
             w.deadline=now.AddMinutes(config.minutes_per_day);
         }else{
             flights.Clear();selections.Clear();
             if(config.restart_minutes>0)w.restart_at=now.AddMinutes(config.restart_minutes);
         }
     }
+    void Fall(Snapshot next,DateTimeOffset now){
+        next.leases.Clear();
+        next.world.final_until=null;
+        next.world.outcome="loss";next.world.reason="base_lost";
+        if(config.restart_minutes>0)next.world.restart_at=now.AddMinutes(config.restart_minutes);
+        flights.Clear();selections.Clear();
+    }
     public void Tick(DateTimeOffset now){
+        if(World.command!=null&&World.outcome==""&&World.nodes[spec.@base].control<=0){
+            var lost=Json.Clone(state);
+            Fall(lost,now);Save(lost);Refresh();return;
+        }
+
         ExpireHolds(now);
         if(World.final_until is {} end){
             if(now<end&&state.leases.Count>0&&state.leases.All(l=>l.expires>now))return;
@@ -313,7 +384,8 @@ sealed partial class Campaign:IDisposable {
             next.activity.NewDay();
             director.Advance(next.world,next.leases.Select(l=>l.plan.node).ToHashSet());
             next.streams.Clear();
-            if(next.world.outcome!=""){
+            if(next.world.command!=null&&next.world.nodes[spec.@base].control<=0)Fall(next,now);
+            else if(next.world.outcome!=""){
                 if(next.leases.Count>0&&config.final_minutes>0){
                     next.world.outcome="";
                     var limit=now.AddMinutes(config.final_minutes);
@@ -379,12 +451,27 @@ sealed partial class Campaign:IDisposable {
         if(request.action is "share" or "join" && !System.Text.RegularExpressions.Regex.IsMatch(request.proof??"", @"\A[a-f0-9]{64}\z"))
             throw new InvalidOperationException("Lobby verification required");
         if(World.phase!="active"&&request.action!="leave")throw new InvalidOperationException("Board closed");
+        if(request.action=="vote"){
+            var pilot=PilotKey(owner);
+            if(!config.player_supply||World.fleet is not {} fleet||request.campaign!=World.campaign||
+               request.research==null||now>=World.deadline||!state.squadrons.pilots.ContainsKey(pilot)||
+               state.leases.Any(l=>l.Roster().Contains(owner)))throw new InvalidOperationException("Voting unavailable");
+            if(fleet.Vote(pilot,request.research)){
+                Save(state);
+                if(request.research!=""){
+                    Tired(now);
+                    if(recentVotes.Count==5)recentVotes.Dequeue();
+                    recentVotes.Enqueue(now);
+                }
+            }
+            return Board(owner,now,null);
+        }
         if(request.action=="supply"){
             if(!config.player_supply||state.leases.Any(l=>l.Roster().Contains(owner)))
                 throw new InvalidOperationException("Supply unavailable");
             if(request.supply is {} choice){
                 if(StockChoice(owner)==false)throw new InvalidOperationException("Enable director stock in F7 first");
-                if(choice.wings?.Length>8)throw new InvalidOperationException("Invalid wing");
+                if(choice.wings is {} wings)choice=choice with{wings=wings.Take(8).ToArray()};
                 // Validate the entire replacement before touching the existing hold.
                 // A rejected gun change must leave both the aircraft and old fit reserved.
                 var inventory=World.fleet??=NewFleet();
@@ -392,6 +479,9 @@ sealed partial class Campaign:IDisposable {
                 if(choice.emergency&&!Fleet.Empty(inventory.Available(state.leases,others)))
                     throw new InvalidOperationException("Stock restored. Choose a stocked aircraft.");
                 inventory.Allocate(new(){{1,choice}},1,state.leases,others);
+                // Retain only stocked NPC requests. Human reservations always take priority.
+                var free=inventory.Available(state.leases,others.Append(choice));
+                choice=choice with{wings=Fleet.NpcWings(choice,free)};
                 selections[owner]=new(World.campaign,Json.Clone(choice),Json.Random(),now+HoldWindow);
             }else if(request.hold==null)selections.Remove(owner);
             else Hangar(owner,request.hold,false,now);
@@ -402,11 +492,18 @@ sealed partial class Campaign:IDisposable {
                 throw new InvalidOperationException("Choose an available operation");
             if(current?.Owner==owner&&current.Mission==request.mission_id&&current.Proof==request.proof)return Board(owner,now,null);
             if(flights.Count>=256)throw new InvalidOperationException("Too many active teams");
+            if(accepted.TryGetValue(owner,out var dispatch)&&dispatch.mission==request.mission_id){
+                if(dispatch.lobby!=null&&dispatch.lobby!=request.proof)
+                    throw new InvalidOperationException("Accept a new operation for this lobby");
+                accepted[owner]=dispatch with{lobby=request.proof};
+            }
             target=new(owner,request.mission_id!,Json.Random(6),request.proof!){Expires=now.AddMinutes(config.grace_minutes)};
             flights.Add(target.Code,target);
         }else if(request.action=="join"){
             if(!flights.TryGetValue(request.code??"",out target)||target.Proof!=request.proof||request.mission_id!=null&&target.Mission!=request.mission_id)throw new InvalidOperationException("Invalid or expired team code");
             if(target==current)return Board(owner,now,null);
+            if(Multiplayer&&state.leases.Any(l=>l.owner==target.Owner||l.Roster().Contains(owner)))
+                throw new InvalidOperationException("Flight already deployed");
             if(target.Pilots.Count>=8)throw new InvalidOperationException("Team full");
         }else if(request.action!="leave")throw new InvalidOperationException("Unknown team action");
         if(request.action=="leave"){
@@ -414,27 +511,56 @@ sealed partial class Campaign:IDisposable {
             if(current?.Owner==owner)
                 foreach(var pilot in current.Pilots)selections.Remove(pilot);
         }
-        if(current?.Owner==owner)flights.Remove(current.Code);
+        if(current?.Owner==owner){
+            flights.Remove(current.Code);
+            if(request.action!="share")accepted.Remove(owner);
+        }
         else { current?.Pilots.Remove(owner);current?.Peers.Remove(owner); }
         if(target!=null&&request.action=="join"&&request.peer>1)target.Peers[owner]=request.peer;
         target?.Pilots.Add(owner);
         return Board(owner,now,null);
     }
     // Accepting an operation publishes the file. Reserve still owns launch and stock.
-    readonly Dictionary<string,(string mission,DateTimeOffset until)> accepted=[];
-    public object Accept(string owner,string mission,DateTimeOffset now){
+    sealed record Dispatch(string mission,DateTimeOffset until,Plan? launch,Plan? source,string requested,string? request,string? lobby=null);
+    readonly Dictionary<string,Dispatch> accepted=[];
+    public object Accept(string owner,string mission,DateTimeOffset now,string? request=null){
         Tick(now);
+        if(request!=null&&!Guid.TryParseExact(request,"N",out _))throw new InvalidOperationException("Invalid request ID");
         var flight=Membership(owner,now);
-        var plan=flight==null?OffersFor(owner).Values.FirstOrDefault(p=>p.mission_id==mission):SharedPlan(flight,now);
-        if(World.phase!="active"||plan==null||plan.mission_id!=mission||
+        accepted.TryGetValue(owner,out var previous);
+        // An HTTP retry may still carry the pre-acceptance briefing ID.
+        var lookup=previous?.requested==mission&&previous.request==request?previous.mission:mission;
+        var plan=flight==null?OffersFor(owner).Values.FirstOrDefault(p=>p.mission_id==lookup):SharedPlan(flight,now);
+        if(World.phase!="active"||plan==null||plan.mission_id!=lookup||
            (flight==null&&now>=World.deadline)||state.leases.Any(l=>l.owner==owner))
             throw new InvalidOperationException("Offer unavailable");
         if(accepted.Count>=512){
             foreach(var key in accepted.Where(x=>x.Value.until<=now).Select(x=>x.Key).ToArray())accepted.Remove(key);
             if(accepted.Count>=512&&!accepted.ContainsKey(owner))throw new InvalidOperationException("Dispatch full");
         }
-        accepted[owner]=(mission,World.deadline);
+        if(flight!=null){
+            if(flight.Owner!=owner)accepted[owner]=new(plan.mission_id,World.deadline,null,null,mission,request);
+        }else if(previous?.mission!=plan.mission_id||request!=null&&request!=previous.request){
+            // Reselect from the pristine briefing, never layer events on a dispatch.
+            var source=previous?.mission==plan.mission_id?previous.source??plan:plan;
+            var key=PilotKey(owner);
+            var step=state.variantSteps.GetValueOrDefault(key);
+            int serial=checked(state.dispatchSerial+1);
+            var history=state.terrainHistory.GetValueOrDefault(key)??[];
+            var launch=generator.Dispatch(source,World.campaign,key,serial,step,history);
+            if(Generator.ReadUse(launch) is {} usage)history=[usage,..history.Take(11)];
+            // Persist before returning any bytes so a restart cannot recycle a seed.
+            Save(state with{dispatchSerial=serial,variantSteps=new(state.variantSteps){[key]=step+1},
+                terrainHistory=new(state.terrainHistory){[key]=history}});
+            accepted[owner]=new(launch.mission_id,World.deadline,launch,source,mission,request);
+        }
         return Board(owner,now,null);
+    }
+    // Public API clients must use the accepted file, never the briefing template.
+    public void RequireDispatch(string owner,string? mission){
+        if(accepted.TryGetValue(owner,out var d)&&d.launch!=null&&d.mission==mission)return;
+        if(state.leases.Any(l=>l.owner==owner&&l.plan.mission_id==mission))return;
+        throw new InvalidOperationException("Offer unavailable");
     }
     public object Board(string owner,DateTimeOffset now,string? known,long? roster=null,bool? stockChoice=null){
         Tick(now);
@@ -464,31 +590,43 @@ sealed partial class Campaign:IDisposable {
             // A pilot already in combat has no visible offers and cannot clear the board.
             if(flight==null&&w.phase=="active"&&now<w.deadline&&!state.leases.Any(l=>l.owner==owner)){
                 var grades=visible.ToDictionary(x=>x.Key,x=>MissionGrade(x.Value));
+                // A second pilot's randomized board must not relocate an eligible
+                // F4 order between acceptance and the host's launch ticket.
+                foreach(var dispatch in accepted.Values)
+                    if(dispatch.launch is {} pinned&&dispatch.until==w.deadline&&w.nodes.ContainsKey(pinned.node))
+                        grades[pinned.node]=Math.Max(grades.GetValueOrDefault(pinned.node),MissionGrade(pinned));
                 foreach(var lease in state.leases)
                     grades[lease.plan.node]=Math.Max(grades.GetValueOrDefault(lease.plan.node),MissionGrade(lease.plan));
-                if(fleet.Schedule(grades,capacity))Save(state);
+                if(fleet.Schedule(grades,capacity,w.command?.priority))Save(state);
             }
             var choices=Choices(flight?.Pilots??[owner],flight?.Peers,now);
             int humans=flight?.Pilots.Count??1;
             var launched=state.leases.FirstOrDefault(l=>l.Roster().Contains(owner))?.allocation;
+            int rate=launched?.percent??Fleet.Rate(choices.Count,humans);
             // Keep the holder's own copies usable in their editor, even at zero free stock.
             var others=OtherHolds([owner]).ToArray();
             selections.TryGetValue(owner,out var mine);
             var holds=OtherHolds([]).ToArray();
             var available=fleet.Available(state.leases,others);
             bool emergency=mine?.choice.emergency==true||Fleet.Empty(available);
-            supply=new{emergency=emergency?Fleet.Starter:null,global_stock=new{available=fleet.Available(state.leases,holds),guns=fleet.AvailableGuns(state.leases,holds)},available,guns=fleet.AvailableGuns(state.leases,others),upgrades=emergency?new List<string>():fleet.upgrades,
-                allied,capacity,orders=fleet.orders.Take(capacity).ToArray(),order=capacity==0?null:fleet.order,fleet.previous,
-                model=mine?.choice.model,hold=mine?.id,loadout=mine?.choice,hold_seconds=(int)HoldWindow.TotalSeconds,
-                percent=launched?.percent??Fleet.Rate(choices.Count,humans),
-                order_percent=launched==null?Fleet.OrderRate(choices.Count,humans):launched.order_percent??launched.percent};
+            var free=fleet.Available(state.leases,holds);
+            var loadout=mine==null?null:mine.choice with{wings=Fleet.NpcWings(mine.choice,free)};
+            supply=new{emergency=emergency?Fleet.Starter:null,global_stock=new{available=free,guns=fleet.AvailableGuns(state.leases,holds)},available,guns=fleet.AvailableGuns(state.leases,others),upgrades=emergency?new List<string>():fleet.upgrades,
+                allied,capacity,tired=Tired(now),ballot=fleet.Ballot(key),orders=fleet.orders.Take(capacity).ToArray(),order=capacity==0?null:fleet.order,fleet.previous,
+                model=mine?.choice.model,hold=mine?.id,loadout,hold_seconds=(int)HoldWindow.TotalSeconds,
+                credit_history=CreditHistory.Recent(w.reports,config.credit_window),config.credit_minimum,config.credit_share,
+                credit_locked=launched!=null,
+                percent=rate,
+                order_percent=launched?.order_percent??rate};
         }
         string? selected=accepted.TryGetValue(owner,out var choice)?choice.mission:null;
         if(selected!=null&&!visible.Values.Any(p=>p.mission_id==selected)){
             accepted.Remove(owner);
             selected=null;
         }
-        var rev=Json.Digest(Json.Encode(new{selected,supply,server_id,config.mode,specialHp,squadronNames,stream=Multiplayer?Stream(owner):"",team,w.campaign,w.turn,final_count=w.final_until!=null?state.leases.Count:0,w.final_until,w.restart_at,w.discarded,claims=state.leases.Where(x=>!Multiplayer||x.owner==owner||x.owner==flight?.Owner).Select(x=>x.sortie),closed=now>=w.deadline}))[..20];
+        int variantStep=state.variantSteps.GetValueOrDefault(key);
+        var reaver_alerts=new[]{config.reaver_watch_percent,config.reaver_high_percent,config.reaver_critical_percent};
+        var rev=Json.Digest(Json.Encode(new{selected,variantStep,supply,config.surface_operations,config.early_clear,config.exfiltration,w.reaver_pressure,reaver_alerts,server_id,config.mode,specialHp,squadronNames,stream=Multiplayer?Stream(owner):"",team,w.campaign,w.turn,final_count=w.final_until!=null?state.leases.Count:0,w.final_until,w.restart_at,w.discarded,claims=state.leases.Where(x=>!Multiplayer||x.owner==owner||x.owner==flight?.Owner).Select(x=>x.sortie),closed=now>=w.deadline}))[..20];
         var end=w.final_until??(w.outcome==""?w.deadline:w.restart_at??now);
         double remaining=Math.Max(0,(end-now).TotalSeconds);
         var validUntil=w.deadline;
@@ -509,10 +647,13 @@ sealed partial class Campaign:IDisposable {
             return new{rev,remaining,offer_seconds,server_id,war_id=w.campaign};
         }
         var picture=new Theater(spec,w);
+        var player_node=Multiplayer&&state.lastSector.TryGetValue(key,out var last)&&w.nodes.ContainsKey(last)
+            ?last:w.player_node;
         IEnumerable<Report> reports=Multiplayer?w.reports.TakeLast(64):w.reports;
         if(spec.intelligence!=null)reports=reports.Select(Theater.Debrief);
-        return new{rev,remaining,offer_seconds,specialHp,squadrons=state.squadrons.View(PilotKey(owner),squadronNames),config.mode,offer_day,offer_deadline,server_id,war_id=w.campaign,timeout_seconds=config.grace_minutes*60,team,spec=picture.PublicRules(),maps,world=new{supply,w.inventory_losses,w.reaver_pressure,w.campaign,w.day,w.turn,w.phase,w.reason,pending_flights=state.leases.Count,advance=w.nodes.Keys.ToDictionary(k=>k,k=>director.Readiness(w,picture,k)),conditions=new{config.victory_on_clear,config.defeat_on_base_loss,config.defeat_on_exhaustion,config.reclaim,config.repeat_waves},config.restart_minutes,w.final_until,w.outcome,w.restart_at,w.player_node,w.stock,w.totals,nodes=picture.Nodes(),w.held,w.played,w.discarded,w.contributions,reports=reports.ToList(),report_count=w.reports.Count,wins=w.reports.Count(r=>r.win),history=w.history.Select(f=>picture.PublicFront(f)),front=picture.PublicFront(w.front),calendar=spec.calendar},
-            briefings=visible.ToDictionary(pair=>pair.Key,pair=>picture.Intel(pair.Value)),
+        return new{rev,remaining,offer_seconds,specialHp,squadrons=state.squadrons.View(PilotKey(owner),squadronNames),config.mode,offer_day,offer_deadline,server_id,war_id=w.campaign,timeout_seconds=config.grace_minutes*60,team,spec=picture.PublicRules(),maps=generator.Catalog,world=new{command=w.command?.View(w),supply,w.inventory_losses,w.reaver_pressure,reaver_alerts,w.campaign,w.day,w.turn,w.phase,w.reason,pending_flights=state.leases.Count,advance=w.nodes.Keys.ToDictionary(k=>k,k=>director.Readiness(w,picture,k)),conditions=new{config.victory_on_clear,config.defeat_on_base_loss,config.defeat_on_exhaustion,config.reclaim,config.repeat_waves},config.restart_minutes,w.final_until,w.outcome,w.restart_at,player_node,w.stock,w.totals,nodes=picture.Nodes(),w.held,w.played,w.discarded,w.contributions,reports=reports.ToList(),report_count=w.reports.Count,wins=w.reports.Count(r=>r.win),history=w.history.TakeLast(14).Select(f=>picture.PublicFront(f)),front=picture.PublicFront(w.front),calendar=spec.calendar},
+            briefings=visible.ToDictionary(pair=>pair.Key,pair=>flight!=null||pair.Value.mission_id==selected
+                ?picture.Intel(pair.Value):generator.Preview(picture,pair.Value,variantStep,key)),
             plans=visible.Where(pair=>pair.Value.mission_id==selected).ToDictionary(pair=>pair.Key,pair=>picture.Brief(pair.Value)),forecasts=director.Intentions(w).Where(picture.Visible),
             busy=state.leases.Where(l=>!Multiplayer||l.owner==owner).Select(l=>l.plan.node),mine=state.leases.Where(l=>l.owner==owner).Select(l=>l.sortie)};
     }
@@ -541,6 +682,14 @@ sealed partial class Campaign:IDisposable {
                 throw new InvalidOperationException("Hangar reservation expired. Confirm the loadout again.");
             var requests=Choices(roster,flight?.Peers,now);
             var allocation=fleet.Allocate(requests,roster.Length,state.leases,OtherHolds(roster));
+            // Include occupied human game seats even if lobby sync missed a guest.
+            // These peer IDs grant neither inventory nor squadron membership.
+            if(Multiplayer&&request.wing_peers is {} peers){
+                if(peers.Length>7||peers.Any(p=>p<=1)||peers.Distinct().Count()!=peers.Length)
+                    throw new InvalidOperationException("Invalid human wing seats");
+                if(peers.Any(peer=>!allocation.seats.ContainsKey(peer)))
+                    allocation=allocation.PersonalWing();
+            }
             lease=lease with{allocation=allocation with{objective=fleet.Ticket(p.node)}};
         }
         var next=Json.Clone(state);next.leases.Add(lease);
@@ -548,6 +697,7 @@ sealed partial class Campaign:IDisposable {
         if(Multiplayer)next.streams[owner]=checked(next.streams.GetValueOrDefault(owner)+1);
         Save(next);
         foreach(var id in roster)selections.Remove(id);
+        accepted.Remove(owner);
         if(Multiplayer)issued.Remove(owner);
         else Refresh();
         return lease;
@@ -561,7 +711,8 @@ sealed partial class Campaign:IDisposable {
         UpdateFinal(next,now);
         Save(next);Refresh();Tick(now);
     }
-    internal static Result ApplyReaverParticipation(World world,Lease lease,Result result,Config rules){
+    internal static Result ApplyReaverParticipation(World world,Lease lease,Result result,Config rules,
+        IEnumerable<Lease> deployed,IEnumerable<Requisition> holds){
         // Use the launch reservation, since pilots can change their F7 choice after landing.
         var peers=lease.peers??new Dictionary<string,int>{{lease.owner,1}};
         var humans=lease.Roster().Select(id=>peers.GetValueOrDefault(id))
@@ -571,11 +722,15 @@ sealed partial class Campaign:IDisposable {
         var lost=result.lost_peers??[];
         if(lost.Length>8)throw new InvalidOperationException("Invalid losses");
         var confirmed=lost.Where(humans.Contains).Distinct().ToArray();
+        int personalLosses=confirmed.Count(peer=>!UsesStock(peer));
+        // Take the free-stock snapshot before writing off issued losses. The
+        // settling lease is still deployed and already excludes its issued TSFs.
+        int penalties=rules.player_supply && lease.allocation!=null && world.fleet is {} pool
+            ? pool.PersonalLosses(personalLosses,deployed,holds) : 0;
         int removed=confirmed.Length>0 && lease.allocation is {} assigned
             ? world.fleet!.Losses(assigned,confirmed) : 0;
-        world.inventory_losses+=removed;
-        int personalLosses=confirmed.Count(peer=>!UsesStock(peer));
-        world.reaver_pressure=Math.Min(60,world.reaver_pressure+rules.reaver_loss_percent*(removed+2*personalLosses));
+        world.inventory_losses+=removed+penalties;
+        world.reaver_pressure=Math.Min(rules.reaver_cap_percent,world.reaver_pressure+rules.reaver_loss_percent*(removed+2*personalLosses));
 
         // Contact is flight-wide. A matched stock pilot must participate to claim it.
         bool eligible=UsesStock(1) && humans.Contains(1) ||
@@ -605,7 +760,11 @@ sealed partial class Campaign:IDisposable {
         // match the same file even after the lease has been consumed.
         if(prior?.file_hash is {} hash&&hash!=r.file_hash)
             throw new InvalidOperationException("Invalid or stale result");
-        if(prior!=null)return prior;
+        if(prior!=null){
+            if(state.resultOwners.TryGetValue(r.sortie_id,out var submitter)&&submitter!=PilotKey(owner))
+                throw new InvalidOperationException("Invalid or stale result");
+            return prior;
+        }
         if(World.outcome!="")throw new InvalidOperationException("War ended");
         var lease=state.leases.FirstOrDefault(x=>x.owner==owner&&x.sortie==r.sortie_id)??throw new InvalidOperationException("No active reservation");
         if(lease.plan.mission_id!=r.mission_id||lease.plan.file_hash!=r.file_hash)
@@ -615,11 +774,28 @@ sealed partial class Campaign:IDisposable {
         // Unscouted clients have no sector total to cap observed kills against.
         if(spec.intelligence!=null&&r.beta==r.flight_kills&&r.beta>lease.plan.beta&&r.beta<=1000000)
             r=r with{beta=lease.plan.beta,flight_kills=lease.plan.beta};
-        r=ApplyReaverParticipation(next.world,lease,r,config);
-        var impact=FlightImpact(next,lease,now,r.win);
+        r=ApplyReaverParticipation(next.world,lease,r,config,next.leases,OtherHolds([]));
+        if(Multiplayer){
+            // A guest can leave the debrief or miss a presence pulse. The host's
+            // matched launch seats still establish participation in this sortie.
+            foreach(var pilot in lease.Roster()){
+                var pilotKey=PilotKey(pilot);
+                if(pilot!=owner&&!personal.ContainsKey(pilotKey))continue;
+                next.activity.Track(pilot,lease.plan.node,now);
+                next.lastSector[pilotKey]=lease.plan.node;
+            }
+        }
+        var job=next.world.fleet?.orders.FirstOrDefault(j=>j.node==lease.plan.node);
+        var impact=FlightImpact(next,lease,now,r.win,r.pilot_rows);
         var report=director.Settle(next.world,lease.plan,r,impact);
+        if(next.world.command is {} command){
+            var action=command.Record(next.world,lease.plan,r,report,job);
+            report=next.world.reports[^1]=report with{action=action,after=Json.Clone(next.world.nodes[lease.plan.node])};
+            if(next.world.nodes[spec.@base].control<=0)Fall(next,now);
+        }
         // An accepted result authenticates the submitting pilot even without a HUD row.
         // Only matched human rows establish wing participation and individual kills.
+        next.resultOwners[r.sortie_id]=PilotKey(owner);
         next.squadrons.Credit(personal.Keys.Append(PilotKey(owner)),report,personal);
         next.leases.RemoveAll(x=>x.sortie==lease.sortie);
         UpdateFinal(next,now);

@@ -133,7 +133,9 @@ Use matching client and director builds. Keep the current ID for an unchanged al
 
 The supplied scenarios use regional inventories. Their numbers are balance estimates based on squadron and battalion sizes and massed BETA assaults. For example, Moji starts with 27,000 BETA against 120 tanks, 18 rocket launchers and 24 TSFs. The director resolves daily combat across the whole region. Sectors below 1,000 BETA leave the board for the daily simulation.
 
-- Combat targets are 10, 12 and 15 minutes for P3, P2 and P1. Each third introduces a different direction of attack and a new task. Launch, extraction, native mission endings, defeat and emergency recovery can change the total.
+- Combat targets are 10 minutes at C, 12 at B and 15 at A or S. Each third introduces a different direction of attack and a new task. Launch, extraction, native mission endings, defeat and emergency recovery can change the total.
+- **Win when all BETA are eliminated after the final wave** (`early_clear`) defaults to on in Mission generation. On finite scripted maps, a complete sweep after the last wave is an alternate victory. The normal objectives and timers remain available. The host needs the updated client. Turn off both early finish options and restart the Director to restore the original wave schedule for new missions.
+- **Offer 10–15 km exfiltration after the last wave** (`exfiltration`) defaults to on. After WP3 and the final wave, the host selects a surveyed friendly-side waypoint 10–15 km from the host. Any living human pilot can finish the operation for the wing by staying inside the 350 m ring for three seconds. A pilot who leaves must restart the hold. The timed objectives stay available if nobody extracts.
 - Defense rotates through Seawall, The Line and scripted sectors. On Seawall, a supply order becomes a timed defense with delivery credit.
 - Escort screens an off-map route. Score 120 / 180 / 240 flight kills and survive until the final delivery window. At the deadline, half the quota earns pyrrhic extraction with a 75-second last chance. No truck or player proximity check gates the delivery.
 - Hive Beach retains native objectives and can finish independently of the phase schedule. Scripted attacks use culling or [Laserjagd](TERRAIN.md#laserjagd) with timed extraction and a 90-second extension.
@@ -215,7 +217,7 @@ Choose **Interface language** in **F7**, even while disconnected. The **F9** map
 
 ## Expanded supply front
 
-**0.102.0 preview scenario, simulation tested.** Select Japan1998Front and use a new campaign ID. The multiplayer shortcut loads Front93 with 90 two-hour days. The older online preset still selects Japan1998. Setup does not convert a running war.
+**0.200.0 preview scenario, simulation tested.** For a new campaign, select Japan1998Front and use a new campaign ID. To continue a compatible save, follow the [upgrade steps](WAR-DIRECTOR-2.md#upgrade-from-01020). The multiplayer shortcut loads Front93 with 90 two-hour days. The older online preset still selects Japan1998. Setup does not convert a running war.
 
 The director derives a supply tree from Saga. The base must retain 40 control. Each node uses the shortest reachable path, with alphabetical tie breaks. Positive-control locations can receive stock. Only sectors meeting relay_control can supply further nodes. A broken route blocks normal reserve assignments, ammunition support, artillery and NPC flights. Existing local ground forces can fight at reduced strength. Isolated contested sectors prioritize relief, with delayed mission supply drops. Winning restores reconnaissance and can improve control. The route reopens when the graph permits it.
 
@@ -246,7 +248,7 @@ Start a fresh Japan1998Front campaign for the new inventories. The 25 permanent 
 
 * Configure infantry, logistics and aircraft as counts in nodes, stock and income. Set facility to base, post, outpost or airfield and integrity to 100. Enable intelligence for routing. Connected sectors receive reserve replacements. Threatened sectors and installations can also draw up to two spare trucks from their upstream neighbor per day. Unscreened losses reduce local inventories. A sector without transport loses firepower, receives late supply drops and cannot call regional rocket support.
 * Set raid to true on a detachment with an installation source and adjacent link. At most one new raid opens per day. The stronger local BETA concentration supplies the attack. The source detaches its own defenders. The included rules split 30% at 4,000 BETA and use a two-day window. Deployed missions pin the position. Remaining opposition above 500 on closure damages the installation by 25 points, or 50 below half control. Surviving units return to the installation. Secure, supplied sites repair 10 points daily.
-* Below 50 integrity a site cannot relay supplies or launch aircraft. Three aircraft at a connected operational airfield provide reconnaissance locally and one link away below 10,000 BETA. Eligible assault and corridor missions may buy a bomber strike for three ammunition. A hundred infantry add a pillbox on defensive and corridor missions. Raids generate P1 defenses using the terrain's command post or wall. The installation is a strategic objective represented by existing map features. Transport movements are simulated on the campaign board.
+* Below 50 integrity a site cannot relay supplies or launch aircraft. Three aircraft at a connected operational airfield provide reconnaissance locally and one link away below 10,000 BETA. Eligible attack, escort and defense missions reserve three ammunition for [optional bomber support](TERRAIN.md#optional-air-support) after ground and TSF allocations. A hundred infantry add a pillbox on defensive and corridor missions. Raids generate P1 defenses using the terrain's command post or wall. The installation is a strategic objective represented by existing map features. Transport movements are simulated on the campaign board.
 
 ### Parallel solo campaign
 
@@ -282,12 +284,43 @@ Use **06 Special BETA** in setup to set the seven HP values. Players opt in thro
 
 ## Reaver rates
 
-The campaign's `reaver_pressure` is the full spawn chance at every mission priority. It starts at 0% and caps at 60%. Set these values under **Campaign settings** or in the director configuration. Each accepts 0–60 percentage points in steps of 0.01. Changes apply to future results.
+In **Setup → Campaign → Reaver encounters and culling**, set the campaign chance and the rules that change it. Save and restart the Director. These settings can change on an existing campaign. Previously saved values override defaults. Percentages and percentage-point changes accept 0–100 in steps of 0.01. The same chance applies at every mission priority.
 
 | Setting | Default | Effect |
 | --- | ---: | --- |
+| `reaver_start_percent` | 0 | Initial chance for new wars only. Cannot exceed the cap. |
+| `reaver_cap_percent` | 60 | Maximum chance. Lowering this below current pressure reduces saved pressure when the Director starts. |
+| `reaver_watch_percent` | 10 | Rei starts advising caution. |
+| `reaver_high_percent` | 25 | Rei looks worried and warns about ambushes. |
+| `reaver_critical_percent` | 45 | Rei prioritizes culling orders. Thresholds must strictly increase. A threshold above the cap stays inactive. |
+| `reaver_cull_percent` | 100 | Share of eligible Reaver encounters that become culling missions. Zero retains ambushes. |
+| `reaver_pincer_percent` | 50 | Share of culls using Pincer. The remainder use Sweep. |
+| `reaver_radius` | 900 | Interception distance in metres for all four contacts, from 100 to 2000. |
 | `reaver_loss_percent` | 1 | Added per stock TSF lost. Personal losses add twice this rate. |
-| `reaver_win_percent` | 1 | Removed per completed cull on victory. |
-| `reaver_pyrrhic_percent` | 0.5 | Removed per completed cull on Pyrrhic victory. |
+| `reaver_win_percent` | 0.5 | Percentage points removed once per completed cull on victory, regardless of wing size. |
+| `reaver_pyrrhic_percent` | 0.2 | Percentage points removed once per completed cull on Pyrrhic victory, regardless of wing size. |
 
-Failed sorties earn no reduction. [Encounter rules and objectives](INSTALLATION.md#reaver-culling)
+Failed sorties earn no reduction. Each generated mission keeps its own orders and contact radius. [Encounter rules and objectives](INSTALLATION.md#reaver-culling)
+
+## Mission generation and officer warnings
+
+Under **Campaign → Mission generation**, switch `airstrikes` and `artillery_support` on or off. Both default to enabled. Availability still depends on allied forces, supplies and eligible objectives.
+
+Set `a_types` and `s_types` to 1–4 distinct types. The defaults are 3 and 4. Each rank draws without replacement. Reavers roll separately. Give at least as many types positive weights as the rank needs. Whole-number weights range from 0 to 100 and zero excludes that type.
+
+| Type | A setting | Default A | S setting | Default S |
+| --- | --- | ---: | --- | ---: |
+| Aberrant Alpha | `a_alpha` | 100 | `s_alpha` | 100 |
+| Aberrant Brute | `a_brute` | 100 | `s_brute` | 100 |
+| Spitter | `a_spitter` | 100 | `s_spitter` | 100 |
+| Tunneler | `a_tunneler` | 5 | `s_tunneler` | 10 |
+| Artillery | `a_artillery` | 40 | `s_artillery` | 50 |
+| Fort-Laser | `a_fort_laser` | 10 | `s_fort_laser` | 20 |
+
+Under **Rei and Nina campaign warnings**, `credit_window` sets the number of tracked wins reviewed (1–100, default 10). The officers flag reduced progress once both `credit_minimum` (default 3 wins, at most the window size) and `credit_share` (1–100%, default 50%) are met. Nina uses only order-eligible wins in that window.
+
+Current flight warnings always appear for reduced credit. The contribution rules are fixed at 1% for solo personal, 5% for any multiplayer wing with a personal pilot, and 100% for fully confirmed stock flights.
+
+## Optional surface missions
+
+Leave `surface_operations` off for stock installations. Follow the [wing installation steps](../Optional/README.md) before enabling City Lab and The Hive in Mission generation. This campaign-wide option requires matching mod versions on all NDIV clients and a Director restart.

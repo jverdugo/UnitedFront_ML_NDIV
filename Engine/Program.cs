@@ -17,10 +17,20 @@ if(args.Contains("--front93")){
     settings=settings with{hosted=false,lan=false,rules=setup.Template("Japan1998Front"),
         director=settings.director with{mode="singleplayer",scenario="Japan1998Front",campaign="Front93"}};
 }
+// Activate strategic simulation for existing profiles as well as new campaigns.
+settings=settings with{director=settings.director with{strategic=true,defeat_on_base_loss=true}};
 var cfg=settings.director;
 foreach(var id in new[]{cfg.scenario,cfg.campaign,cfg.language})
     if(!Regex.IsMatch(id,"^[A-Za-z0-9_-]{1,64}$"))throw new InvalidDataException("Invalid identifier");
 var maps=Directory.GetFiles(Path.Combine(root,"maps"),"*.json").Order().Select(Json.Load<Terrain>).ToDictionary(m=>m.id);
+if(args.Contains("--strategic-test")){
+    foreach(var file in Directory.GetFiles(Path.Combine(root,"scenarios"),"*.json")){
+        var id=Path.GetFileNameWithoutExtension(file);
+        StrategicChecks.Run(StatePaths.Under(stateRoot,"sim-"+Json.Random()),new Config(id,10,strategic:true,restart_minutes:0),
+            setup.Template(id),maps,setup.Language(cfg.language),DateTimeOffset.UtcNow);
+    }
+    return;
+}
 if(args.Contains("--self-test")){Checks.Run(root,maps,setup.Language(cfg.language));return;}
 using var hostLock=File.Open(StatePaths.Under(stateRoot,"host.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);
 if(args.Contains("--apply-online91")){
@@ -147,10 +157,14 @@ bool? StockChoice(HttpContext ctx)=>ctx.Request.Headers["X-UF-Stock"].ToString()
     "1"=>true,"0"=>false,_=>null
 };
 app.MapPost("/v1/accept",(HttpContext ctx,AcceptRequest request)=>{
-    lock(gate)return Results.Json(service.Accept(Pilot(ctx),request.mission_id??"",DateTimeOffset.UtcNow),Json.Opt);
+    lock(gate)return Results.Json(service.Accept(Pilot(ctx),request.mission_id??"",DateTimeOffset.UtcNow,request.request_id),Json.Opt);
 });
 app.MapPost("/v1/team",(HttpContext ctx,TeamRequest request)=>{
-    lock(gate)return Results.Json(service.Team(Pilot(ctx),request,DateTimeOffset.UtcNow,StockChoice(ctx)),Json.Opt);
+    lock(gate){
+        var owner=Pilot(ctx);
+        if(request.action=="share")service.RequireDispatch(owner,request.mission_id);
+        return Results.Json(service.Team(owner,request,DateTimeOffset.UtcNow,StockChoice(ctx)),Json.Opt);
+    }
 });
 app.MapPost("/v1/squadron",(HttpContext ctx,SquadronRequest request)=>{
     lock(gate)return Results.Json(service.Squadron(Pilot(ctx),request,DateTimeOffset.UtcNow),Json.Opt);
@@ -171,7 +185,12 @@ app.MapPost("/v1/presence",(HttpContext ctx)=>{
 });
 app.MapPost("/v1/claim",(HttpContext ctx,Claim claim)=>{
     lock(gate){
-        try{var l=service.Reserve(Pilot(ctx),claim,DateTimeOffset.UtcNow,StockChoice(ctx));return Results.Ok(new{l.sortie,l.expires});}
+        try{
+            var owner=Pilot(ctx);
+            service.RequireDispatch(owner,claim.mission_id);
+            var l=service.Reserve(owner,claim,DateTimeOffset.UtcNow,StockChoice(ctx));
+            return Results.Ok(new{l.sortie,l.expires});
+        }
         catch(InvalidOperationException ex){
             metrics?.Event(service.World,"claim_rejected",detail:ex.Message switch{
                 "Board closed"=>"board_closed","Pilot already deployed"=>"already_deployed",
@@ -219,4 +238,4 @@ await app.RunAsync();
 await worker;
 if(logging!=null){await logging;metrics!.Write(true);}
 
-record AcceptRequest(string mission_id);
+record AcceptRequest(string mission_id,string? request_id=null);

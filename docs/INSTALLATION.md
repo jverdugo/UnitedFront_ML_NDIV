@@ -25,7 +25,7 @@ If switching from a manual install, close the game, back up override.cfg and any
 
 [Manager packaging guide](https://github.com/Moistbobo/ndiv-mod-manager/blob/master/docs/packaging-code-mods.md)
 
-**Required game version for every player in UnitedFront 0.102.0 is NDIV 0.8.x, including 0.8.1.** Setup reads the file version of NDIV.exe before installing or repairing and stops if the version is missing or outside 0.8.x. Manual installs use the game's mod manifest check. The standalone War Director does not require the game on its host.
+**Required game version for every player in UnitedFront 0.200.0 is NDIV 0.8.x, including 0.8.1.** Setup reads the file version of NDIV.exe before installing or repairing and stops if the version is missing or outside 0.8.x. Manual installs use the game's mod manifest check. The standalone War Director does not require the game on its host.
 
 [Project overview](../README.md) · [Configuration](CONFIGURATION.md)
 
@@ -37,37 +37,41 @@ When upgrading from 0.100.x, back up your state and keep your existing campaign 
 
 From the updated source root, publish the migration helper with `dotnet publish Engine/UnitedFront.csproj -c Release -o upgrade`. Run `dotnet upgrade/UnitedFront.dll --upgrade-save` as the director account with its existing UF_STATE environment and any certificate password configured as usual. The original tagged ZIP does not include this command.
 
-Finish flights and back up state. Upgrade the director and every client to 0.102.0 together. The director applies the exact release requirement when reading older settings. Check F7 before starting your next mission.
+Finish flights and back up state. Upgrade the director and every client to 0.200.0 together. The director applies the exact release requirement when reading older settings. Check F7 before starting your next mission.
 
 Use NDIV 0.8.x on every participating PC. The mod manifest's `game_version` is `0.8`, which covers 0.8.1. The 0.8.1 changes documented by the game are compatible with this mod: it does not replace the changed pylon targeting, ally speed, pilot rank, or radio line data. Update both player folders and the director. The director generates the new enemies, so connecting an updated client to an older host still gives you that host's missions. Previously issued missions keep their original contents.
 
 ### Specialist encounters
 
-These base rates apply to newly generated orders. Big BETA wake within 1.2 km. The director spreads contacts along the route where space permits. Flying ahead can wake a later group early. Assemble the lobby before launch because maps with big BETA disable joining in progress.
+New orders use sector threat levels 1–4 for combat rank. Priority reflects strategic importance, control and defense emergencies. A high-priority mission can have a low combat rank. NDIV accepts C, B, A and S on graded operations. Fixed-grade maps require B in the file. On those maps the signed `_uf.rank` drives United Front difficulty, Rei, F9 and supply eligibility. The native board may still display B.
 
-| Enemy | Standard (P3) | Medium (P2) | High (P1) |
-| --- | --- | --- | --- |
-| Tunneler | 1% | 3% | 7% |
-| Artillery | 12% | 18% | 22% |
-| Spitter | 1–2 | 0–2 | 0–2 (0 in Ultra Hard Laserjagd) |
-| Alpha and Brute | None | 0–2 of each | 0–2 of each |
-| Fort-Laser | None | None | 40% (guaranteed in Ultra Hard Laserjagd) |
-| Four-Reaver ambush | Campaign chance | Campaign chance | Campaign chance |
+| Rank | Distinct special types before the Reaver roll | Target combat time |
+| --- | --- | --- |
+| C | None | 10 min |
+| B | Aberrant Alpha and Aberrant Brute | 12 min |
+| A | Three weighted selections | 15 min |
+| S | Four weighted selections | 15 min |
 
-The director rolls once for all four Reavers. The Tunneler and Artillery rolls are separate. A successful Artillery roll places one or two units. Ultra Hard Laserjagd guarantees one Artillery unit, a Fort-Laser, an Alpha and a Brute at the final battery.
+A and S draw without replacement. Alpha, Brute and Spitter each have weight 100. Tunneler, Artillery and Fort-Laser have weights 5, 40 and 10 on A, or 10, 50 and 20 on S. These weights are relative chances per draw. The chance of encountering a type over the whole mission differs from its weight. Normal Laser, Heavy Laser and Fort classes are separate from the big BETA roster.
+
+Each selected Aberrant type has one or two contacts with accompanying herds. Artillery forms two or three positions with BETA and Laser protection. A single Fort-Laser has eight regular Lasers, two Heavy Lasers and a close-range herd. S missions schedule [two or three Heavy Lasers in total](TERRAIN.md#guarded-laser-positions). On S-rank Hive Beach the two native targets leave room for one Fort-Laser escort. The updated solo or multiplayer host raises the individual Tunneler's lifetime allowance from 160 to 1,000,000 so it can keep spawning during the sortie. Native emergence cycles, simultaneous limits and death still govern releases. Rei's scheduled numbers exclude these variable reinforcements. Assemble the lobby before launch because maps with big BETA disable joining in progress.
 
 ### Reaver culling
 
-Every campaign starts at **0%** Reaver chance across all mission priorities. Player TSF losses raise this shared chance up to **60%**. A lost stock TSF adds **1 percentage point** by default. Personal equipment costs **2 points** per loss. NPCs and emergency loans add zero.
+By default, a campaign starts at **0%** Reaver chance across all mission priorities. Player TSF losses raise this shared chance up to **60%**. A lost stock TSF adds **1 percentage point** by default. Personal equipment costs **2 points** per loss. NPCs and emergency loans add zero.
 
-A successful Reaver roll on a scripted attack outside Laserjagd produces one of two **S-rank** missions. Four Reavers are the only specials. Regular herds still appear.
+Open **F9 → Rei** to see the campaign chance for new missions. With default thresholds, at **10%** Rei advises watching your flanks. At **25%** she looks worried and warns of ambushes. At **45%** she recommends prioritizing culling missions. These thresholds change her briefing only. Existing missions keep their original rolls.
+
+Even below the watch threshold, Rei looks worried when recon confirms Reavers at the selected site or a culling mission is available. She marks each **Reaver cull** in the mission list. Selecting it shows the interception instructions. A culling order remains visible under fog, while unconfirmed enemy counts stay hidden.
+
+By default, a successful Reaver roll on a scripted attack outside Laserjagd adds one of two culling objectives. The four Reavers leave the mission rank and its selected special types intact.
 
 - **Reaver Pincer** reveals two contacts in sector two and two in sector three.
 - **Reaver Sweep** reveals all four in the final sector.
 
-Fly within **900 m of each R1–R4 marker after it appears**. Escaped Reavers still count. The flight must include at least one participating [War Director stock](TSF-SUPPLY.md) pilot. A mixed flight earns one reduction regardless of pilot count.
+After HQ announces each R1–R4 coordinate, fly within the distance in Rei’s briefing (**900 m** by default). Escaped Reavers still count. The flight must include at least one participating [War Director stock](TSF-SUPPLY.md) pilot. A mixed flight earns one reduction regardless of pilot count.
 
-A completed cull removes **1 percentage point on victory**, **0.5 on Pyrrhic victory** and **zero on defeat** by default. The reduction applies to future rolls across the campaign and stops at **0%**. Hosts can [configure the rates](CONFIGURATION.md#reaver-rates).
+A completed cull reduces Reaver chance by **0.5 percentage points on victory**, **0.2 on Pyrrhic victory** and **zero on defeat** by default. An eight-pilot wing earns the same single reduction as a solo pilot. TSF losses still add pressure separately. The reduction applies to future rolls across the campaign and stops at **0%**. Hosts can [configure the rates](CONFIGURATION.md#reaver-rates).
 
 ### Setup and controls
 
@@ -88,7 +92,7 @@ The host submits the result once. The director still checks the assigned operati
 
 ## Windows installer
 
-[UnitedFront-Setup.exe](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.102.0/UnitedFront-Setup.exe) is an optional, separate download. It installs the latest numbered player build, including previews. Use the manual ZIP steps below to pin a particular version.
+[UnitedFront-Setup.exe](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.200.0/UnitedFront-Setup.exe) is an optional, separate download. It installs the latest numbered player build, including previews. Use the manual ZIP steps below to pin a particular version.
 
 1. Close NDIV. Select **Browse**, then choose **NDIV.exe**. Check the folder report for missing files and extra nested copies.
 2. Choose **Install / update from GitHub** or **Repair override.cfg** for an offline autoload repair. Review the destination and confirm. **View backups** shows the files saved before changes.
@@ -98,7 +102,7 @@ The executable is unsigned. [Verify the download and review backup instructions]
 
 ## Windows release
 
-Use 0.102.0 on both ends for the Kyoto atlas, pilot records and squadron scoring. Choose a build that matches the host. The director rejects clients with a different release number. Check F7 after upgrading. You do not need to share a token or your configuration file to report a connection error.
+Use 0.200.0 on both ends for the Kyoto atlas, pilot records and squadron scoring. Choose a build that matches the host. The director rejects clients with a different release number. Check F7 after upgrading. You do not need to share a token or your configuration file to report a connection error.
 
 [Published builds](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases) · Players download Mod. Hosts choose the matching Windows or Linux x64 archive
 
@@ -182,11 +186,11 @@ After connecting, return to headquarters and press F9 for the map. The shortcuts
 
 Enter **Sorties** and wait for your character to appear. Press **F9**. On an untouched Japan1998 campaign with default rules, expect three operations. On a shared front, other players may already have claimed or finished them.
 
-| Sector | Priority | Operation |
+| Sector | Priority and rank | Operation |
 |---|---|---|
-| Moji | P1 Critical | Defense |
-| Hakata | P2 Urgent | Seawall defense with delivery |
-| Oita | P2 Urgent | Attack |
+| Moji | P1 Critical · S | Defense |
+| Hakata | P2 Urgent · B | Seawall defense with delivery |
+| Oita | P2 Urgent · A | Attack |
 
 Click a city circle to inspect its orders and resource cost. Scroll over the report to read updates. Wheel over the map to zoom, drag to pan and press 0 to reset. The language menu is above the report. Press Esc or F9 to close.
 

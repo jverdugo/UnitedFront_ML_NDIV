@@ -138,4 +138,4 @@ Choose **Connection report** and read the disclosure. Cancel leaves the preview 
 
 The report omits addresses, names, paths, tokens, player IDs, raw headers, response bodies and certificate contents. It cannot identify the exact certificate error. Closing clears the preview. Copying places text on the system clipboard, which may retain history. Sharing is manual.
 
-Use matching 0.102.0 builds for squadron statistics. The 25-sector preset enables [scenario rotation](CONFIGURATION.md#scenario-rotation). Finish flights before changing scenarios. Load the 25-sector preset in Setup for a separate multiplayer campaign with 90 two-hour days.
+Use matching 0.200.0 builds for squadron statistics. The 25-sector preset enables [scenario rotation](CONFIGURATION.md#scenario-rotation). Finish flights before changing scenarios. Load the 25-sector preset in Setup for a separate multiplayer campaign with 90 two-hour days.

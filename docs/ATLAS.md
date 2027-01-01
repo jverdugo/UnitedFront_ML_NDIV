@@ -6,6 +6,10 @@
 2. In **F9**, select **TSF Squadrons** at the top left. Select a card to inspect its pilots and results. Press **+** to join or transfer immediately. Your unit is green. Press **−** to return to **Squadronless**. Select the Squadronless button above the cards to browse independent pilots. Finish any reserved flight before editing your profile.
 3. Choose **Back to map** at the top left or press **Esc** to return. Select **Show last sector** to return to the map. Green TSF numbers mark each squadron’s latest recorded engagement. Select the sector to see who flew there. A pilot can remain on the last crew list after leaving until the squadron flies again.
 
+A bold cyan name and a divider start each pilot’s record. Read across for wins, flights and win rate. Your own figures appear in green. Deployment and kill details appear below the name when available.
+
+**BETA confirmed kills** shows your personal total under **My contribution** and the selected unit’s total under its squadron name. The Spanish interface calls this **Bajas confirmadas de BETA**.
+
 The win rate divides wins by recorded engagements. A shared flight counts once per matched human pilot and once per represented squadron. Each unit receives only its own pilots’ kills. Squadronless pilots retain personal results. Personal kills come from the host’s end-of-mission rows. They never add extra kills to the war.
 
 Each member shows **Last flight kills** and **Kills / scored flights**. For example, 120 / 3 means 120 personal kills across three matched results. A dash means the host could not match a result, while 0 means a confirmed zero. NPC kills remain in the campaign flight total. The player board skips unmapped seats and seats observed to change occupants, so a disconnect can cost the pilot credit for that flight. Use matching builds and join the shared operation before launch. Discarded operations give no credit. Changing squadrons preserves personal results and leaves previous unit credit in place.
@@ -157,6 +161,12 @@ Open **F9 → Rei** and select a mission. Rei reports on the highlighted sector.
 
 Rei shows the forces assigned to the selected mission even when enemy intelligence is blind. **TSFs** counts AI pilots. **Tanks** and **MLRS** show vehicles deployed at launch. **Reserve tanks** appear in a separate row when a bonus objective can bring them into battle.
 
+The **Wing support** strip shows both support options before acceptance and after the wing joins. Rei reads the assigned mission's events. An available airfield or a stockpile alone does not guarantee support.
+
+- **Bombers** need all designated Laser groups, Heavy Lasers and Fort-Lasers destroyed, including later reinforcements. The displayed time is the final push on the combat clock. The call waits for both clearance and the push.
+- **Artillery** requires the wing to complete the sector bonus. Destroy the designated cluster on attack, reach the shared kill quota on escort, scout the specified post on defense or destroy the designated Laser battery on Seawall. Rei gives the required count or radius and the barrage duration. The guns must survive.
+- The shared mission has one set of triggers. Any wing member can reach the scout post on new missions. Kills count for the flight and destroying a target counts once. Neither task is required to win. These objectives do not pool squadron contributions.
+
 #### Projected BETA
 
 | Enemy intelligence | What Rei reports |
@@ -176,6 +186,10 @@ Select **Accept mission**, close F9, then open the Ready Room mission board and 
 ### Nina’s logistics desk
 
 Open **F9 → Nina**. The TSF and gun tabs show free campaign stock. Research and Supply show the target node, progress and required rank. When a mission qualifies, open Rei’s briefing from the order to accept it.
+
+Choose **Research vote** to see project names, minimum mission grades and vote totals. Click a row to vote or switch projects. Click your highlighted row to withdraw. The ballot shows your own selection and keeps other pilots’ choices anonymous. **Research** shows work already in progress. Look for **All TSFs** or a specific model and trait in the order details.
+
+Open **Supply report** to review credit, orders, deliveries and inventory without changing your loadout. Open **TSF Supply** to choose an aircraft. Use the wheel or page arrows to browse. **Back** or **Esc** returns to Nina and keeps your selection.
 
 **F9 → Nina → TSF Supply** includes your own reservation for editing, so you may see more equipment there than in Nina’s global count. See [hangar reservations](TSF-SUPPLY.md#hangar-reservations) and [shared order slots](TSF-SUPPLY.md#shared-order-slots).
 

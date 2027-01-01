@@ -3,8 +3,8 @@ record GroundSite(int[] at,int clearance,double height);
 record ArmorLane(int[] from,int[] at,string operation,double travel_seconds,double? midpoint_seconds=null);
 record SupplyPath(int[][] points,int metres);
 record DefenseLine(int[] post,int[][] flanks,SupplyPath supply);
-record BattleAxis(int[] start,int[] screen,int[] ridge,int[] gate);
-record GroundSurvey(int[] center,Dictionary<string,GroundSite> sites,ArmorLane[] lanes,DefenseLine[]? lines=null,BattleAxis[]? axes=null){
+record BattleAxis(int[] start,int[] screen,int[] ridge,int[] gate,int? alternate=null);
+record GroundSurvey(int[] center,Dictionary<string,GroundSite> sites,ArmorLane[] lanes,DefenseLine[]? lines=null,BattleAxis[]? axes=null,int[][]? exfil=null){
     public ArmorLane? Approach(string operation,int count,int rotation){
         if(count!=4)return null;
         var choices=lanes.Where(l=>l.operation==operation).ToArray();
@@ -26,6 +26,11 @@ record GroundSurvey(int[] center,Dictionary<string,GroundSite> sites,ArmorLane[]
             foreach(var point in new[]{axis.start,axis.screen,axis.ridge,axis.gate})
                 if(point is not {Length:2}||point.Any(v=>Math.Abs((long)v)>12000))
                     throw new InvalidDataException("Invalid battle axis");
+        foreach(var axis in chart.axes??[])
+            if(axis.alternate is int index&&(index<0||index>=chart.axes!.Length||axis==chart.axes[index]))
+                throw new InvalidDataException("Invalid alternate axis");
+        if(chart.exfil is {Length:>256}||chart.exfil?.Any(p=>p is not {Length:2}||p.Any(v=>Math.Abs((long)v)>11500))==true)
+            throw new InvalidDataException("Invalid exfiltration survey");
         foreach(var lane in chart.lanes){
             if(!Near(lane.from)||!Near(lane.at))throw new InvalidDataException("Lane outside survey");
             double length=Math.Sqrt(Math.Pow(lane.at[0]-lane.from[0],2)+Math.Pow(lane.at[1]-lane.from[1],2));

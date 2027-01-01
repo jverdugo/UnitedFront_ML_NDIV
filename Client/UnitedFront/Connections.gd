@@ -4,7 +4,7 @@ var game
 func stock_header():
 	return "X-UF-Stock: "+("1" if game.supply_enabled else "0")
 
-const RELEASE="0.102.0"
+const RELEASE="0.200.0"
 const MIN_DIRECTOR=RELEASE
 const VERSION_HEADER="X-UF-Client: "+RELEASE
 var disconnect_button=Button.new()
@@ -329,7 +329,20 @@ func update_stock_option():
 	stock_option.tooltip_text=words.stockLocked if game.online else ""
 	stock_option.text=words.directorStock
 	if game.online:
+		var stock=game.world.get("supply")
 		stock_help.text=words.stockLocked
+		if stock is Dictionary and stock.has("percent"):
+			if game.catalog.stock_pending(game,stock):
+				stock_help.text=words.creditSync+"\n"+words.stockLocked
+				return
+			var rate=int(stock.get("order_percent",stock.percent))
+			var rates=words.stockSplit%[int(stock.percent),rate]
+			var phase=words.creditFixed if stock.get("credit_locked",false) else words.creditPreview
+			var details=game.catalog.stock_guidance(game,stock,rate)
+			if stock.get("credit_locked",false): details.clear()
+			stock_help.text="\n".join([phase+" · "+rates]+details+[words.stockLocked])
+		elif not game.world.is_empty():
+			stock_help.text=words.creditNoStock+"\n"+words.stockLocked
 		return
 	stock_help.text=words.stockCredit
 	if game.supply_enabled:

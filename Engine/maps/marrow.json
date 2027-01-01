@@ -1,0 +1,16 @@
+{
+  "id": "marrow",
+  "base": "black_marrow",
+  "zone": "hive_spire",
+  "beat": "deploy",
+  "allies": [
+    0,
+    1510
+  ],
+  "enemy": [
+    0,
+    0
+  ],
+  "attacks": [],
+  "defenses": []
+}

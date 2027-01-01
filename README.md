@@ -1,12 +1,14 @@
 # UnitedFront
 
-**0.102.0 preview · Requires Never Die in Vain 0.8.x**
+**0.200.0 preview · War Director 2.0 · Requires Never Die in Vain 0.8.x**
 
-**Update the War Director and all player mods together to 0.102.0.** Finish active flights and back up the campaign before upgrading. F7 checks the exact version for local and hosted connections. [Changes](CHANGELOG.md)
+**Update the War Director and all player mods together to 0.200.0.** Finish active flights and back up the campaign before upgrading. F7 checks the exact version for local and hosted connections. [Changes](CHANGELOG.md)
 
 Every player needs NDIV 0.8.x. Update both player folders and the War Director.
 
 UnitedFront gives individual sorties a place in a persistent war. A separate C# director advances the front, assigns reinforcements and generates operations for the game's existing mission board. The Godot client displays the war on an F9 map and reports completed sorties back to the director.
+
+For shared equipment, enable **F7 → Use War Director stock** before connecting. Open **Hangar → Loadout**, choose your TSF, fit each slot and press **Confirm** once. **F9 → Nina** shows the same reservation and a separate supply report. Personal equipment stays outside the pool. Each destroyed personal TSF costs one free aircraft of the highest available supply grade. [Reservations and losses](docs/TSF-SUPPLY.md#personal-equipment-and-campaign-losses)
 
 Enter an optional nickname in **F7** before connecting in any mode. New pilots start in **Squadronless**. You can change your name between flights. Open **F9 → TSF Squadrons** and press **+** to join a unit. [Follow your squadron’s results and last deployment](docs/ATLAS.md#tsf-squadrons).
 
@@ -16,21 +18,21 @@ The Northern Supply Front opens with 100,000 deployed personnel facing one milli
 
 ## NDIV Mod Manager
 
-**0.5.x** requires [two packages](docs/INSTALLATION.md#ndiv-mod-manager-05x). Extract [MM05_Scripts](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.102.0/UnitedFront_MM05_Scripts_v0.102.0.zip) manually and import only [MM05_Companion](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.102.0/UnitedFront_MM05_Companion_v0.102.0.zip). Both manager versions require NDIV 0.8.x.
+**0.5.x** requires [two packages](docs/INSTALLATION.md#ndiv-mod-manager-05x). Extract [MM05_Scripts](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.200.0/UnitedFront_MM05_Scripts_v0.200.0.zip) manually and import only [MM05_Companion](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.200.0/UnitedFront_MM05_Companion_v0.200.0.zip). Both manager versions require NDIV 0.8.x.
 
-[Download the v0.102.0 manager ZIP](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.102.0/UnitedFront_Manager_v0.102.0.zip) for NDIV Mod Manager 0.6.0 or later. [Follow the manager setup instructions](docs/INSTALLATION.md#ndiv-mod-manager-060-and-later) and use only one installation method.
+[Download the v0.200.0 manager ZIP](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.200.0/UnitedFront_Manager_v0.200.0.zip) for NDIV Mod Manager 0.6.0 or later. [Follow the manager setup instructions](docs/INSTALLATION.md#ndiv-mod-manager-060-and-later) and use only one installation method.
 
 Thanks to **Luna Ariadust** for flagging the `override.cfg` issue and providing the basis for the compatibility patch.
 
 ## Windows player installer
 
-[Download UnitedFront-Setup.exe](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.102.0/UnitedFront-Setup.exe) · [Installer instructions and checksum](Tools/Installer/README.md)
+[Download UnitedFront-Setup.exe](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.200.0/UnitedFront-Setup.exe) · [Installer instructions and checksum](Tools/Installer/README.md)
 
 Close NDIV, select **NDIV.exe** and choose **Install / update from GitHub**. The unsigned installer fetches the latest numbered player release, including previews. Use **Repair override.cfg** offline if you already have the mod files. For a specific version, download its Mod ZIP. Solo players also need the Windows server.
 
 ## Pilot profiles and specialist encounters
 
-Hosted guests can keep their pilot record when switching servers or changing nicknames. [Read the guest migration steps before updating](docs/HOSTING.md#guest-access). The director also varies [special BETA encounters](docs/INSTALLATION.md#specialist-encounters) across mission routes. These changes require the updated director and client. [Changelog](CHANGELOG.md#01020--release-candidate)
+Hosted guests can keep their pilot record when switching servers or changing nicknames. [Read the guest migration steps before updating](docs/HOSTING.md#guest-access). The director also varies [special BETA encounters](docs/INSTALLATION.md#specialist-encounters) across mission routes. These changes require the updated director and client. [Changelog](CHANGELOG.md#02000--war-director-20)
 
 ## Previous update in 0.101.1
 
@@ -42,13 +44,13 @@ Combat targets are now **10, 12 and 15 minutes**. F7 shows guest nicknames and o
 - **Multiplayer scenario rotation** alternates Northern Supply Front and Kyoto / Lake Biwa after the restart countdown. [Configure rotation](docs/CONFIGURATION.md#scenario-rotation) · [Changelog](CHANGELOG.md)
 
 - **F9 → Sector** shows whether a sector counts toward victory. Hold it at 50% allied control. Its color indicates threat. BETA strength covers the whole sector. A tilde marks an estimate and a question mark means unknown.
-- **F9 → Campaign** shows the base and victory targets. Open **Guide** for map symbols or **Front** for combined-force advances. [Reading F9](docs/ATLAS.md#reading-f9)
+- **F9 → Campaign** shows master HQ and victory targets. Keep HQ above 0% control to avoid defeat. [War Director 2.0 guide](docs/WAR-DIRECTOR-2.md). Open **Guide** for map symbols or **Front** for combined-force advances. [Reading F9](docs/ATLAS.md#reading-f9)
 - **F7 → Release abandoned flight** lets the reservation owner recover orders after a crash. This forfeits the team’s flight. [Recovery and timeout rules](docs/CONFIGURATION.md#missing-orders-and-f7-recovery)
 - **Operations** alternate heavy pushes with escorted Lasers. An occasional 6–8 Laser group has a rear guard. [Combat pacing](docs/TERRAIN.md#wave-pacing-and-laser-screens)
 
 ## Private LAN or VPN
 
-With **0.102.0** on both ends, friends can join a privately hosted campaign without a certificate. Select **multiplayer** and **Private LAN / VPN** in Setup. Pick the host adapter address and enter your friends’ IPv4 addresses. Friends use **F7 → Private LAN / VPN** and TCP port **5089**. [Private hosting instructions](docs/HOSTING.md#private-lan-or-vpn).
+With **0.200.0** on both ends, friends can join a privately hosted campaign without a certificate. Select **multiplayer** and **Private LAN / VPN** in Setup. Pick the host adapter address and enter your friends’ IPv4 addresses. Friends use **F7 → Private LAN / VPN** and TCP port **5089**. [Private hosting instructions](docs/HOSTING.md#private-lan-or-vpn).
 
 Use a trusted LAN or encrypted VPN. Private mode uses unencrypted HTTP. Keep internet hosting on HTTPS.
 
@@ -56,7 +58,7 @@ Use a trusted LAN or encrypted VPN. Private mode uses unencrypted HTTP. Keep int
 
 Run **Start-Front93.bat** to play the expanded solo campaign alongside an older save. Choose Local in F7. Select a sector in F9 to see unit designations, flags and strength. [Customize the order of battle](docs/ATLAS.md#formation-names-and-flags).
 
-Fresh installs select **Japan1998Front**. Hosts can use **Setup → Campaign → Load 25-sector front** for multiplayer. Use a new campaign ID. The original Japan1998 scenario remains selectable. Back up the prior director and state before upgrading. When migrating from older map rules, start a separate war with a fresh campaign ID. Keep the existing ID when upgrading from 0.100.0 with unchanged rules. Use 0.102.0 on both ends for squadron scoring and the Kyoto atlas.
+Fresh installs select **Japan1998Front**. Hosts can use **Setup → Campaign → Load 25-sector front** for multiplayer. Use a new campaign ID. The original Japan1998 scenario remains selectable. Back up the prior director and state before upgrading. When migrating from older map rules, start a separate war with a fresh campaign ID. Keep the existing ID when upgrading from 0.100.0 with unchanged rules. Use 0.200.0 on both ends for squadron scoring and the Kyoto atlas.
 
 F9 shows supply direction, cut routes, and human reconnaissance. Select a sector to trace its supply chain and read the latest contact report. Confirmed reports expose operation details before launch. Fog conceals distant forces and shortens warning time. [Campaign rules](docs/CONFIGURATION.md#expanded-supply-front) · [Map symbols](docs/ATLAS.md#supply-and-reconnaissance)
 
@@ -116,6 +118,12 @@ At the main menu or eligible headquarters, press **F7** or **F9** for [connectio
 
 Connect to the same director and join the same NDIV multiplayer lobby. The host selects an available sector on **F9**, then uses **F7 → Team → Share F9 selection**. Other pilots automatically follow the host. Disable **Automatically follow lobby host** in **F7 → Team** to enter a code manually. Both modes require the live lobby handshake. The director discards unfinished claims after 90 minutes by default. Reopen the mission list and let the host launch. The director reserves one operation and records one result. [Guest access and team rules](docs/HOSTING.md#team-flights)
 
+### Finish a finite operation
+
+The default combat timers are 10 minutes for C, 12 for B and 15 for A or S. On eligible missions, clearing all BETA after the last wave wins immediately. Once the wing reaches WP3 and the final wave has deployed, watch for an optional extraction marker on friendly ground. One surviving pilot can extract the whole wing by staying within 350 m for three seconds. Coordinate before entering the circle.
+
+If no safe point is available, continue the original objectives. The director's [mission settings](docs/CONFIGURATION.md) control early victory and extraction separately.
+
 ### Mission timeout
 
 The director allows **90 real minutes** from reservation, even if a campaign day ends sooner. In **Setup → Campaign**, choose 1–1440 minutes and either **discard** (default, no campaign penalty) or **failed** (one recorded loss). An explicit abort applies the chosen outcome immediately. Check your existing settings when upgrading.
@@ -164,7 +172,7 @@ The clock starts with the service and continues while NDIV is closed. Stop the s
 | [Engine](Engine/) | .NET 10 service, state storage, transaction handling and mission generation |
 | [Scenarios](Engine/scenarios/) and [maps](Engine/maps/) | Configurable theaters, eras, starting forces and NDIV terrain bindings |
 | [Client](Client/) | Installable Godot scripts, activation entry, translations and map data |
-| [Reaver culling](docs/INSTALLATION.md#reaver-culling) | S-rank objectives, campaign spawn odds and multiplayer credit |
+| [Reaver culling](docs/INSTALLATION.md#reaver-culling) | Interception objectives, campaign spawn odds and multiplayer credit |
 | [War Director stock](docs/TSF-SUPPLY.md) | F7 equipment choice, hangar reservations, flight credit and Nina’s orders |
 | [Rei and Nina artwork](docs/OFFICER-ART.md) | Portrait sizes, face animation patches and room backgrounds |
 | [Installation](docs/INSTALLATION.md) | Setup, upgrades, verification and troubleshooting |

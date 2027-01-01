@@ -12,7 +12,9 @@ record SupplyOrder(string node,string reward,int quantity,int success=0,int fail
     }
 }
 record Requisition(string model,string[]? wings=null,string[]? guns=null,bool emergency=false);
-record Allocation(Dictionary<int,string> seats,int percent,long objective,Dictionary<int,string[]>? weapons=null,int[]? loaners=null,int? order_percent=null);
+record Allocation(Dictionary<int,string> seats,int percent,long objective,Dictionary<int,string[]>? weapons=null,int[]? loaners=null,int? order_percent=null,Dictionary<int,string[]>? npc_wings=null){
+    public Allocation PersonalWing()=>this with{percent=Fleet.PersonalWingRate,order_percent=Fleet.PersonalWingRate};
+}
 class Fleet {
     public const string Starter="f4";
     public const string StarterGun="type87v3";
@@ -23,6 +25,29 @@ class Fleet {
     public List<SupplyOrder> orders=[];
     public List<SupplyOrder> paused=[];
     public long next_ticket;
+    public Dictionary<string,string> votes=[];
+    static readonly string[] Refits=["xb_rack_pod16","tsf_armor","gun_damage","tsf_turn","gun_accuracy","tsf_endurance","gun_cadence","tsf_speed"];
+
+    IEnumerable<SupplyTech> Research(HashSet<string> busy){
+        foreach(var tech in SupplyTech.Catalog)
+            if(!busy.Contains(tech.id)&&!Known(tech.id)&&!upgrades.Contains(tech.id)&&tech.parents.All(Known))yield return tech;
+        foreach(var id in Refits)
+            if(!busy.Contains(id)&&!upgrades.Contains(id))yield return new(id,"upgrade","C");
+    }
+    HashSet<string> Busy()=>orders.Concat(paused).Select(j=>j.reward).ToHashSet();
+    Dictionary<string,int> Counts()=>votes.Values.GroupBy(id=>id).ToDictionary(g=>g.Key,g=>g.Count());
+    public object Ballot(string pilot){
+        var totals=Counts();
+        return Research(Busy()).Select(t=>new{t.id,t.kind,t.grade,count=totals.GetValueOrDefault(t.id),
+            mine=votes.GetValueOrDefault(pilot)==t.id}).ToArray();
+    }
+    public bool Vote(string pilot,string id){
+        if(id=="")return votes.Remove(pilot);
+        if(!Research(Busy()).Any(t=>t.id==id))throw new InvalidOperationException("Research unavailable");
+        if(votes.GetValueOrDefault(pilot)==id)return false;
+        votes[pilot]=id;
+        return true;
+    }
     // Read single-order saves without writing a second copy of the first job.
     [System.Text.Json.Serialization.JsonPropertyName("order")]
     [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
@@ -78,22 +103,13 @@ class Fleet {
     public static int Rate(int supplied,int humans){
         if(humans<1||supplied<0||supplied>humans)throw new ArgumentOutOfRangeException();
         if(supplied==humans)return 100;
-        if(supplied==0)return 1;
-        if(4*supplied>=3*humans)return 40;
-        return 2*supplied>=humans?30:15;
+        return humans==1?1:PersonalWingRate;
     }
-    // Nina shares one progress bar per order. NPC wingmen never occupy a human seat.
-    public static int OrderRate(int supplied,int humans){
-        if(humans<1||supplied<0||supplied>humans)throw new ArgumentOutOfRangeException();
-        if(supplied==humans)return 100;
-        if(supplied==0)return 1;
-        if(4*supplied>=3*humans)return 30;
-        return 2*supplied>=humans?15:5;
-    }
+    public const int PersonalWingRate=5;
     static string Grade(string id)=>SupplyTech.Catalog.FirstOrDefault(t=>t.id==id)?.grade??"C";
     bool Known(string id)=>stock.ContainsKey(id)||guns.ContainsKey(id);
     static int Batch(int difficulty)=>difficulty switch{1=>6,2=>10,3=>15,4=>20,_=>throw new ArgumentOutOfRangeException(nameof(difficulty))};
-    public bool Schedule(Dictionary<string,int> offers,int limit=1){
+    public bool Schedule(Dictionary<string,int> offers,int limit=1,string? priority=null){
         var before=orders.ToArray();
         if(order is {ticket:null} legacy){
             orders[0]=legacy with{ticket=sequence};
@@ -122,28 +138,37 @@ class Fleet {
             orders.Add(job with{node=node,ticket=Issue()});
             free.Remove(node);
         }
-        var busy=orders.Concat(paused).Select(j=>j.reward).ToHashSet();
+        var busy=Busy();
         while(orders.Count<Math.Min(limit,7)&&free.Count>0){
-            var job=CreateOrder(free,busy,sequence+orders.Count);
+            var job=CreateOrder(free,busy,sequence+orders.Count,orders.Any(o=>o.kind==priority)?null:priority);
             if(job==null)break;
             orders.Add(job with{ticket=Issue()});
+            foreach(var pilot in votes.Where(v=>v.Value==job.reward).Select(v=>v.Key).ToArray())votes.Remove(pilot);
             busy.Add(job.reward);
             free.Remove(job.node);
         }
         return !before.SequenceEqual(orders);
     }
-    SupplyOrder? CreateOrder(Dictionary<string,int> offers,HashSet<string> busy,long index){
+    SupplyOrder? CreateOrder(Dictionary<string,int> offers,HashSet<string> busy,long index,string? priority){
         var nodes=offers.Keys.Order(StringComparer.Ordinal).ToArray();
         var highest=offers.Values.Max();
-        var candidates=SupplyTech.Catalog.Where(t=>!busy.Contains(t.id)&&!Known(t.id)&&t.parents.All(Known)&&SupplyTech.Difficulty(t.grade)<=highest);
+        // Count distinct unlocks and pending projects, never deliveries or losses.
+        int Started(string grade)=>SupplyTech.Catalog.Count(t=>t.kind=="aircraft"&&t.grade==grade&&(Known(t.id)||busy.Contains(t.id)));
+        bool preferB=Started("B")<=Started("C");
+        var totals=Counts();
+        var candidates=Research(busy).Where(t=>SupplyTech.Difficulty(t.grade)<=highest)
+            .OrderByDescending(t=>totals.GetValueOrDefault(t.id))
+            .ThenByDescending(t=>preferB&&t.kind=="aircraft"&&t.grade=="B").ToArray();
+        var winner=candidates.FirstOrDefault(t=>totals.ContainsKey(t.id));
         // Alternate research and deliveries. Replenish the most depleted unlocked model first.
-        string[] refits=["xb_rack_pod16","tsf_armor","gun_damage","tsf_turn","gun_accuracy","tsf_endurance","gun_cadence","tsf_speed"];
         string[] cycle=["research","aircraft","supply","aircraft","research","resupply","upgrade"];
-        foreach(var kind in cycle.Skip((int)(index%cycle.Length)).Concat(cycle).Distinct()){
+        var sequenceKinds=cycle.Skip((int)(index%cycle.Length)).Concat(cycle);
+        if(priority!=null)sequenceKinds=sequenceKinds.Prepend(priority);
+        if(winner!=null)sequenceKinds=sequenceKinds.Prepend(winner.kind);
+        foreach(var kind in sequenceKinds.Distinct()){
             string? reward=kind switch{
                 "supply"=>guns.Where(x=>!busy.Contains(x.Key)&&SupplyTech.Difficulty(Grade(x.Key))<=highest).OrderBy(x=>x.Value).ThenBy(x=>x.Key,StringComparer.Ordinal).FirstOrDefault().Key,
                 "resupply"=>stock.Where(x=>!busy.Contains(x.Key)&&SupplyTech.Difficulty(Grade(x.Key))<=highest).OrderBy(x=>x.Value).ThenBy(x=>x.Key,StringComparer.Ordinal).FirstOrDefault().Key,
-                "upgrade"=>refits.FirstOrDefault(id=>!busy.Contains(id)&&!upgrades.Contains(id)),
                 _=>candidates.FirstOrDefault(t=>t.kind==kind)?.id
             };
             if(reward==null)continue;
@@ -157,6 +182,25 @@ class Fleet {
         }
         return null;
     }
+    // Personal equipment was never issued. Charge only genuinely free hulls,
+    // never the personal model or its guns. Re-evaluate ties after each loss.
+    public int PersonalLosses(int count,IEnumerable<Lease> deployed,IEnumerable<Requisition> holds){
+        if(count<=0)return 0;
+        var free=Available(deployed,holds);
+        int removed=0;
+        while(removed<count){
+            var model=free.Where(x=>x.Value>0)
+                .OrderByDescending(x=>SupplyTech.Difficulty(Grade(x.Key)))
+                .ThenByDescending(x=>x.Value)
+                .ThenBy(x=>x.Key,StringComparer.Ordinal)
+                .FirstOrDefault().Key;
+            if(model==null)break;
+            free[model]--;
+            stock[model]--;
+            removed++;
+        }
+        return removed;
+    }
     public int Losses(Allocation flight,int[] lostPeers){
         int removed=0;
         foreach(int peer in lostPeers.Distinct()){
@@ -168,11 +212,11 @@ class Fleet {
         }
         return removed;
     }
-    public void Apply(Allocation flight,string node,bool win,int difficulty){
+    public bool Apply(Allocation flight,string node,bool win,int difficulty){
         int slot=orders.FindIndex(job=>job.node==node&&(job.ticket??sequence)==flight.objective);
-        if(slot<0)return;
+        if(slot<0)return false;
         var current=orders[slot];
-        if(difficulty<SupplyTech.Difficulty(current.grade))return;
+        if(difficulty<SupplyTech.Difficulty(current.grade))return false;
         current=current.Balance();
         SupplyOrder updated;
         // Sorties saved before the split keep their original launch rate.
@@ -201,6 +245,7 @@ class Fleet {
             orders.RemoveAt(slot);
             sequence++;
         }else orders[slot]=updated;
+        return true;
     }
     public Dictionary<string,int> Available(IEnumerable<Lease> leases,IEnumerable<Requisition>? holds=null){
         var available=new Dictionary<string,int>(stock);
@@ -220,14 +265,17 @@ class Fleet {
                 foreach(var gun in flight.Values.SelectMany(loadout=>loadout))available[gun]--;
         return available;
     }
+    // Nonexclusive NPC assignments only use models still free after all human seats.
+    // Never put these in seats, weapons, loaners or the credit numerator.
+    public static string[] NpcWings(Requisition request,Dictionary<string,int> free)=>
+        request.emergency?[]:(request.wings??[]).Where(id=>!string.IsNullOrEmpty(id)&&free.GetValueOrDefault(id)>0).Take(8).ToArray();
     public Allocation Allocate(Dictionary<int,Requisition> requests,int humans,IEnumerable<Lease> leases,IEnumerable<Requisition>? holds=null){
         var available=Available(leases,holds);
         var remaining=AvailableGuns(leases,holds);
         bool Missing(string model)=>string.IsNullOrEmpty(model)||available.GetValueOrDefault(model)<=0;
         // Only the director can approve a loan at confirmation. Keep it through restock.
-        if(requests.Values.Any(x=>x.emergency
-            ? x.model!=Starter||x.wings?.Any(id=>id!=Starter)==true
-            : Missing(x.model)||x.wings?.Any(Missing)==true))
+        // Only authenticated human seats participate. NPC assignments are resolved afterward.
+        if(requests.Values.Any(x=>x.emergency ? x.model!=Starter : Missing(x.model)))
             throw new InvalidOperationException("Aircraft unavailable");
         Dictionary<int,string[]> weapons=[];
         foreach(var (peer,request) in requests){
@@ -245,6 +293,12 @@ class Fleet {
                     throw new InvalidOperationException("Gun unavailable");
             weapons[peer]=loadout.ToArray();
         }
-        return new(requests.ToDictionary(x=>x.Key,x=>x.Value.model),Rate(requests.Count,humans),sequence,weapons,requests.Where(x=>x.Value.emergency).Select(x=>x.Key).ToArray(),OrderRate(requests.Count,humans));
+        var npcs=new Dictionary<int,string[]>();
+        foreach(var (peer,request) in requests){
+            var wing=NpcWings(request,available);
+            if(wing.Length>0)npcs[peer]=wing;
+        }
+        int rate=Rate(requests.Count,humans);
+        return new(requests.ToDictionary(x=>x.Key,x=>x.Value.model),rate,sequence,weapons,requests.Where(x=>x.Value.emergency).Select(x=>x.Key).ToArray(),rate,npcs.Count>0?npcs:null);
     }
 }

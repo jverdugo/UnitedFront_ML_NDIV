@@ -91,3 +91,21 @@ Tools/Survey/cache/
 **/uf_review/
 **/uf_*.json
 **/connection.local.*
+credentials.json
+.netrc
+.npmrc
+
+# Local test pilot credentials
+**/pair-local-*.json
+**/uf_pilot_*.json
+
+# Developer credentials and shell profiles
+.git-credentials
+.pypirc
+.envrc
+_netrc
+id_rsa
+id_ed25519
+id_ecdsa
+id_dsa
+authorized_keys

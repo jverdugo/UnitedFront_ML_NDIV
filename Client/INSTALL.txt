@@ -39,7 +39,7 @@ Update both player folders. The 0.7 player package is incompatible.
 Join before launch for operations with big BETA. The host's director
 determines which enemies appear in newly issued missions.
 
-UnitedFront mod and director must both be 0.102.0 on every front.
+UnitedFront mod and director must both be 0.200.0 on every front.
 Update both client folders. F7 shows version compatibility. A connection report
 requires confirmation and stays local until you copy and share it.
 
@@ -70,6 +70,6 @@ original director before changing servers.
 
 https://github.com/jverdugo/UnitedFront_ML_NDIV/blob/main/docs/INSTALLATION.md
 
-For private multiplayer with 0.102.0, join the host’s trusted LAN or encrypted VPN.
+For private multiplayer with 0.200.0, join the host’s trusted LAN or encrypted VPN.
 In F7 choose Private LAN / VPN and enter the host IPv4 and port (default 5089).
 The host must list your LAN or VPN address in Setup. No invite is required.

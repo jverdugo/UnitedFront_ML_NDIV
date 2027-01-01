@@ -7,16 +7,17 @@ record Contact(string upstream,bool connected,int confidence,string source,int u
 sealed class Theater(Scenario rules,World world){
     readonly Dictionary<string,Contact> contacts=Survey(rules,world);
     public Contact this[string id]=>contacts[id];
-    public bool Supplied(string id)=>rules.intelligence==null||contacts[id].connected;
+    public bool Supplied(string id)=>contacts.Count==0||contacts[id].connected;
 
     public static bool Operational(Node n)=>n.control>=40&&n.integrity>=50&&n.logistics>0;
     static bool Flight(Node n)=>n.facility=="airfield"&&Operational(n)&&n.aircraft>=3;
-    public bool AirCover(string id)=>Supplied(id)&&world.nodes[id].beta<10000&&
+    public bool AirCover(string id)=>Supplied(id)&&(world.command is {} c?c.sectors[id].seen.GetValueOrDefault("laser")<15:world.nodes[id].beta<10000)&&
         world.nodes[id].links.Append(id).Any(k=>Supplied(k)&&Flight(world.nodes[k]));
 
     static Dictionary<string,Contact> Survey(Scenario s,World w){
         Dictionary<string,Contact> result=[];
-        if(s.intelligence is not {} cfg)return result;
+        if(s.intelligence==null&&w.command==null)return result;
+        var cfg=s.intelligence??new Intelligence();
         // Breadth first, with stable tie breaking. Contested terminals receive supplies
         // but cannot relay them. A captured node cannot pass traffic or receive reserves.
         var parent=new Dictionary<string,string>();
@@ -91,7 +92,7 @@ sealed class Theater(Scenario rules,World world){
     // Named NDIV presets specify weight classes, not fixed spawn counts.
     // Use campaign proportions as a prior and bias heavy/light groups toward
     // Destroyers/Grapplers or Tanks/Warriors. Explicit mission shares win.
-    static void EstimateGroup(System.Text.Json.JsonElement group,int size,System.Text.Json.JsonElement changes,
+    static void EstimateGroup(System.Text.Json.JsonElement group,int size,
         Dictionary<string,double> mix,Dictionary<string,double> projected){
         string? preset=group.TryGetProperty("mix",out var tag)?tag.GetString():null;
         var weights=new Dictionary<string,double>();
@@ -103,7 +104,7 @@ sealed class Theater(Scenario rules,World world){
         double total=weights.Values.Sum();
         foreach(var key in mix.Keys){
             double fraction=weights[key]/total;
-            if(changes.TryGetProperty("wave_"+key,out var global))fraction=global.GetDouble();
+            // Native wave_* overrides never apply to custom sets or placed herds.
             if(group.TryGetProperty(key,out var local))fraction=local.GetDouble();
             weights[key]=fraction;
         }
@@ -115,14 +116,53 @@ sealed class Theater(Scenario rules,World world){
         var confidence=rules.intelligence==null?2:contact!.confidence;
         return Project(p,confidence,contact?.estimate??0,rules.mix);
     }
+    // Read the actual dispatch, including a pinned mission from before a restart.
+    // Friendly tasks remain visible under fog. Never send the event graph or enemy positions.
+    static object SupportOrders(System.Text.Json.JsonElement changes,int guns){
+        string air="none",artillery="none";
+        int requirement=0,duration=0,push=0;
+        if(changes.TryGetProperty("events",out var events)){
+            foreach(var ev in events.EnumerateArray()){
+                string? id=ev.GetProperty("id").GetString();
+                var when=ev.GetProperty("when");
+                if(id=="push_in")push=when.GetProperty("t").GetInt32();
+                if(id is not ("air_support" or "bonus"))continue;
+                foreach(var action in ev.GetProperty("do").EnumerateArray()){
+                    if(id=="air_support"&&action[0].GetString()=="bombers"){
+                        air=ev.TryGetProperty("after",out var parents)&&parents.EnumerateArray().Any(x=>x.GetString()=="sky_clear")
+                            ?"clear":"auto";
+                    }
+                    if(id!="bonus"||guns==0||action[0].GetString()!="barrage")continue;
+                    duration=action[4].GetInt32();
+                    if(when.TryGetProperty("kills",out var kills)){
+                        artillery="kills";
+                        requirement=kills.GetInt32();
+                    }else if(when.TryGetProperty("enter",out var enter)){
+                        artillery=enter.GetProperty("who").GetString()=="flight"?"scout":"lead";
+                        requirement=enter.GetProperty("r").GetInt32();
+                    }else if(when.TryGetProperty("loss",out var loss)){
+                        artillery=loss.GetProperty("of").GetString() switch{
+                            "group:op_cluster"=>"cluster","group:op_lookout"=>"wall",_=>"none"
+                        };
+                    }
+                }
+            }
+        }
+        return new{air,artillery,requirement,duration,push};
+    }
     internal static object Project(Plan p,int confidence,int estimate,Dictionary<string,double> mix){
         int? enemy=confidence switch{0=>null,1=>estimate,_=>p.beta};
         using var operation=System.Text.Json.JsonDocument.Parse(p.body);
-        var rank=operation.RootElement.GetProperty("grade").GetString();
+        var rank=Generator.Rank(operation.RootElement);
         // Scheduled wave slots exclude native spawns. Timers, caps and objectives
         // can prevent some groups from arriving. Never expose the script itself.
         var changes=operation.RootElement.GetProperty("changes");
         // Enemy reconnaissance never obscures the flight's own deployment orders.
+        if(changes.TryGetProperty("tunnel_start",out var tunnelEntry)){
+            return new{rank,p.node,p.mission_id,p.kind,p.priority,confidence,enemy,npc=0,mbt=0,guns=0,reserve_tanks=0,
+                tunnel_start=tunnelEntry.GetString(),support=SupportOrders(changes,0),waves=(int?)null,
+                types=new{},regular=new{},signatures=Array.Empty<string>(),cull=false};
+        }
         var placements=changes.GetProperty("place").GetProperty("add");
         int npc=0,mbt=0,guns=0,reserve_tanks=0;
         foreach(var entry in placements.EnumerateObject()){
@@ -158,7 +198,7 @@ sealed class Theater(Scenario rules,World world){
                 int runs=group.GetProperty("waves").GetInt32();
                 int size=group.GetProperty("size").GetInt32()*runs;
                 waves+=size;
-                EstimateGroup(group,size,changes,mix,projected);
+                EstimateGroup(group,size,mix,projected);
                 int escort=Escorts(group)*runs;
                 if(escort>0)types["laser"]=types.GetValueOrDefault("laser")+escort;
             }
@@ -167,7 +207,7 @@ sealed class Theater(Scenario rules,World world){
                 if(unit.GetProperty("kind").GetString()!="herd")continue;
                 int size=unit.GetProperty("count").GetInt32();
                 reserves+=size;
-                EstimateGroup(unit,size,changes,mix,projected);
+                EstimateGroup(unit,size,mix,projected);
             }
             // Largest remainders keep the four estimates equal to the regular slots.
             foreach(var (key,value) in projected)regular[key]=(int)Math.Floor(value);
@@ -191,6 +231,8 @@ sealed class Theater(Scenario rules,World world){
                 else if(kind is not ("laser" or "heavy" or "fort"))continue;
                 if(kind!=null)types[kind]=types.GetValueOrDefault(kind)+(unit.TryGetProperty("count",out var count)?count.GetInt32():1);
             }
+            if(operation.RootElement.TryGetProperty("base",out var source)&&source.GetString()=="hive_landing_horde")
+                types["heavy"]=types.GetValueOrDefault("heavy")+2;
             if(confidence==1){
                 if(changes.GetProperty("director").GetProperty("sets").EnumerateObject().Any(x=>Escorts(x.Value)>0))
                     types["laser"]=1;
@@ -202,7 +244,19 @@ sealed class Theater(Scenario rules,World world){
                 types.Clear();
             }
         }
-        return new{regular,reserves=confidence==2?(int?)reserves:null,types,signatures,waves,rank,p.node,p.mission_id,p.kind,p.priority,npc,mbt,guns,reserve_tanks,confidence,enemy,active_cap=confidence==2?p.engaged:(int?)null};
+        string? pattern=confidence==2&&operation.RootElement.TryGetProperty("_uf",out var stamp)&&stamp.TryGetProperty("pattern",out var profile)?profile.GetString():null;
+        string? weather=changes.TryGetProperty("weather",out var sky)?sky.GetString():null;
+        string? light=changes.TryGetProperty("time_of_day",out var time)?time.GetString():null;
+        System.Text.Json.JsonElement? approach=confidence==2&&operation.RootElement.TryGetProperty("_uf",out var uf)&&
+            uf.TryGetProperty("approach",out var route)?route.Clone():null;
+        // Use the signed operation, since a pinned sortie can predate a settings change.
+        int? cull_radius=p.cull?changes.GetProperty("events").EnumerateArray()
+            .First(ev=>ev.GetProperty("id").GetString()=="contact0").GetProperty("when").GetProperty("enter").GetProperty("r").GetInt32():null;
+        bool early_clear=operation.RootElement.TryGetProperty("_uf",out var rules)&&
+            rules.TryGetProperty("early_clear",out var clear)&&clear.ValueKind==System.Text.Json.JsonValueKind.True;
+        bool exfiltration=rules.ValueKind==System.Text.Json.JsonValueKind.Object&&rules.TryGetProperty("exfil",out var pads)&&
+            pads.ValueKind==System.Text.Json.JsonValueKind.Array&&pads.GetArrayLength()>0;
+        return new{p.cull,cull_radius,early_clear,exfiltration,support=SupportOrders(changes,guns),approach,pattern,weather,light,regular,reserves=confidence==2?(int?)reserves:null,types,signatures,waves,rank,p.node,p.mission_id,p.kind,p.priority,npc,mbt,guns,reserve_tanks,confidence,enemy,active_cap=confidence==2?p.engaged:(int?)null};
     }
     public Plan Brief(Plan p){
         if(rules.intelligence==null||contacts[p.node].confidence==2)return p;
