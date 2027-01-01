@@ -28,6 +28,9 @@ function scan(dir){
       if(entry.name!=='.git')scan(path)
       continue
     }
+    // Only the generated manager package may include the public autoload template.
+    if(relative(root,path).split('\\').join('/')==='manager/override.cfg' &&
+       readFileSync(path,'utf8')===readFileSync(new URL('../Tools/Manager/override.cfg.template',import.meta.url),'utf8'))continue
     if(privateFile.test(entry.name))throw Error('Private file type in export: '+relative(root,path))
     if(!['LICENSE','.gitignore','.gitattributes','VERSION'].includes(entry.name)&&!/\.(?:md|txt|gd|cs|csproj|json|js|mjs|html|yml|yaml|cmd|bat|ps1|sh|cfg|ini|xml|config|template|css|svg|toml|properties)$/i.test(path))continue
     const raw=readFileSync(path,'utf8')
