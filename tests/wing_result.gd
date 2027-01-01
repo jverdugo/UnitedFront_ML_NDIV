@@ -1,14 +1,15 @@
 extends SceneTree
 # Disposable validation project only. Exercise the normal debrief queue without a game save.
 func _initialize():
-	var args=OS.get_cmdline_user_args()
-	if not OS.is_debug_build() or args.size()!=2 or ProjectSettings.get_setting("application/config/name","")!="UFDispatchValidation":
+	if not OS.is_debug_build() or ProjectSettings.get_setting("application/config/name","")!="UFDispatchValidation":
 		quit(2)
 		return
 	var game=load("res://UnitedFront/UnitedFront.gd").new()
 	game.enabled=true
 	game.director=load("res://UnitedFront/ViewModel.gd").new()
-	var board=game.decode_board(FileAccess.get_file_as_bytes(args[0]))
+	var inputs=JSON.parse_string(OS.read_string_from_stdin(16777216))
+	assert(inputs is Array and inputs.size()==8)
+	var board=game.decode_board(inputs[0].to_utf8_buffer())
 	assert(game.valid_board(board) and board.plans.size()==1)
 	game.director.campaign=board.war_id
 	game.director.server_id=board.server_id
@@ -26,8 +27,7 @@ func _initialize():
 	assert(DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(game.OPS))==OK)
 	# Each member receives a separate board. Verify its own download before the next pilot.
 	for seat in range(1,8):
-		var path=args[0].get_base_dir().path_join("member-%d.json"%seat)
-		var guest=game.decode_board(FileAccess.get_file_as_bytes(path))
+		var guest=game.decode_board(inputs[seat].to_utf8_buffer())
 		assert(game.valid_board(guest) and guest.plans.size()==1)
 		var shared=guest.plans[p.node]
 		assert(shared.mission_id==p.mission_id and shared.file_hash==p.file_hash and shared.seed==p.seed)
@@ -79,9 +79,7 @@ func _initialize():
 	game.own_flight=body.sortie_id
 	game.restore_receipt()
 	assert(game.queue.size()==1 and JSON.parse_string(game.queue[0][3]).sortie_id==body.sortie_id)
-	var output=FileAccess.open(args[1],FileAccess.WRITE)
-	output.store_string(game.queue[0][3])
-	output.close()
+	print("UF_RESULT ",game.queue[0][3])
 	game.sync_files({})
 	game.free()
 	print("PASS queued eight-pilot victory ",p.node)

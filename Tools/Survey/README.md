@@ -78,9 +78,12 @@ Open Terrain.html locally. Select a zone and flight, then use Inspect center to 
 Build the director and run --self-test with a disposable UF_STATE. Pick a checks directory containing variant-*.json. The validator accepts a single file or a checks directory. It uses NDIV in headless mode with mods disabled, a fresh profile and separate logs for each mission.
 
 ```powershell
-node Tools/Survey/validate.mjs $game $checks "$work\checks" --limit=3
-node Tools/Survey/validate.mjs $game $candidate "$work\opening" --opening
-node Tools/Survey/validate.mjs $game $candidate "$work\full" --fly
+$validator = (Resolve-Path Tools/Survey/validate.mjs).Path
+Push-Location $game
+node $validator $game $checks "$work\checks" --limit=3
+node $validator $game $candidate "$work\opening" --opening
+node $validator $game $candidate "$work\full" --fly
+Pop-Location
 node Tools/Survey/enrich.mjs "$work\scans" "$work\reviewed.json" "$work\opening" "$work\full"
 ```
 

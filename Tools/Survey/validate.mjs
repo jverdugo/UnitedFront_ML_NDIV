@@ -16,7 +16,8 @@ const files=fs.statSync(input).isFile()?[input]:fs.readdirSync(input).filter(n=>
 if(!files.length)throw Error('No generated variants')
 if([game,input].some(p=>out===p||out.startsWith(p+path.sep)))throw Error('Choose a separate results directory')
 fs.mkdirSync(out,{recursive:true})
-const log=[],exe=child(game,'NDIV.exe')
+if(game!==localPath(process.cwd()))throw Error('Run from your trusted game directory')
+const log=[],exe=path.resolve('NDIV.exe')
 for(const file of files){
  const bytes=fs.readFileSync(file),id=createHash('sha256').update(bytes).digest('hex')
  const item={file:path.basename(file),sha256:id,ok:false}

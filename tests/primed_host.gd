@@ -65,7 +65,7 @@ func run():
 	g.stock_bridge=Hangar.new()
 	g.draft_model="j8"
 	assert(DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(g.OPS))==OK)
-	var board=g.decode_board(FileAccess.get_file_as_bytes(OS.get_cmdline_user_args()[0]))
+	var board=g.decode_board(OS.read_string_from_stdin(4194304).to_utf8_buffer())
 	assert(g.valid_board(board) and board.team.leader)
 	var initial=board.world.supply.global_stock.duplicate(true)
 	g.apply_board(board)

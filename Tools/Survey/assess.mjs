@@ -10,7 +10,7 @@ export function assess(op,report){
   if(e.after?.some(parent=>!events.get(parent)?.fired)){skipped.push(e.id);continue}
   waiting.push({id:e.id,reason:observed?.waiting_for??'unobserved'})
  }
- const sets={}
+ const entries=new Map()
  for(const [key,group] of Object.entries(op.changes.director?.sets??{})){
   const sent=report.waves.filter(w=>w.set===key)
   const activations=op.changes.events.filter(e=>e.do.some(a=>a[0]==='waves'&&a[1]===key&&a[2]==='on'))
@@ -21,7 +21,7 @@ export function assess(op,report){
   const record=report.wave_sets?.[key]
   const count=record?.sent??sent.length
   const actual=sent.reduce((total,w)=>total+w.beta,0)
-  sets[key]={triggered,due,count,actual,scheduled:group.size*group.waves,first:sent[0]?.t??null}
+  entries.set(key,{triggered,due,count,actual,scheduled:group.size*group.waves,first:sent[0]?.t??null})
   if(triggered&&!count&&due+5<=report.ran_s)blocked.push({key,reason:record?.held_by||'no launch observed'})
  }
  const swamped=report.flight?.swamped_s?.length??0
@@ -32,6 +32,7 @@ export function assess(op,report){
  if(waiting.some(e=>['scouted','surveyed','secured','rescued'].includes(e.id)))flags.push('optional route needs pilot test')
  if(swamped||report.ended==='lost')flags.push('review pressure')
  if(report.notes?.some(line=>/no rounds|no propellant/i.test(line)))flags.push('review field resupply')
+ const sets=Object.fromEntries(entries)
  const custom=Object.values(sets).reduce((sum,set)=>sum+set.actual,0)
  const native=report.waves.filter(w=>w.set==='mission').reduce((total,w)=>total+w.beta,0)
  return {partial:report.ended==='stopped',title:op.title,seed:op.seed,seconds:report.ran_s,ended:report.ended,playersReported:report.players,

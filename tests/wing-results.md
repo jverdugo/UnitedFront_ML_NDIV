@@ -1,11 +1,11 @@
 # Multiplayer result checks
 
-Run from the United Front repository with .NET 10, Node.js 22 or newer, and a Godot 4.8 debug-capable console executable. Use the client and Director from the same checkout.
+Run from the United Front repository with .NET 10, Node.js 22 or newer, and a Godot 4.8 debug-capable console executable available as `godot` on PATH. Use the client and Director from the same checkout.
 
 ```powershell
 dotnet publish Engine -c Release -o ./test-release
 dotnet ./test-release/UnitedFront.dll --self-test
-node tests/wing_http.mjs ./test-release/UnitedFront.dll "PATH_TO_GODOT_CONSOLE"
+node tests/wing_http.mjs ./test-release/UnitedFront.dll
 ```
 
 The Director self-test uses fresh campaign folders under UF_STATE or the temporary directory. Look for **PASS all 11 stock multiplayer zones** and **PASS all**. The two Sakaigawa bases share one zone. The map cases vary sector control to obtain the intended operation through the normal multiplayer rotation. Repeated Hakata and Oita cases use the ordinary opening sectors. Each campaign has a controlled grade C F-4 order and sufficient J-8 stock. A full-credit win adds 50 percentage points. The second completes one 12-aircraft delivery. The mixed wing earns 2.5 points on a fresh order. Check individual board views as well as the stored fleet because the host can have a valid result while another pilot has stale information.
