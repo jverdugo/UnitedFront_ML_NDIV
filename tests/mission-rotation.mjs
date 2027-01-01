@@ -10,18 +10,29 @@ const seen=new Set(),modes=new Set(),profiles=new Set()
 const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])
 const files=fs.readdirSync(dir).filter(f=>/^route-.*-[012]\.json$/.test(f))
 for(const file of files){
- const {changes:c,zone,base,grade}=JSON.parse(fs.readFileSync(child(dir,file)))
+ const {changes:c,zone,base,grade,_uf}=JSON.parse(fs.readFileSync(child(dir,file)))
+ assert.equal(_uf.early_clear,!c.endless&&base!=="hive_landing_horde",file)
+ assert.equal(!!_uf.exfil,_uf.early_clear,file)
+ if(_uf.exfil){
+  assert.deepEqual(_uf.exfil,charts[zone].exfil)
+  const [x,z]=c.events.find(e=>e.id==='wp2').do[0][1]
+  const hazards=Object.values(c.place.add).filter(u=>['herd','laser','heavy','fort','big','spawn','generator'].includes(u.kind))
+  assert.ok(_uf.exfil.some(([a,b])=>Math.hypot(a-x,b-z)>=10000&&Math.hypot(a-x,b-z)<=15000&&
+   hazards.every(u=>Math.hypot(u.at[0]-a,u.at[1]-b)>=2500)),file)
+ }
  const tier=Number(file.at(-6)),seconds=[600,720,900][tier]
  const units=c.place.add,events=new Map(c.events.map(e=>[e.id,e]))
  const big=Object.values(units).filter(v=>v.kind==='big')
  const count=id=>big.filter(v=>v.beta===id).length
  assert.ok(big.length<=12&&big.every(v=>!v.reserve&&!v.count),file)
- assert.ok(count('tunneler')<=1&&count('artillery')<=2)
- assert.ok(count('spitter')<=2&&big.every(v=>v.asleep),file)
+ assert.equal(_uf.rank,'CBA'[tier])
+ assert.ok(count('tunneler')<=1&&[0,2,3].includes(count('artillery')))
+ assert.equal(new Set(big.filter(v=>v.beta!=='reaver').map(v=>v.beta)).size,[0,2,3][tier])
+ assert.ok(count('spitter')<=2&&big.every(v=>v.asleep===(v.beta!=="artillery")),file)
  assert.ok(count('fort_laser')<=(tier===2?1:0))
  assert.ok([0,4].includes(count('reaver')))
  for(const [i,id,min,max] of [[1,'aberrant_alpha',30,50],[2,'aberrant_brute',20,45]]){
-  assert.ok((tier?[0,1,2]:[0]).includes(count(id)))
+  assert.ok((tier===1?[1,2]:tier?[0,1,2]:[0]).includes(count(id)))
   for(let j=0;j<count(id);j++){
    const key='pack'+i+j, pack=units[key]
    assert.ok(pack.reserve&&pack.count>=min&&pack.count<=max)
@@ -40,7 +51,7 @@ for(const file of files){
  if(events.has('hold1')){
   assert.ok(!events.get('salvaged').do.some(a=>a[0]==='win'))
   for(const e of c.events.filter(e=>e.do.some(a=>a[0]==='win'))){
-   assert.ok(e.when.t>=seconds||e.after?.includes('extract'),file+' premature win '+e.id)
+   assert.ok(e.when.t>=seconds||e.after?.includes('extract')||e.after?.includes('rotation_end'),file+' premature win '+e.id)
   }
  }
  if(base!=='seawall'){
@@ -56,8 +67,8 @@ for(const file of files){
   assert.deepEqual(events.get('battery_in').do[0],['wake','op_battery'])
   assert.ok(events.get('battery_in').when.t<events.get('phase1').when.t)
   assert.equal(events.get('battery_down').when.loss.of,'group:op_battery')
-  assert.deepEqual(events.get('clearance').after,['extract'])
-  assert.deepEqual(events.get('rear_extract').after,['salvaged','extract'])
+  assert.deepEqual(events.get('clearance').after,['extract','wp3'])
+  assert.deepEqual(events.get('rear_extract').after,['salvaged','extract','wp3'])
   assert.equal(events.get('withdraw').when.t,seconds+90)
   assert.deepEqual(events.get('withdraw').do,[['lose']])
  }
@@ -66,8 +77,8 @@ for(const file of files){
  const pool=sets.reduce((sum,s)=>sum+s.size*Math.min(s.waves,5,Math.ceil(s.max_alive/s.size)+1),0)
  assert.ok(sets.length<=6&&pool<=4000,file+' formation budget '+pool)
  assert.ok(sets.every(s=>s.max_total>0&&s.max_total+s.size+(s.lasers??0)+100<=c.active_cap))
- assert.equal(c.lasers??true,true)
- assert.equal(flank.lasers,2+tier)
+ assert.equal(c.lasers??true,!(events.has('air_support')&&['line_cull','seawall'].includes(base)))
+ assert.equal(flank.lasers,events.has('air_support')?0:2+tier)
  assert.equal(flank.toward,'flight')
  assert.deepEqual(units.flank_gate.at,units.screen_gate.at)
  assert.equal(vanguard.mix,'heavy')
@@ -120,8 +131,8 @@ for(const file of files){
   let event=events.get('phase'+i),set=c.director.sets['sector'+i]
   assert.equal(event.when.t,12+i*seconds/3)
   assert.ok(set.every>=10&&set.every<=30)
-  const window=seconds/3-(i===2?12:1)
-  assert.equal(set.waves,Math.ceil(window/set.every))
+  const window=seconds/3-(i===2?12:1)-(i===2&&_uf.early_clear?75:0)
+  assert.equal(set.waves,Math.ceil(window/set.every)-Number(i===2&&events.has('air_support')))
   assert.equal(set.every,(wall||file.includes('-Defense-'))?[24,30,19][i]-4*tier:[30,22,17][tier]-2*i)
   if(i)assert.equal(events.get('cache'+i).when.t,event.when.t+8)
   assert.ok(event.do.length<=4)
@@ -132,9 +143,13 @@ for(const file of files){
   }
   assert.equal(units['sector'+i].pace,'sector'+i)
   assert.ok(event.do.some(a=>a[0]==='waves'&&a[1]==='sector'+i))
-  const mark=event.do.find(a=>a[0]==='mark')
-  assert.equal(!!mark,scripted)
-  if(mark)assert.deepEqual(mark[1],set.toward)
+  if(base!=="hive_landing_horde"){
+   const prior=i?'wp'+i:'route',wp=events.get('wp'+(i+1))
+   const mark=events.get(prior).do.find(a=>a[0]==='mark')
+   assert.deepEqual(wp.after,[prior])
+   assert.deepEqual(wp.when.enter,{who:'flight',at:mark[1],r:400})
+   for(const e of c.events.filter(e=>e.do.some(a=>a[0]==='win')))assert.ok(e.after.includes('wp3'))
+  }
   points.push(String(set.toward))
  }
  assert.equal(new Set(points).size,3,file)
@@ -156,13 +171,36 @@ assert.equal(seen.size,11)
 assert.equal(modes.size,3)
 assert.equal(profiles.size,33)
 assert.equal(files.length,75)
+assert.ok(!seen.has('hive_spire')&&!fs.readdirSync(dir).some(f=>f.startsWith('variant-marrow-')),'Black Marrow is paused')
+// The installed sheet is independent of the generator's cached clearance data.
+if(process.argv[3]){
+ const kit=localPath(process.argv[3])
+ const herds=JSON.parse(fs.readFileSync(child(kit,'operations','line_cull.json'),'utf8').replace(/^\uFEFF/,'')).units.filter(u=>u.kind==='herd')
+ assert.ok(herds.length,'Missing Line herd positions')
+ let total=0,minimum=Infinity
+ const roles=new Set()
+ for(const file of fs.readdirSync(dir).filter(n=>/^(variant|sample|route|laser|air)-.*[.]json$/.test(n))){
+  const op=JSON.parse(fs.readFileSync(child(dir,file)))
+  if(op.base!=='line_cull')continue
+  for(const [id,unit] of Object.entries(op.changes.place.add)){
+   if(!id.startsWith('pod')&&id!=='battery')continue
+   const gap=Math.min(...herds.map(h=>distance(unit.at,h.at)))
+   assert.ok(gap>=1650,file+' '+id+' is only '+gap+' m from a native herd')
+   if(id==='pod2'&&file.startsWith('variant-basin-'))roles.add(file)
+   minimum=Math.min(minimum,gap)
+   total++
+  }
+ }
+ assert.deepEqual(roles,new Set(['variant-basin-Defense.json','variant-basin-Escort.json']))
+ console.log('PASS',total,'Line batteries and pods, nearest herd',Math.round(minimum),'m')
+}
 const hunts=fs.readdirSync(dir).filter(f=>/^hunt-.*-[02]-[012]\.json$/.test(f))
 assert.equal(hunts.length,18)
 for(const file of hunts){
  const {title,changes:c}=JSON.parse(fs.readFileSync(child(dir,file)))
- const tier=Number(file.at(-6)),ultra=file.endsWith('-2-2.json')
+ const tier=Number(file.at(-6))
  assert.ok(title.includes(' Laserjagd ')&&title.length<=60)
- assert.equal(title.includes('Laserjagd Ultra'),ultra)
+
  const u=c.place.add,e=Object.fromEntries(c.events.map(v=>[v.id,v]))
  const sites=['battery1','battery','battery3']
  assert.equal(new Set(sites.map(k=>String(u[k].at))).size,3)
@@ -181,17 +219,11 @@ for(const file of hunts){
  assert.deepEqual(e.heavy_in.do[0],['raise','op_heavy'])
  assert.equal(e.heavy_down.when.loss.of,'heavy:op_heavy')
  assert.ok(e.hunt_complete.after.includes('heavy_down'))
- assert.deepEqual(e.hunt_extract.after,['hunt_complete','extract'])
+ assert.deepEqual(e.hunt_extract.after,['hunt_complete','extract','wp3'])
  assert.equal(e.withdraw.when.t,e.extract.when.t+90)
  const big=Object.values(u).filter(v=>v.kind==='big')
  assert.ok(big.length<=12)
- if(ultra){
-  for(const type of ['fort_laser','artillery','aberrant_alpha','aberrant_brute'])
-   assert.ok(big.some(v=>v.beta===type&&v.asleep&&distance(v.at,u.battery3.at)<600),file+' '+type)
-  assert.equal(big.filter(v=>v.beta==='fort_laser').length,1)
-  assert.equal(u.bodyguard3.mix,'heavy')
-  assert.ok(e.siege_warning.when.t<e.guard3_in.when.t)
- }
+ assert.equal(new Set(big.map(v=>v.beta)).size,[0,2,3][tier])
 }
-console.log('PASS',hunts.length,'Laserjagd variants including 3 Ultra Hard sites')
+console.log('PASS',hunts.length,'ranked Laserjagd variants')
 console.log('PASS',files.length,'variants on',seen.size,'zones with',profiles.size,'zone/launch combinations')

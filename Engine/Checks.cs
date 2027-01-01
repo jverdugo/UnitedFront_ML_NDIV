@@ -1,6 +1,273 @@
 static class Checks {
     static void Assert(bool ok,string context){if(!ok)throw new Exception(context);}
     static void Reject(Action act){try{act();}catch(InvalidOperationException){return;}throw new Exception("Should reject");}
+    static void CheckVariants(Generator generator,World world,Plan template,Scenario rules,string dir){
+        Assert(MissionCapacity.FitsOffer(57,106)&&!MissionCapacity.FitsOffer(58,106)&&!MissionCapacity.FitsOffer(57,107),
+            "reserve variant and reinforcement space");
+        var styles=new HashSet<string>();
+        var starts=new HashSet<string>();
+        var mixes=new HashSet<string>();
+        var skies=new HashSet<string>();
+        var lights=new HashSet<string>();
+        SurveyUse[] history=[];
+        for(int step=0;step<8;step++){
+            var plan=generator.Dispatch(template,world.campaign,"route-test",step+1,step,history);
+            var usage=Generator.ReadUse(plan)??throw new Exception("No survey usage");
+            history=[usage,..history.Take(2)];
+            var doc=Json.Parse<System.Text.Json.JsonElement>(plan.body);
+            var changes=doc.GetProperty("changes");
+            var style=doc.GetProperty("_uf").GetProperty("pattern").GetString()!;
+            Assert(styles.Add(style),"no repeated pattern within a rotation");
+            skies.Add(changes.GetProperty("weather").GetString()!);
+            lights.Add(changes.GetProperty("time_of_day").GetString()!);
+            var add=changes.GetProperty("place").GetProperty("add");
+            starts.Add(add.TryGetProperty("insertion",out var pad)?pad.GetProperty("at").GetRawText():"native");
+            var events=changes.GetProperty("events").EnumerateArray().ToDictionary(e=>e.GetProperty("id").GetString()!);
+            Assert(events.Count<=128&&events["exploit"].GetProperty("after")[1].GetString()=="bonus"&&
+                events["relief"].GetProperty("after")[1].GetString()=="setback","conditional patrol branches");
+            if(doc.GetProperty("base").GetString()=="seawall")
+                Assert(!changes.GetProperty("director").GetProperty("mission_waves").GetBoolean()&&
+                    events["native_waves"].GetProperty("do")[0][2].GetString()=="on","Seawall opening window");
+            var prior=new HashSet<string>();
+            foreach(var (id,ev) in events){
+                if(ev.TryGetProperty("after",out var parents))
+                    Assert(parents.EnumerateArray().All(p=>prior.Contains(p.GetString()!)),"missing event parent "+id);
+                prior.Add(id);
+            }
+            var projected=rules.mix.Keys.ToDictionary(k=>k,k=>0d);
+            void Count(System.Text.Json.JsonElement group,int size){
+                Assert(projected.Keys.Sum(k=>group.GetProperty(k).GetDouble())==1,"custom class shares");
+                foreach(var k in projected.Keys)projected[k]+=group.GetProperty(k).GetDouble()*size;
+            }
+            foreach(var pair in changes.GetProperty("director").GetProperty("sets").EnumerateObject()){
+                var group=pair.Value;
+                Count(group,group.GetProperty("size").GetInt32()*group.GetProperty("waves").GetInt32());
+            }
+            foreach(var unit in add.EnumerateObject().Select(p=>p.Value))
+                if(unit.GetProperty("kind").GetString()=="herd")Count(unit,unit.GetProperty("count").GetInt32());
+            foreach(int level in new[]{0,1,2}){
+                var intel=Json.Parse<System.Text.Json.JsonElement>(Json.Encode(Theater.Project(plan,level,500,rules.mix)));
+                var support=intel.GetProperty("support");
+                Assert(support.GetProperty("air").GetString()==(events.ContainsKey("air_support")?"clear":"none"),"Rei bomber eligibility");
+                string task=plan.guns==0?"none":doc.GetProperty("base").GetString()=="seawall"?"wall":
+                    plan.kind=="Attack"?"cluster":plan.kind=="Escort"?"kills":"scout";
+                Assert(support.GetProperty("artillery").GetString()==task,"Rei artillery unlock "+task);
+                if(task=="scout")Assert(events["bonus"].GetProperty("when").GetProperty("enter").GetProperty("who").GetString()=="flight"&&
+                    support.GetProperty("requirement").GetInt32()==260,"shared scout radius");
+                if(task=="kills")Assert(support.GetProperty("requirement").GetInt32()==events["bonus"].GetProperty("when").GetProperty("kills").GetInt32(),"shared flight quota");
+                if(plan.guns>0)Assert(support.GetProperty("duration").GetInt32()==30,"Rei barrage duration");
+                Assert(intel.GetProperty("pattern").GetString()==(level==2?style:null),"profile disclosure");
+                var route=intel.GetProperty("approach");
+                if(level<2)Assert(route.ValueKind==System.Text.Json.JsonValueKind.Null,"redact approach");
+                if(route.ValueKind==System.Text.Json.JsonValueKind.Object){
+                    var target=changes.GetProperty("director").GetProperty("sets").GetProperty("sector0");
+                    var to=target.GetProperty("toward").EnumerateArray().Select(x=>x.GetInt32()).ToArray();
+                    var from=usage.origins[0];
+                    int travel=(int)Math.Ceiling(Math.Round(Math.Sqrt(Math.Pow(to[0]-from[0],2)+Math.Pow(to[1]-from[1],2)))/target.GetProperty("speed").GetDouble());
+                    Assert(route.GetProperty("eta").GetInt32()==travel&&route.GetProperty("bearing").GetInt32() is >=0 and <360,"approach timing");
+                }
+                if(level!=2)continue;
+                var regular=intel.GetProperty("regular");
+                mixes.Add(regular.GetRawText());
+                foreach(var (key,value) in projected)
+                    Assert(Math.Abs(regular.GetProperty(key).GetInt32()-value)<1,"Rei reads final custom group mix");
+            }
+            if(step==0)File.WriteAllText(StatePaths.Under(dir,$"variant-{plan.map_id}-{plan.kind}.json"),plan.body);
+        }
+        Assert(mixes.Count>=6&&lights.Count==4&&skies.Count>=3&&starts.Count>=2,"varied dispatches "+template.map_id);
+    }
+    static void CheckMapWings(string root,Config cfg,Scenario spec,Dictionary<string,Terrain> maps,Dictionary<string,string> lang,DateTimeOffset start){
+        System.Text.Json.JsonElement View(object o)=>System.Text.Json.JsonSerializer.SerializeToElement(o,Json.Opt);
+        var active=new[]{"basin","shiomi"}.SelectMany(id=>maps[id].attacks.Concat(maps[id].defenses).Append(id)).ToHashSet();
+        Assert(active.Count==12&&active.Select(id=>maps[id].zone).Distinct().Count()==11&&!active.Overlaps(["marrow","city_lab","hive"]),"stock rotation");
+        var ids=new HashSet<string>();
+        void Fly(string folder,string node,string? target,int count,int size,bool mixed=false,Campaign? live=null){
+            string path=root+"-"+folder;
+            var now=start.AddSeconds(count*30);
+            string host="lead";
+            string Pilot(int seat)=>seat==1?host:"wing"+seat;
+            int Peer(int seat)=>seat==1?1:10000+seat;
+            Result result;
+            int points=mixed?250:5000;
+            int originalStock;
+            using(var session=live==null?new Campaign(path,cfg,spec,maps,lang,now):null){
+                var game=live??session!;
+                var fleet=game.World.fleet!;
+                originalStock=fleet.stock.GetValueOrDefault("f4");
+                fleet.stock["j8"]=40;
+                if(count!=2)fleet.order=new(node,"f4",12,ticket:fleet.next_ticket++);
+                if(target!=null){
+                    // Exercise both native and open bases through real multiplayer offers.
+                    game.World.nodes[node].control=target is "basin" or "shiomi" or "incursion"?45:0;
+                    host=Enumerable.Range(0,128).Select(i=>"lead"+i).FirstOrDefault(id=>game.OffersFor(id)[node].map_id==target)
+                        ??throw new Exception($"No {target} offer at {node}");
+                }
+                var offer=game.OffersFor(host)[node];
+                var board=game.Accept(host,offer.mission_id,now,Json.Random());
+                var p=game.OffersFor(host)[node];
+                Assert(ids.Add(p.mission_id)&&p.mission_id!=offer.mission_id,"fresh wing dispatch");
+                File.WriteAllText(StatePaths.Under(path,$"wing-{count}.json"),Json.Encode(board));
+                var proof=Json.Random(32);
+                var team=View(game.Team(host,new("share",p.mission_id,proof:proof),now)).GetProperty("team");
+                for(int i=2;i<=size;i++){
+                    var guest=Pilot(i);
+                    game.Team(guest,new("join",code:team.GetProperty("code").GetString(),proof:proof,peer:Peer(i)),now);
+                    var shared=View(game.Accept(guest,p.mission_id,now)).GetProperty("plans").GetProperty(node);
+                    Assert(shared.GetProperty("body").GetString()==p.body&&shared.GetProperty("file_hash").GetString()==p.file_hash,"guest dispatch");
+                }
+                for(int i=1;i<=size;i++){
+                    bool useStock=!mixed||i<size;
+                    game.Team(Pilot(i),new("supply",supply:useStock?new("j8"):null),now,stockChoice:useStock);
+                }
+                var claim=new Claim(p.mission_id,p.file_hash,Json.Random(),wing_peers:Enumerable.Range(2,size-1).Select(Peer).ToArray());
+                var lease=game.Reserve(host,claim,now,stockChoice:true);
+                Assert(lease.allocation!.order_percent==(mixed?5:100),"launch rate "+folder);
+                var rows=Enumerable.Range(1,size).Select(i=>new PilotRow(Peer(i),size+1-i,800/size)).ToArray();
+                result=new(p.mission_id,p.file_hash,claim.sortie_id,true,800,0,flight_kills:800,pilot_rows:rows);
+                Console.WriteLine($"WING {node} {p.map_id} {maps[p.map_id].zone} {p.kind} pilots={size}");
+            }
+            void Verify(Campaign game){
+                var w=game.World;
+                Assert(w.reports.Count==count&&w.reports.All(r=>r.win)&&w.reports.Last().node==node,"one win "+folder);
+                var fleet=w.fleet!;
+                Assert(count==2?fleet.previous is {reward:"f4",success:10000}:fleet.order?.success==points&&fleet.order.node==node,
+                    "F4 progress "+folder+" got "+fleet.order?.success);
+                Assert(fleet.stock.GetValueOrDefault("f4")==originalStock+(count==2?12:0),"one F4 payout");
+                for(int i=1;i<=size;i++){
+                    var view=View(game.Board(Pilot(i),now,null)).GetProperty("world");
+                    Assert(view.GetProperty("player_node").GetString()==node&&view.GetProperty("wins").GetInt32()==count&&
+                        view.GetProperty("pending_flights").GetInt32()==0,$"board {folder} seat {i}");
+                    var supply=view.GetProperty("supply");
+                    var order=count==2?supply.GetProperty("previous"):supply.GetProperty("orders").EnumerateArray()
+                        .Single(o=>o.GetProperty("reward").GetString()=="f4");
+                    Assert(order.GetProperty("success").GetInt32()==(count==2?10000:points)&&
+                        order.GetProperty("node").GetString()==node,$"shared F4 progress {folder} seat {i}");
+                }
+            }
+            // Keep the same Director for the live sequence. Other cases reload before settlement and retry.
+            if(folder=="delayed")now=now.AddMinutes(16);
+            using(var session=live==null?new Campaign(path,cfg,spec,maps,lang,now):null){
+                var game=live??session!;
+                Reject(()=>game.Submit(Pilot(2),result,now));
+                var report=game.Submit(host,result,now);
+                Assert(report.delta!.flight_pilots==size&&report.delta.operation==(node=="hakata"?count:1)&&
+                    Math.Abs(report.delta.kills-800*report.delta.weight)<1&&report.delta.loadout!.war==(mixed?5:100),"wing totals "+folder);
+                game.Submit(host,result,now);
+                Verify(game);
+            }
+            using(var session=live==null?new Campaign(path,cfg,spec,maps,lang,now):null){
+                var game=live??session!;
+                game.Submit(host,result,now);
+                Reject(()=>game.Submit(Pilot(2),result,now));
+                Verify(game);
+                if(count==4){
+                    now=now.AddMinutes(11);
+                    game.Tick(now);
+                    game.Submit(host,result,now);
+                    Verify(game);
+                }
+            }
+            Console.WriteLine($"PASS {folder} wins={count} F4={(count==2?10000:points)} pilots={size}");
+        }
+        foreach(var id in active.Order()){
+            string node=id=="shiomi"||maps["shiomi"].attacks.Contains(id)?"hakata":"oita";
+            Fly(id,node,id,1,2);
+        }
+        for(int n=1;n<=4;n++)Fly("repeat",n==4?"oita":"hakata",null,n,8);
+        using(var live=new Campaign(root+"-live",cfg,spec,maps,lang,start)){
+            for(int n=1;n<=4;n++)Fly("live",n==4?"oita":"hakata",null,n,8,live:live);
+        }
+        Fly("mixed","oita",null,1,8,true);
+        Fly("delayed","oita",null,1,8);
+        Console.WriteLine("PASS all 11 stock multiplayer zones, 12 bases, repeated Hakata to Oita");
+    }
+    static void CheckPersonalLosses(string dir,Config cfg,Scenario spec,Dictionary<string,Terrain> maps,Dictionary<string,string> lang,DateTimeOffset now){
+        foreach(bool personalHost in new[]{true,false}){
+            using var game=new Campaign(dir+personalHost,cfg,spec,maps,lang,now);
+            var offer=game.OffersFor("lead").Values.First();
+            var proof=Json.Random(32);
+            var board=System.Text.Json.JsonSerializer.SerializeToElement(game.Team("lead",new("share",offer.mission_id,proof:proof),now),Json.Opt);
+            string code=board.GetProperty("team").GetProperty("code").GetString()!;
+            game.Team("wing",new("join",code:code,proof:proof,peer:7),now,stockChoice:personalHost);
+            string personal=personalHost?"lead":"wing",issued=personalHost?"wing":"lead";
+            game.Board(personal,now,null,stockChoice:false);
+            var fleet=game.World.fleet!;
+            fleet.stock["yf23"]=1;
+            fleet.stock["f22a"]=1;
+            fleet.stock["t94"]=2;
+            var guns=new Dictionary<string,int>(fleet.guns);
+            var request=new TeamRequest("supply",supply:new("yf23",guns:["type87v3"]));
+            Reject(()=>game.Team(personal,request,now,stockChoice:false));
+            game.Team(issued,request,now,stockChoice:true);
+            game.Team("waiting",new("supply",supply:new("f22a")),now,stockChoice:true);
+            var claim=new Claim(offer.mission_id,offer.file_hash,Json.Random(),wing_peers:[7]);
+            var lease=game.Reserve("lead",claim,now,stockChoice:!personalHost);
+            Assert(lease.allocation!.seats.Count==1,"only one issued TSF");
+            game.Board(personal,now,null,stockChoice:true);
+            int peer=personalHost?1:7;
+            var result=new Result(offer.mission_id,offer.file_hash,claim.sortie_id,true,0,0,lost_peers:[peer,peer,99]);
+            game.Submit("lead",result,now);
+            game.Submit("lead",result,now);
+            var stock=game.World.fleet!;
+            Assert(stock.stock["yf23"]==1&&stock.stock["f22a"]==1&&stock.stock["t94"]==1&&game.World.inventory_losses==1,
+                "personal loss protects deployed and held aircraft, ignores NPCs, duplicates and retries");
+            Assert(stock.guns.OrderBy(x=>x.Key).SequenceEqual(guns.OrderBy(x=>x.Key)),"no personal gun returns or deductions");
+        }
+        using(var game=new Campaign(dir+"-survivor",cfg,spec,maps,lang,now)){
+            var offer=game.OffersFor("solo").Values.First();
+            var initial=game.World.fleet!;
+            var claim=new Claim(offer.mission_id,offer.file_hash,Json.Random());
+            game.Reserve("solo",claim,now,stockChoice:false);
+            game.Submit("solo",new(offer.mission_id,offer.file_hash,claim.sortie_id,true,0,0,lost_peers:[]),now);
+            var after=game.World.fleet!;
+            Assert(initial.stock.OrderBy(x=>x.Key).SequenceEqual(after.stock.OrderBy(x=>x.Key))&&
+                initial.guns.OrderBy(x=>x.Key).SequenceEqual(after.guns.OrderBy(x=>x.Key)),"personal survivor cannot donate gear");
+        }
+        var pool=new Fleet{stock=new(){{"f22a",1},{"yf23",2},{"t94",1},{"j8",20}}};
+        Assert(pool.PersonalLosses(1,[],[])==1&&pool.stock["yf23"]==1,"highest grade, deepest free reserve first");
+        Assert(pool.PersonalLosses(3,[],[])==3&&pool.stock["t94"]==0&&pool.stock["j8"]==20,"multiple personal losses fall through tiers");
+        Assert(pool.PersonalLosses(2,[],Enumerable.Repeat(new Requisition("j8"),19))==1&&pool.stock["j8"]==19,"no negative or reserved inventory");
+        Console.WriteLine("PASS personal pilot inventory, host and wing, survivor, F7 changes, protected stock and replay");
+    }
+    static void CheckWingCredit(string dir,Config cfg,Scenario spec,Dictionary<string,Terrain> maps,Dictionary<string,string> lang,DateTimeOffset now){
+        foreach(var (joined,stock,observed) in new[]{(8,0,8),(8,7,8),(8,8,8),(7,7,8),(7,7,7)}){
+            using var game=new Campaign($"{dir}-{joined}-{stock}-{observed}",cfg,spec,maps,lang,now);
+            game.World.fleet!.stock["j8"]=20;
+            var offer=game.OffersFor("1").Values.First(p=>p.beta>=800);
+            var proof=Json.Random(32);
+            var lead=System.Text.Json.JsonSerializer.SerializeToElement(game.Team("1",new("share",offer.mission_id,proof:proof),now),Json.Opt);
+            string code=lead.GetProperty("team").GetProperty("code").GetString()!;
+            for(int seat=2;seat<=joined;seat++)
+                game.Team(seat.ToString(),new("join",code:code,proof:proof,peer:seat),now,stockChoice:seat<=stock);
+            if(joined==8)Reject(()=>game.Team("9",new("join",code:code,proof:proof,peer:9),now));
+            for(int seat=1;seat<=stock;seat++)
+                game.Team(seat.ToString(),new("supply",supply:new("j8")),now,stockChoice:true);
+            var fleet=game.World.fleet!;
+            fleet.order=new(offer.node,"f4",12,ticket:fleet.next_ticket++);
+            var claim=new Claim(offer.mission_id,offer.file_hash,Json.Random(),wing_peers:Enumerable.Range(2,observed-1).ToArray());
+            var lease=game.Reserve("1",claim,now,stockChoice:stock>0);
+            Assert(lease.allocation!.percent==(stock==observed?100:5)&&lease.allocation.order_percent==lease.allocation.percent,"wing launch credit");
+            game.Board("8",now,null,stockChoice:stock!=8);
+            var rows=Enumerable.Range(1,8).Select(peer=>new PilotRow(peer,peer,100)).ToArray();
+            var result=new Result(offer.mission_id,offer.file_hash,claim.sortie_id,true,800,0,flight_kills:800,pilot_rows:rows);
+            var report=game.Submit("1",result,now);
+            var applied=report.delta!;
+            Assert(applied.flight_pilots==joined&&applied.kills==(stock==8?800:40)&&Math.Abs(applied.weight-(stock==8?1:.05))<1e-9,
+                $"combined wing credit {joined}/{stock}/{observed}");
+            Assert(game.Submit("1",result,now).delta==applied&&game.World.reports.Count==1,"wing replay");
+            Assert(game.World.fleet!.order!.success==(stock==8?5000:250),"eight-person Nina progress and replay");
+            int reduced=stock==8?0:1;
+            Assert(CreditHistory.Recent(game.World.reports)==new CreditHistory(1,reduced,1,reduced),"loadout history counts settlement once");
+            var clean=report with{delta=applied with{loadout=new(100,0)}};
+            var mixed=report with{delta=applied with{loadout=new(5,5)}};
+            List<Report> history=[mixed,..Enumerable.Repeat(clean,7),mixed,mixed,mixed,report with{win=false},report with{delta=null}];
+            Assert(CreditHistory.Recent(history,2)==new CreditHistory(2,2,2,2),"custom credit alert window");
+            Assert(CreditHistory.Recent(history)==new CreditHistory(10,3,3,3),"last ten tracked wins, eligible Nina orders only");
+            var supply=System.Text.Json.JsonSerializer.SerializeToElement(game.Board("1",now,null),Json.Opt).GetProperty("world").GetProperty("supply");
+            Assert(supply.GetProperty("credit_history").GetProperty("slowed").GetInt32()==reduced,"share loadout history with officers");
+        }
+        Console.WriteLine("PASS eight-seat war credit, missing lobby guests, matched Nina rates and replay");
+    }
     static void CheckHangar(string dir,Config cfg,Scenario spec,Dictionary<string,Terrain> maps,Dictionary<string,string> lang,DateTimeOffset start){
         using var game=new Campaign(dir,cfg,spec,maps,lang,start);
         System.Text.Json.JsonElement Stock(object reply)=>System.Text.Json.JsonSerializer.SerializeToElement(reply,Json.Opt)
@@ -8,14 +275,32 @@ static class Checks {
         var fleet=game.World.fleet!;
         fleet.stock["j8"]=1;
         fleet.guns["type87v3"]=2;
-        var last=new TeamRequest("supply",supply:new("j8",["j8","j8"],["type87v3","type87v3"]));
+        var last=new TeamRequest("supply",supply:new("j8",["j8","j8","f4","missing"],["type87v3","type87v3"]));
         var relief=new TeamRequest("supply",supply:new(Fleet.Starter,guns:[Fleet.StarterGun],emergency:true));
         Reject(()=>game.Team("B",relief,start));
         var own=Stock(game.Team("A",last,start));
         string key=own.GetProperty("hold").GetString()!;
+        var target=own.GetProperty("ballot")[0].GetProperty("id").GetString()!;
+        var vote=new TeamRequest("vote",campaign:game.World.campaign,research:target);
+        Reject(()=>game.Team("A",vote with{campaign="stale"},start));
+        var voted=Stock(game.Team("A",vote,start));
+        Assert(voted.GetProperty("hold").GetString()==key&&voted.GetProperty("ballot")[0].GetProperty("mine").GetBoolean(),"ballot preserves hold");
+        for(int i=0;i<5;i++)game.Team("A",vote,start);
+        Assert(!Stock(game.Board("A",start,null)).GetProperty("tired").GetBoolean(),"repeat requests ignored");
+        for(int i=0;i<4;i++){
+            var voter="voter"+i;
+            game.Board(voter,start,null);
+            game.Team(voter,vote,start);
+        }
+        var observed=Stock(game.Board("B",start,null));
+        Assert(observed.GetProperty("tired").GetBoolean()&&!observed.GetProperty("ballot")[0].GetProperty("mine").GetBoolean()&&
+               observed.GetProperty("ballot")[0].GetProperty("count").GetInt32()==5,"shared voting burst and private selection");
         Assert(own.GetProperty("available").GetProperty("j8").GetInt32()==1&&
             own.GetProperty("guns").GetProperty("type87v3").GetInt32()==2,"owner may edit held copies");
         var free=own.GetProperty("global_stock");
+        var npc=own.GetProperty("loadout").GetProperty("wings");
+        Assert(npc.GetArrayLength()==1&&npc[0].GetString()=="f4"&&
+            free.GetProperty("available").GetProperty("f4").GetInt32()==fleet.stock["f4"],"only free NPC models assigned, no debit");
         Assert(free.GetProperty("available").GetProperty("j8").GetInt32()==0&&
             free.GetProperty("guns").GetProperty("type87v3").GetInt32()==0,"global inventory excludes own hold");
         var rival=Stock(game.Board("B",start,null));
@@ -44,6 +329,7 @@ static class Checks {
         Reject(()=>game.Team("A",new("supply",supply:new("f4",guns:["type87v3","type87v3","type87v3"])),start));
         Assert(!game.Hangar("B",key,false,start)&&game.Hangar("A",key,true,start.AddSeconds(20)),"only holder renews");
         Reject(()=>game.Team("B",last,start.AddSeconds(46)));
+        Assert(!Stock(game.Board("B",start.AddSeconds(61),null)).GetProperty("tired").GetBoolean(),"Nina recovers");
         game.Tick(start.AddSeconds(66));
         Assert(!game.Hangar("A",key,true,start.AddSeconds(66)),"hard disconnect expires without renewal");
         var now=start.AddSeconds(67);
@@ -104,18 +390,39 @@ static class Checks {
         var code2=shared2.GetProperty("team").GetProperty("code").GetString();
         game.Team("F",new("join",code:code2,proof:proof2,peer:3),now,stockChoice:true);
         game.Board("E",now,null,stockChoice:false);
-        Assert(Stock(game.Board("F",now,null)).GetProperty("order_percent").GetInt32()==1,"F7 enabled still needs a hold");
+        Assert(Stock(game.Board("F",now,null)).GetProperty("order_percent").GetInt32()==5,"F7 enabled still needs a hold");
         var mixed=Stock(game.Team("F",new("supply",supply:new("f4")),now));
-        Assert(mixed.GetProperty("order_percent").GetInt32()==15&&mixed.GetProperty("percent").GetInt32()==30,
-            "wing confirmed, leader personal: independent rates");
+        Assert(mixed.GetProperty("order_percent").GetInt32()==5&&mixed.GetProperty("percent").GetInt32()==5,
+            "wing confirmed, leader personal: shared rate");
         var sortie=new Claim(nextOffer.mission_id,nextOffer.file_hash,Json.Random());
         var frozen=game.Reserve("E",sortie,now);
         game.Board("E",now,null,stockChoice:true);
         var guest=Stock(game.Board("F",now,null,stockChoice:false));
-        Assert(frozen.allocation!.order_percent==15&&frozen.allocation.seats.ContainsKey(3)&&
-            guest.GetProperty("order_percent").GetInt32()==15&&guest.GetProperty("percent").GetInt32()==30,
+        Assert(frozen.allocation!.order_percent==5&&frozen.allocation.seats.ContainsKey(3)&&
+            guest.GetProperty("order_percent").GetInt32()==5&&guest.GetProperty("percent").GetInt32()==5,
             "both F7 changes after launch preserve the allocation");
         game.Cancel("E",sortie.sortie_id,now);
+        // Exercise actual board, lease and settlement together, including a lost HTTP reply.
+        var orderPlan=game.OffersFor("G").Values.First();
+        var stock=game.World.fleet!;
+        stock.order=new(orderPlan.node,"f4",12,ticket:stock.next_ticket++);
+        game.Accept("G",orderPlan.mission_id,now);
+        orderPlan=game.OffersFor("G")[orderPlan.node];
+        var lobby=System.Text.Json.JsonSerializer.SerializeToElement(game.Team("G",new("share",orderPlan.mission_id,proof:proof),now),Json.Opt);
+        game.Team("H",new("join",code:lobby.GetProperty("team").GetProperty("code").GetString(),proof:proof,peer:7),now);
+        foreach(var id in new[]{"G","H"})game.Team(id,new("supply",supply:new("f4")),now,stockChoice:true);
+        var coop=new Claim(orderPlan.mission_id,orderPlan.file_hash,Json.Random());
+        var ticket=game.Reserve("G",coop,now).allocation!;
+        Assert(ticket.order_percent==100&&ticket.objective>=0,"two confirmed stock pilots");
+        var win=new Result(coop.mission_id,coop.file_hash,coop.sortie_id,true,0,0,pilot_rows:[new(1,1,0),new(7,2,0)]);
+        game.Submit("G",win,now);
+        game.Submit("G",win,now);
+        Reject(()=>game.Submit("H",win,now));
+        foreach(var id in new[]{"G","H"}){
+            var orders=Stock(game.Board(id,now,null)).GetProperty("orders").EnumerateArray();
+            Assert(orders.Single(o=>o.GetProperty("ticket").GetInt64()==ticket.objective).GetProperty("success").GetInt32()==5000,
+                "both boards show exactly one F4 step");
+        }
         Console.WriteLine("PASS independent flight leaders, hangar handoff, launch and sortie cancellation");
         Console.WriteLine("PASS hangar competition, cancel, disconnect expiry, co-op transfer");
     }
@@ -245,6 +552,9 @@ static class Checks {
             delayed=Pick(slow);
             Assert(a.mission_id!=b.mission_id&&a.seed!=b.seed,"personal offers");
             Reject(()=>c.Reserve("two",Pick(a),start));
+            var queued=c.OffersFor("waiting")[s.beach];
+            c.Accept("waiting",queued.mission_id,start);
+            queued=c.OffersFor("waiting")[queued.node];
             var first=Pick(a);
             var second=Pick(b);
             c.Board("one",start,null);
@@ -257,6 +567,7 @@ static class Checks {
             c.Team("wing",new("join",code:code,proof:proof,peer:42),start);
             Reject(()=>c.Reserve("wing",Pick(slow),start));
             c.Reserve("slow",delayed,start);
+            Reject(()=>c.Team("late",new("join",code:code,proof:proof,peer:43),start));
             Reject(()=>c.Squadron("wing",new(war,squadron:4),start));
             foreach(int population in new[]{1,10,100}){
                 var sample=new Participation();
@@ -297,6 +608,11 @@ static class Checks {
                 c.Reserve("one",claim,start);
                 c.Submit("one",Win(p,claim),start);
             }
+            Assert(c.OffersFor("waiting")[s.beach].file_hash==queued.file_hash,"accepted file survives other settlements");
+            var waiting=Pick(queued);
+            c.Reserve("waiting",waiting,start);
+            c.Cancel("waiting",waiting.sortie_id,start);
+            Reject(()=>c.Reserve("waiting",Pick(queued),start));
             var abort=Pick(c.OffersFor("one")[s.beach]);
             c.Reserve("one",abort,start);
             Assert(c.OffersFor("one").Count==0,"claim blocks duplicate sorties");
@@ -313,6 +629,14 @@ static class Checks {
             var scored=Win(slow,delayed) with {pilot_rows=[new(1,2,3),new(42,4,6),new(99,3,1)]};
             var r=c.Submit("slow",scored,tomorrow);
             c.Submit("slow",Win(slow,delayed),tomorrow);
+            Assert(r.delta?.flight_pilots==2,"verified wing survives missed heartbeats");
+            var otherSector=c.World.nodes.Keys.First(k=>k!=slow.node);
+            c.World.player_node=otherSector;
+            foreach(var id in new[]{"slow","wing","outsider"}){
+                var view=System.Text.Json.JsonSerializer.SerializeToElement(c.Board(id,tomorrow,null),Json.Opt);
+                Assert(view.GetProperty("world").GetProperty("player_node").GetString()==
+                    (id=="outsider"?otherSector:slow.node),"wing sector independent of other settlements");
+            }
             var board=System.Text.Json.JsonSerializer.SerializeToElement(c.Board("wing",tomorrow,null),Json.Opt);
             var roster=board.GetProperty("squadrons");
             var unit=roster.GetProperty("units")[3];
@@ -459,7 +783,7 @@ static class Checks {
         personal.Apply(personalFlight,"home",true,1);
         Assert(personalFlight.percent==1&&personal.order!.success==50,"personal flight earns 1% research credit");
         var depleted=new Fleet{stock=new(){{Fleet.Starter,0}},guns=new(){{Fleet.StarterGun,0}}};
-        var emergencyFit=new Requisition(Fleet.Starter,[Fleet.Starter],["type87v3"],true);
+        var emergencyFit=new Requisition(Fleet.Starter,["f14"],["type87v3"],true);
         var reliefFlight=depleted.Allocate(new(){{1,emergencyFit},{2,emergencyFit}},2,[]);
         Assert(reliefFlight.percent==100&&depleted.Available([],[emergencyFit])[Fleet.Starter]==0,
             "loaners receive flight credit without consuming TSFs");
@@ -469,26 +793,38 @@ static class Checks {
         depleted.Losses(reliefFlight,[1,2]);
         Assert(depleted.stock[Fleet.Starter]==0&&depleted.guns[Fleet.StarterGun]==0,"loan losses leave both inventories intact");
         Console.WriteLine("PASS emergency aircraft, weapon losses and BETA control");
-        Assert(new[]{1,15,30,40,100}.SequenceEqual(Enumerable.Range(0,5).Select(i=>Fleet.Rate(i,4))),"four human rates");
-        Assert(Fleet.Rate(1,2)==30&&Fleet.Rate(2,2)==100&&Fleet.Rate(0,1)==1,"human seats only");
+        for(int humans=2;humans<=8;humans++)
+            for(int supplied=0;supplied<=humans;supplied++)
+                Assert(Fleet.Rate(supplied,humans)==(supplied==humans?100:5),"personal pilot reduces entire human wing");
+        Assert(new[]{5,5,5,5,100}.SequenceEqual(Enumerable.Range(0,5).Select(i=>Fleet.Rate(i,4))),"four human rates");
+        Assert(Fleet.Rate(1,2)==5&&Fleet.Rate(2,2)==100&&Fleet.Rate(0,1)==1,"human seats only");
         var fleet=new Fleet{stock=new(){{"j8",1}}};
         var one=fleet.Allocate(new(){{1,new("j8",["j8","j8"])}},2,[]);
-        Assert(one.percent==30&&one.order_percent==15&&one.seats.Count==1,"NPC wings do not dilute mixed order credit");
-        Assert(new[]{1,5,15,30,100}.SequenceEqual(Enumerable.Range(0,5).Select(i=>Fleet.OrderRate(i,4))),
-            "four human Nina rates");
-        Assert(Fleet.OrderRate(0,1)==1&&Fleet.OrderRate(1,1)==100&&Fleet.OrderRate(0,2)==1&&
-            Fleet.OrderRate(2,2)==100&&Fleet.OrderRate(2,3)==15&&Fleet.OrderRate(6,8)==30,"human-only order rates");
+        Assert(one.percent==5&&one.order_percent==5&&one.seats.Count==1,"NPC wings do not dilute mixed order credit");
+        var rates=new Fleet{stock=new(){{"j8",8}}};
+        for(int humans=1;humans<=8;humans++)
+            for(int stock=0;stock<=humans;stock++){
+                var fit=rates.Allocate(Enumerable.Range(1,stock).ToDictionary(peer=>peer,peer=>new Requisition("j8")),humans,[]);
+                Assert(fit.order_percent==(stock==humans?100:humans==1?1:5),"Nina human wing rates");
+            }
         foreach(var kind in new[]{"research","supply","aircraft","resupply","upgrade"}){
             var nina=new Fleet{order=new("test","item",6,kind:kind)};
             var locked=Json.Clone(one);
             nina.Apply(locked,"test",true,1);
             nina.Apply(locked,"test",false,1);
-            Assert(nina.order!.success==nina.order.step*15&&nina.order.failure==nina.order.step*15,
+            Assert(nina.order!.success==nina.order.step*5&&nina.order.failure==nina.order.step*5,
                 "Nina credit for "+kind+" on both result bars");
         }
-        Console.WriteLine("PASS Nina mixed stock 15%, independent war credit, NPC exclusion and save round-trip");
+        Console.WriteLine("PASS Nina mixed stock 5%, shared war rate, NPC exclusion and save round-trip");
         Reject(()=>fleet.Allocate(new(){{1,new("j8")},{2,new("j8")}},2,[]));
-        Reject(()=>fleet.Allocate(new(){{1,new("j8",["f14"])}},1,[]));
+        fleet.stock["f4"]=1;
+        var npcWing=fleet.Allocate(new(){{1,new("j8",["f14","f4","f4"])}},1,[]);
+        Assert(npcWing.npc_wings![1].SequenceEqual(new[]{"f4","f4"})&&npcWing.percent==100&&npcWing.order_percent==100,"one free copy allows NPCs without changing player credit");
+        var priority=fleet.Allocate(new(){{1,new("j8",["f4"])},{2,new("f4")}},2,[]);
+        Assert(priority.npc_wings==null&&priority.seats.Count==2&&priority.percent==100,"last copy goes to human pilot");
+        fleet.stock.Remove("f4");
+        Assert(npcWing.seats.Count==1&&npcWing.seats[1]=="j8","unstocked NPCs cannot block a stocked pilot");
+        Reject(()=>fleet.Allocate(new(){{1,new("f14",["j8"])}},1,[]));
         fleet.Losses(one,[2,3]);
         Assert(fleet.stock["j8"]==1,"NPC loss");
         Assert(fleet.Losses(one,[1,1])==1,"one inventory loss per peer");
@@ -498,7 +834,7 @@ static class Checks {
         var full=new Allocation([],100,0);
         fleet.Apply(full,"B",true,1);
         fleet.Apply(one,"A",true,1);
-        Assert(fleet.order!.success==750,"mixed research uses 15% of the 50-point step");
+        Assert(fleet.order!.success==250,"mixed research uses 5% of the 50-point step");
         for(int i=0;i<4;i++)fleet.Apply(full,"A",false,1);
         Assert(!fleet.stock.ContainsKey("f14")&&fleet.previous!.failure==10000,"failed delivery");
         var japan=new Fleet();
@@ -610,6 +946,33 @@ static class Checks {
         partial.Initialize(true);
         partial.Apply(full with{percent=30},"N",true,4);
         Assert(partial.order!.success==1650&&partial.order.failure==2000&&partial.order.quantity==1,"mixed flight and save progress");
+        var poll=new Fleet();
+        poll.Initialize(true);
+        var mapsForVote=new Dictionary<string,int>{{"B",2},{"C",1}};
+        poll.Schedule(mapsForVote,2);
+        Assert(poll.orders.Any(o=>o.reward=="f14"),"B-grade TSF in opening research pair");
+        poll.Vote("one","f5");
+        poll.Vote("one","f15");
+        poll.Vote("two","f15");
+        poll.Vote("three","f5");
+        poll=Json.Clone(poll);
+        Assert(poll.votes.Count==3&&!poll.Schedule(mapsForVote,2),"votes survive reload without interrupting jobs");
+        try{poll.Vote("one","f22a");throw new Exception("locked vote");}catch(InvalidOperationException){}
+        mapsForVote.Add("B2",2);
+        poll.Schedule(mapsForVote,3);
+        Assert(poll.orders.Last().reward=="f15"&&poll.votes.Count==1&&poll.Vote("three",""),"plurality, consume and withdraw");
+        poll.Vote("one","su27");
+        mapsForVote.Add("C2",1);
+        poll.Schedule(mapsForVote,4);
+        Assert(poll.orders.Last().reward=="f4jusa"&&poll.votes.Count==1,"C fallback retains pending B vote");
+        var special=new Fleet();
+        special.Initialize(true);
+        try{special.Vote("pilot","cocoon_su37ub");throw new Exception("missing model");}catch(InvalidOperationException){}
+        special.stock["su37ub"]=2;
+        special.Vote("pilot","cocoon_su37ub");
+        special.Schedule(new(){{"home",2}});
+        for(int n=0;n<4;n++)special.Apply(full,"home",true,2);
+        Assert(special.upgrades.SequenceEqual(["cocoon_su37ub"])&&special.stock["su37ub"]==2,"specific trait awarded without delivery");
         var tree=new Fleet();
         tree.Initialize(true);
         for(int n=0;n<180;n++){
@@ -674,6 +1037,7 @@ static class Checks {
             }
             string dir=StatePaths.Under(StatePaths.Root(Environment.GetEnvironmentVariable("UF_STATE")??Path.GetTempPath()),"checks-"+Json.Random());
             var start=DateTimeOffset.UtcNow;
+            StrategicChecks.Run(dir+"-strategic",cfg with{strategic=true,restart_minutes=0},s,maps,lang,start);
             if(cfg.scenario=="Japan1998")TestGrace(dir+"-final",cfg,s,maps,lang,start);
             var previous=lang.Where(k=>!k.Key.StartsWith("wall",StringComparison.Ordinal)).ToDictionary();
             var legacyRadio=lang.Where(k=>k.Key=="hunt"||!k.Key.StartsWith("hunt",StringComparison.Ordinal)).ToDictionary();
@@ -690,7 +1054,33 @@ static class Checks {
             }
             using(var restored=new Campaign(dir+"-upgrade",cfg with{mode="multiplayer"},s,maps,lang,start))Assert(restored.World.day==1,"persist catalog upgrade");
             var logistics=cfg with{player_supply=true,mode="multiplayer"};
+            var dispatchDir=dir+"-dispatch";
+            var seeds=new HashSet<int>();
+            var identities=new HashSet<string>();
+            for(int run=0;run<2;run++){
+                using var dispatch=new Campaign(dispatchDir,cfg,s,maps,lang,start);
+                var template=dispatch.Offers.Values.First();
+                foreach(var owner in new[]{"leader-a","leader-b"}){
+                    var request=Json.Random();
+                    dispatch.Accept(owner,template.mission_id,start,request);
+                    var plan=dispatch.OffersFor(owner)[template.node];
+                    Assert(seeds.Add(plan.seed)&&identities.Add(plan.mission_id),"distinct same-sector solo requests across restart");
+                    Assert(Json.Digest(plan.body)==plan.file_hash&&plan.title.EndsWith(plan.mission_id[..12]),"dispatch signature");
+                    dispatch.Accept(owner,template.mission_id,start,request);
+                    Assert(dispatch.OffersFor(owner)[template.node]==plan,"idempotent dispatch");
+                    Reject(()=>dispatch.RequireDispatch(owner,template.mission_id));
+                    dispatch.RequireDispatch(owner,plan.mission_id);
+                }
+            }
+            var envelope=Json.Load<Envelope>(StatePaths.Under(dispatchDir,"world.json"));
+            var journal=Json.Parse<Snapshot>(envelope.body).terrainHistory;
+            Assert(journal.Count==2&&journal.Values.All(list=>list.Length==2&&list.All(e=>e.origins.Length==3)),
+                "persist separate terrain histories without adding retries");
+            Console.WriteLine("PASS isolated solo dispatches, terrain history, retries and restart");
             CheckHangar(dir+"-hangar",logistics,s,maps,lang,start);
+            CheckPersonalLosses(dir+"-personal",logistics,s,maps,lang,start);
+            CheckWingCredit(dir+"-wing",logistics,s,maps,lang,start);
+            if(cfg.scenario=="Japan1998Front")CheckMapWings(dir+"-maps",logistics,s,maps,lang,start);
             using(var sim=new Campaign(dir+"-fleet",logistics,s,maps,lang,start)){
                 var control=sim.World.nodes.Values.Select(n=>n.control).ToArray();
                 foreach(var n in sim.World.nodes.Values)n.control=0;
@@ -772,6 +1162,7 @@ static class Checks {
                             allied.GetProperty("reserve_tanks").GetInt32()==3 && allied.GetProperty("guns").GetInt32()==1,
                             "Rei reads allied deployments at every recon level");
                         var report=System.Text.Json.JsonSerializer.SerializeToElement(Theater.Project(plan,level,7000,s.mix),Json.Opt);
+                        if(report.TryGetProperty("tunnel_start",out _))continue;
                         var types=report.GetProperty("types").EnumerateObject().ToArray();
                         var signals=report.GetProperty("signatures").GetArrayLength();
                         Assert(level==2||types.Length==0,"hide exact specialists");
@@ -791,17 +1182,36 @@ static class Checks {
                                 .Sum(u=>u.TryGetProperty("count",out var amount)?amount.GetInt32():1);
                             int escorts=sets.Sum(x=>x.TryGetProperty("lasers",out var n)?n.GetInt32()*x.GetProperty("waves").GetInt32():0)
                                 +units.Sum(x=>x.TryGetProperty("lasers",out var n)?n.GetInt32():0);
-                            Assert(types.Sum(t=>t.Value.GetInt32())==specialists+escorts,"specialists including escorts");
+                            Assert(types.Sum(t=>t.Value.GetInt32())==specialists+escorts+(maps[plan.map_id].@base=="hive_landing_horde"?2:0),"specialists including escorts");
                         }
                     }
                     var visibility=s.intelligence==null?2:picture[plan.node].confidence;
                     int? expected=visibility switch{0=>null,1=>picture[plan.node].estimate,_=>plan.beta};
                     Assert(intel.GetProperty("enemy").GetRawText()==Json.Encode(expected),"sector intelligence");
-                    Assert((intel.GetProperty("waves").ValueKind==System.Text.Json.JsonValueKind.Number)==(visibility==2),"wave disclosure");
+                    Assert((intel.GetProperty("waves").ValueKind==System.Text.Json.JsonValueKind.Number)==(visibility==2&&plan.map_id!="marrow"),"wave disclosure");
                     Assert(!intel.TryGetProperty("body",out _)&&!intel.TryGetProperty("seed",out _),"dispatch redaction");
                 }
                 foreach(var p in offers)File.WriteAllText(StatePaths.Under(dir,p.title+".json"),p.body);
                 var gen=new Generator(s,maps,lang,new byte[32]);
+                var custom=cfg with{reaver_start_percent=11,reaver_cap_percent=12,reaver_watch_percent=1,
+                    reaver_high_percent=5,reaver_critical_percent=10,reaver_radius=650,reaver_pincer_percent=100,
+                    airstrikes=false,artillery_support=false,a_tunneler=0,a_artillery=0,a_fort_laser=0,
+                    s_tunneler=100,s_artillery=0,s_fort_laser=0};
+                foreach(var invalid in new[]{custom with{reaver_watch_percent=5},custom with{reaver_cap_percent=10},
+                    custom with{reaver_cull_percent=100.01m},custom with{reaver_radius=0},custom with{s_tunneler=0},custom with{credit_window=2},custom with{a_types=5}}){
+                    try{invalid.ValidateMissions();throw new Exception("Invalid mission setting accepted");}
+                    catch(InvalidDataException){}
+                }
+                using(var configured=new Campaign(dir+"-missions",custom,s,maps,lang,start)){
+                    Assert(configured.World.reaver_pressure==11,"starting Reaver chance");
+                    var board=System.Text.Json.JsonSerializer.SerializeToElement(configured.Board("1",start,null),Json.Opt);
+                    Assert(board.GetProperty("world").GetProperty("reaver_alerts").EnumerateArray().Select(v=>v.GetDecimal()).SequenceEqual(new decimal[]{1,5,10}),"Rei host thresholds");
+                }
+                using(var restored=new Campaign(dir+"-missions",custom with{reaver_start_percent=0,reaver_cap_percent=8},s,maps,lang,start))
+                    Assert(restored.World.reaver_pressure==8,"resumed Reaver pressure respects new cap without resetting");
+                Assert(Generator.Specials("A",new Random(1),custom with{a_types=1,a_brute=0,a_alpha=0}).Single()=="spitter","configured type count");
+                Assert(Generator.Specials("A",new Random(1),custom).ToHashSet().SetEquals(["aberrant_alpha","aberrant_brute","spitter"])
+                    && Generator.Specials("S",new Random(1),custom).Contains("tunneler"),"host special weights");
                 var remnant=Json.Clone(c.World);
                 foreach(var sector in remnant.nodes.Values)sector.beta=999;
                 Assert(gen.Orders(remnant).Count==0,"small remnants");
@@ -809,6 +1219,18 @@ static class Checks {
                 var fresh=Json.Clone(c.World);
                 fresh.reaver_pressure=0;
                 string freshNode=fresh.nodes.Keys.First();
+                var surface=new Generator(s,maps,lang,new byte[32],settings:cfg with{surface_operations=true});
+                var inland=surface.Catalog["basin"];
+                Assert(!gen.Catalog.ContainsKey("hive")&&!gen.Catalog.ContainsKey("city_lab")&&
+                    !inland.attacks.Contains("marrow"),"surface maps opt in, no underground maps");
+                foreach(var (zone,kind) in new[]{("city_lab","Attack"),("city_lab","Defense"),("city_lab","Escort"),("hive","Attack")}){
+                    var world=Json.Clone(fresh);
+                    world.day=kind=="Attack"?1+Array.IndexOf(inland.attacks,zone):2+Array.IndexOf(inland.defenses,zone);
+                    var template=surface.Build(world,freshNode,Ranked(world.nodes[freshNode],3),inland,kind,1,s.costs[1]);
+                    Assert(template.map_id==zone,"surface rotation "+zone+" "+kind);
+                    CheckVariants(surface,world,template,s,dir);
+                }
+                Console.WriteLine("PASS optional City Lab and surface Hive dispatches");
                 var attackMap=maps.Values.First(x=>x.attacks.Length>0);
                 for(int tier=0;tier<3;tier++)
                     for(int day=1;day<=48;day++){
@@ -816,6 +1238,55 @@ static class Checks {
                         var offer=gen.Build(fresh,freshNode,fresh.nodes[freshNode],attackMap,"Attack",tier,s.costs[tier]);
                         Assert(!offer.cull && !offer.body.Contains("\"reaver\""),"zero pressure excludes Reavers at every priority");
                     }
+                static Node Ranked(Node original,int level){
+                    var copy=Json.Clone(original);
+                    copy.control=80;
+                    copy.beta=Math.Max(1,copy.mbt)*new[]{40,65,100,170}[level-1];
+                    Assert(copy.level==level,"rank fixture");
+                    return copy;
+                }
+                for(int level=1;level<=4;level++){
+                    var unit=Ranked(fresh.nodes[freshNode],level);
+                    var ranks=new HashSet<string>();
+                    var grade="CBAS"[level-1].ToString();
+                    var trialWorld=Json.Clone(fresh);
+                    trialWorld.reaver_pressure=60;
+                    bool stress=false;
+                    for(int day=1;day<=120;day++){
+                        trialWorld.day=day;
+                        var plan=gen.Build(trialWorld,freshNode,unit,attackMap,"Attack",0,s.costs[0]);
+                        var doc=Json.Parse<System.Text.Json.JsonElement>(plan.body);
+                        Assert(Generator.Rank(doc)==grade,"signed rank");
+                        Assert(plan.map_id!="marrow","no tunnel attacks during investigation");
+                        var add=doc.GetProperty("changes").GetProperty("place").GetProperty("add");
+                        var big=add.EnumerateObject().Select(x=>x.Value).Where(x=>x.GetProperty("kind").GetString()=="big")
+                            .Select(x=>x.GetProperty("beta").GetString()!).ToArray();
+                        var selected=big.Where(x=>x!="reaver").ToHashSet();
+                        Assert(big.Length<=12&&big.Count(x=>x=="reaver") is 0 or 4&&selected.Count==new[]{0,2,3,4}[level-1],"special slots");
+                        if(level==2)Assert(selected.SetEquals(["aberrant_alpha","aberrant_brute"]),"B rank pairing");
+                        ranks.UnionWith(selected);
+                        if(day<=4){
+                            var urgent=gen.Build(trialWorld,freshNode,unit,attackMap,"Attack",2,s.costs[0]);
+                            Assert(Json.Parse<System.Text.Json.JsonElement>(urgent.body).GetProperty("changes").GetRawText()==doc.GetProperty("changes").GetRawText(),"priority independent mission");
+                        }
+                        if(selected.Contains("artillery")){
+                            var guns=big.Count(x=>x=="artillery");
+                            Assert(guns is 2 or 3&&Enumerable.Range(0,guns).All(i=>(add.TryGetProperty("gun_screen"+i,out var screen)?screen.GetProperty("count"):add.GetProperty("gun_guard"+i).GetProperty("lasers")).GetInt32()==2),"screened artillery");
+                        }
+                        if(selected.Contains("fort_laser")){
+                            Assert(big.Count(x=>x=="fort_laser")==1&&add.GetProperty("fort_screen").GetProperty("count").GetInt32()==8&&
+                                add.GetProperty("fort_guard").GetProperty("kind").GetString()=="herd"&&
+                                add.GetProperty("fort_heavy0").GetProperty("kind").GetString()=="heavy"&&
+                                add.GetProperty("fort_heavy1").GetProperty("kind").GetString()=="heavy","fort screen");
+                            if(!stress&&selected.Contains("artillery")&&big.Contains("reaver")){
+                                File.WriteAllText(StatePaths.Under(dir,"rank-"+grade+".json"),gen.Dispatch(plan,trialWorld.campaign,"test",day,0).body);
+                                stress=true;
+                            }
+                        }
+                    }
+                    Assert(ranks.Count==new[]{0,2,6,6}[level-1],"rank coverage "+grade);
+                }
+                Console.WriteLine("PASS rank, priority, independent Reavers, artillery and Fort-Laser guards");
                 var templates=new HashSet<string>();
                 foreach(var m in maps.Values.Where(x=>x.attacks.Length>0)){
                     var pressureWorld=Json.Clone(c.World);
@@ -827,15 +1298,29 @@ static class Checks {
                         if(!trial.cull)continue;
                         using var parsed=System.Text.Json.JsonDocument.Parse(trial.body);
                         var changes=parsed.RootElement.GetProperty("changes");
-                        Assert(parsed.RootElement.GetProperty("grade").GetString()=="S","S rank culling");
+                        Assert(parsed.RootElement.GetProperty("grade").GetString()=="B","compatible cull grade");
                         var added=changes.GetProperty("place").GetProperty("add").EnumerateObject().Select(x=>x.Value).ToArray();
                         var specials=added.Where(x=>x.GetProperty("kind").GetString()=="big").ToArray();
-                        Assert(specials.Length==4 && specials.All(x=>x.GetProperty("beta").GetString()=="reaver"),"Reavers only");
-                        Assert(!added.Any(x=>x.GetProperty("kind").GetString() is "heavy" or "laser" or "fort" || x.TryGetProperty("lasers",out _))
-                            && changes.GetProperty("director").GetProperty("sets").GetProperty("flank").GetProperty("lasers").GetInt32()==0,"no Laser escorts on culls");
+                        Assert(specials.Length<=12&&specials.Count(x=>x.GetProperty("beta").GetString()=="reaver")==4,"independent Reavers");
                         var marks=changes.GetProperty("events").EnumerateArray()
                             .Where(x=>x.GetProperty("id").GetString()!.StartsWith("track"))
                             .Select(x=>x.GetProperty("when").GetProperty("t").GetInt32()).ToArray();
+                        foreach(int confidence in new[]{0,1,2}){
+                            var brief=System.Text.Json.JsonSerializer.SerializeToElement(Theater.Project(trial,confidence,500,s.mix),Json.Opt);
+                            Assert(brief.GetProperty("cull").GetBoolean()&&
+                                brief.GetProperty("types").TryGetProperty("reaver",out _)==(confidence==2),"Rei culling orders respect reconnaissance");
+                        }
+                        foreach(int route in new[]{0,100}){
+                            var tuned=custom with{reaver_pincer_percent=route,reaver_cap_percent=60};
+                            var generated=new Generator(s,maps,lang,new byte[32],settings:tuned)
+                                .Build(pressureWorld,node,pressureWorld.nodes[node],m,"Attack",1,s.costs[1]);
+                            var intel=System.Text.Json.JsonSerializer.SerializeToElement(Theater.Project(generated,0,0,s.mix),Json.Opt);
+                            Assert(generated.cull&&generated.title.Contains(route==100?"Reaver Pincer":"Reaver Sweep")&&
+                                intel.GetProperty("cull_radius").GetInt32()==650&&generated.body.Contains("650 m"),"configured cull route and radius");
+                            var normal=new Generator(s,maps,lang,new byte[32],settings:tuned with{reaver_cull_percent=0})
+                                .Build(pressureWorld,node,pressureWorld.nodes[node],m,"Attack",1,s.costs[1]);
+                            Assert(!normal.cull&&normal.guns==0&&!normal.body.Contains("air_support")&&normal.body.Contains("\"reaver\""),"optional culls and allied support");
+                        }
                         bool pincer=trial.title.Contains("Reaver Pincer");
                         Assert(marks.Length==4 && marks.Distinct().Count()==(pincer?2:1),"cull contact timing");
                         var mixed=new Lease("lead",trial,start,Json.Random(),["lead","wing"],
@@ -846,20 +1331,31 @@ static class Checks {
                         testWorld.fleet=new Fleet();
                         testWorld.reaver_pressure=0;
                         var rates=cfg with{reaver_loss_percent=1.25m};
-                        var rejected=Campaign.ApplyReaverParticipation(testWorld,mixed,personalOnly,rates);
+                        var rejected=Campaign.ApplyReaverParticipation(testWorld,mixed,personalOnly,rates,[mixed],[]);
                         Assert(!rejected.intercepted && testWorld.reaver_pressure==2.5m,"personal loss counts twice and cannot cull");
                         var both=personalOnly with{pilot_rows=[new(1,1,0),new(2,2,0)],lost_peers=[]};
-                        Assert(Campaign.ApplyReaverParticipation(testWorld,mixed,both,rates).intercepted,"stock wing can cull");
-                        foreach(var (won,pyrrhic,expected) in new[]{(false,false,60m),(true,true,59.5m),(true,false,59m)}){
-                            var settlement=Json.Clone(pressureWorld);
-                            var escaped=new Result(trial.mission_id,trial.file_hash,Json.Random(),won,0,0,pyrrhic:pyrrhic,intercepted:true);
-                            var credit=new Director(s).Settle(settlement,trial,escaped);
-                            Assert(credit.cull_complete && settlement.reaver_pressure==expected,"cull reward follows sortie outcome");
+                        Assert(Campaign.ApplyReaverParticipation(testWorld,mixed,both,rates,[mixed],[]).intercepted,"stock wing can cull");
+                        foreach(int size in Enumerable.Range(1,8)){
+                            var peers=Enumerable.Range(1,size).ToDictionary(i=>i.ToString(),i=>i);
+                            var wing=new Lease("1",trial,start,Json.Random(),peers.Keys.ToArray(),peers,
+                                new(peers.Values.ToDictionary(i=>i,_=>"j8"),100,0));
+                            var rows=peers.Values.Select(i=>new PilotRow(i,i,0)).ToArray();
+                            foreach(var (won,pyrrhic,expected) in new[]{(false,false,60m),(true,true,59.8m),(true,false,59.5m)}){
+                                var settlement=Json.Clone(pressureWorld);
+                                var result=new Result(trial.mission_id,trial.file_hash,wing.sortie,won,0,0,
+                                    pyrrhic:pyrrhic,intercepted:true,pilot_rows:rows);
+                                var eligible=Campaign.ApplyReaverParticipation(settlement,wing,result,cfg,[wing],[]);
+                                var adjudicator=size==1?new Director(s):new Director(s,true,cfg);
+                                var credit=adjudicator.Settle(settlement,trial,eligible,size==1?null:new Impact(1,size,size,size));
+                                Assert(credit.cull_complete && settlement.reaver_pressure==expected,
+                                    $"single cull credit for {size} pilots, victory={won}, pyrrhic={pyrrhic}");
+                            }
                         }
                         templates.Add(pincer?"pincer":"sweep");
                     }
                 }
                 Assert(templates.Count==2,"both Reaver culls");
+                Console.WriteLine("PASS one Reaver reduction per cull for 1–8 pilots, victory, Pyrrhic victory and defeat");
                 foreach(var m in maps.Values.Where(x=>x.attacks.Length>0)){
                     var id=c.World.nodes.Keys.First();
                     if(c.World.nodes[id].level==0)continue;
@@ -867,9 +1363,89 @@ static class Checks {
                         var w=Json.Clone(c.World);
                         w.day=(i<m.attacks.Length?i:i-m.attacks.Length)+1;
                         var kind=i<m.attacks.Length?"Attack":i<m.attacks.Length+m.defenses.Length+1?"Escort":"Defense";
-                        var test=gen.Build(w,id,w.nodes[id],m,kind,1,s.costs[1]);
+                        var test=gen.Build(w,id,Ranked(w.nodes[id],2),m,kind,1,s.costs[1]);
+                        Assert(test.map_id!="marrow","Black Marrow is out of rotation");
+                        for(int spin=0;spin<12;spin++){
+                            var high=Json.Clone(w);
+                            high.day+=spin*(kind=="Attack"?m.attacks.Length:m.defenses.Length+1);
+                            high.reaver_pressure=60;
+                            // Exercise air cover on S even when the starting scenario has no airfield.
+                            if(spin%2==0){
+                                var airfield=high.nodes[id];
+                                airfield.facility="airfield";
+                                airfield.control=80;
+                                airfield.integrity=100;
+                                airfield.aircraft=3;
+                                airfield.logistics=1;
+                                airfield.mbt=25;
+                                airfield.beta=5000;
+                                high.stock.ammo=100;
+                            }
+                            var order=gen.Build(high,id,Ranked(high.nodes[id],4),m,kind,spin%3,s.costs[1]);
+                            var flight=gen.Dispatch(order,high.campaign,"laser",spin+1,spin);
+                            var laserDoc=Json.Parse<System.Text.Json.JsonElement>(flight.body);
+                            var change=laserDoc.GetProperty("changes");
+                            var units=change.GetProperty("place").GetProperty("add").EnumerateObject().ToArray();
+                            var heavies=units.Where(x=>x.Value.GetProperty("kind").GetString()=="heavy").ToArray();
+                            var native=laserDoc.GetProperty("base").GetString()=="hive_landing_horde"?2:0;
+                            var triggers=change.GetProperty("events").EnumerateArray().ToDictionary(x=>x.GetProperty("id").GetString()!);
+                            string label=order.map_id+" "+kind+" "+spin;
+                            Assert(heavies.Length+native is 2 or 3,"S heavy budget "+label);
+                            bool air=triggers.ContainsKey("air_support");
+                            if(spin%2==0)Assert(air==(native==0&&!order.cull&&new Theater(s,high).AirCover(id)),"airfield eligibility "+label);
+                            Assert((order.guns>0)==triggers.ContainsKey("arty_call"),"MLRS availability "+label);
+                            if(air){
+                                var summary=Json.Parse<System.Text.Json.JsonElement>(Json.Encode(Theater.Project(flight,0,0,s.mix))).GetProperty("support");
+                                Assert(summary.GetProperty("air").GetString()=="clear"&&summary.GetProperty("push").GetInt32()==flight.seconds*3/4,
+                                    "shared optional bomber task under fog");
+                                var all=triggers["sky_clear"].GetProperty("after").EnumerateArray().Select(v=>v.GetString()).ToHashSet();
+                                foreach(var u in units){
+                                    var piece=u.Value;
+                                    Assert(!piece.TryGetProperty("lasers",out var escortCount)||escortCount.GetInt32()==0,"untracked escort");
+                                    string? target=piece.GetProperty("kind").GetString() switch{
+                                        "heavy"=>"heavy","laser"=>"group","big" when piece.GetProperty("beta").GetString()=="fort_laser"=>"fort",_=>null
+                                    };
+                                    if(target==null)continue;
+                                    var gate=triggers["clear_"+u.Name];
+                                    var loss=gate.GetProperty("when").GetProperty("loss");
+                                    Assert(all.Remove("clear_"+u.Name)&&loss.GetProperty("of").GetString()==target+":op_"+u.Name&&
+                                        loss.GetProperty("pct").GetInt32()==100&&triggers.ContainsKey(gate.GetProperty("after")[0].GetString()!),"complete air clearance "+label);
+                                }
+                                Assert(all.Count==0&&triggers["air_support"].GetProperty("after").EnumerateArray().Select(v=>v.GetString())
+                                    .SequenceEqual(new[]{"sky_clear","push_in"})&&change.GetProperty("director").GetProperty("sets").GetProperty("flank").GetProperty("lasers").GetInt32()==0,"gated bombers "+label);
+                                if(spin==0)File.WriteAllText(StatePaths.Under(dir,$"air-{order.map_id}-{kind}.json"),flight.body);
+                            }
+                            Assert(triggers.Count<=116&&units.Length<=58&&units.Count(u=>u.Value.GetProperty("kind").GetString()=="flight")<=1,
+                                "S friendly reinforcement capacity "+label);
+                            // Close escorts stay with their artillery pieces. Spacing applies to independent pods.
+                            foreach(var escort in units.Where(u=>u.Name.StartsWith("gun_screen")))
+                                Assert(escort.Value.GetProperty("at").GetRawText()==change.GetProperty("place").GetProperty("add")
+                                    .GetProperty(escort.Name.Replace("gun_screen","gun_guard")).GetProperty("at").GetRawText(),"gun escort position");
+                            var batteries=units.Where(u=>!u.Name.StartsWith("gun_screen")&&u.Value.GetProperty("kind").GetString()=="laser")
+                                .Select(u=>u.Value.GetProperty("at").EnumerateArray().Select(x=>x.GetInt32()).ToArray()).ToArray();
+                            for(int siteIndex=0;siteIndex<batteries.Length;siteIndex++){
+                                var pos=batteries[siteIndex];
+                                if(order.map_id=="basin")Assert(LaserSites.ClearOfLine(pos),"Line battery near native herd "+label);
+                                Assert(batteries.Skip(siteIndex+1).All(q=>Math.Pow(q[0]-pos[0],2)+Math.Pow(q[1]-pos[1],2)>=950*950),"battery separation "+label);
+                            }
+                            var arrivals=new HashSet<int>();
+                            foreach(var h in heavies){
+                                var ev=triggers[h.Name+"_in"];
+                                Assert(h.Value.GetProperty("reserve").GetBoolean()&&ev.GetProperty("do")[0][1].GetString()=="op_"+h.Name&&
+                                    arrivals.Add(ev.GetProperty("when").GetProperty("t").GetInt32()),"staggered Heavy Lasers "+label);
+                            }
+                            foreach(var pod in units.Where(x=>x.Name.StartsWith("pod"))){
+                                string guard="cover"+pod.Name[3];
+                                Assert(triggers[guard+"_in"].GetProperty("when").GetProperty("t").GetInt32()+12==
+                                    triggers[pod.Name+"_in"].GetProperty("when").GetProperty("t").GetInt32()&&
+                                    pod.Value.GetProperty("at").GetRawText()==change.GetProperty("place").GetProperty("add").GetProperty(guard).GetProperty("at").GetRawText(),"guarded pod "+label);
+                            }
+                            if(spin==0||heavies.Length==3)File.WriteAllText(StatePaths.Under(dir,$"laser-{order.map_id}-{kind}.json"),flight.body);
+                        }
+                        CheckVariants(gen,w,test,s,dir);
                         for(int variant=0;variant<3;variant++){
                             var sample=Json.Clone(w);
+                            sample.nodes[id]=Ranked(sample.nodes[id],variant+1);
                             sample.day+=(kind=="Attack"?m.attacks.Length:m.defenses.Length+1)*variant;
                             var run=gen.Build(sample,id,sample.nodes[id],m,kind,variant,s.costs[variant]);
                             Assert(run.seconds==new[]{600,720,900}[variant]&&run.map_id==test.map_id,"rotation and duration");
@@ -881,7 +1457,7 @@ static class Checks {
                                     var doc=Json.Parse<System.Text.Json.JsonElement>(hunt.body);
                                     var add=doc.GetProperty("changes").GetProperty("place").GetProperty("add");
                                     Assert(add.TryGetProperty("heavy",out _)==(spin%2==0),"Laserjagd rotation");
-                                    Assert(doc.GetProperty("title").GetString()!.Contains("Laserjagd Ultra")==(variant==2&&spin==2),"Ultra rotation");
+                                    Assert(Generator.Rank(doc)=="CBAS"[variant].ToString(),"rank rotation");
                                     if(spin%2==0)File.WriteAllText(StatePaths.Under(dir,$"hunt-{run.map_id}-{spin}-{variant}.json"),hunt.body);
                                 }
                             }
@@ -911,16 +1487,16 @@ static class Checks {
                         foreach(var ev in Json.Parse<System.Text.Json.JsonElement>(test.body).GetProperty("changes").GetProperty("events").EnumerateArray()){
                             foreach(var action in ev.GetProperty("do").EnumerateArray()){
                                 var verb=action[0].GetString();
-                                Assert((verb!="mark"||terrain.beat=="deploy") && (verb!="objective" || action.GetArrayLength()==2 && action[1].ValueKind==System.Text.Json.JsonValueKind.String),
+                                Assert((verb!="mark"||ev.GetProperty("id").GetString() is "route" or "wp1" or "wp2") && (verb!="objective" || action.GetArrayLength()==2 && action[1].ValueKind==System.Text.Json.JsonValueKind.String),
                                     "custom waypoint redirects native flight lead");
                             }
                             if(ev.GetProperty("when").TryGetProperty("enter",out _))
-                                Assert(kind=="Defense" && ev.GetProperty("id").GetString()=="bonus","mandatory proximity check");
+                                Assert(ev.GetProperty("id").GetString() is "wp1" or "wp2" or "wp3" || kind=="Defense" && ev.GetProperty("id").GetString()=="bonus","flight checkpoint");
                         }
                         Console.WriteLine($"PASS native flight navigation {test.map_id} {test.kind}");
                         if(wall){
                             for(int tier=0;tier<3;tier++){
-                                var line=gen.Build(w,id,w.nodes[id],m,kind,tier,s.costs[tier]);
+                                var line=gen.Build(w,id,Ranked(w.nodes[id],tier+1),m,kind,tier,s.costs[tier]);
                                 var changes=Json.Parse<System.Text.Json.JsonElement>(line.body).GetProperty("changes");
                                 var events=changes.GetProperty("events").EnumerateArray().ToDictionary(ev=>ev.GetProperty("id").GetString()!);
                                 var hold=new[]{600,720,900}[tier];
@@ -928,7 +1504,7 @@ static class Checks {
                                 Assert(events.ContainsKey("fort_down")==units.TryGetProperty("guard_fort",out _) &&
                                     (tier!=2||events["fort_down"].GetProperty("when").GetProperty("loss").GetProperty("of").GetString()=="fort:op_guard_fort") &&
                                     (tier!=0||!events.ContainsKey("fort_in")),"tiered independent Fort relief");
-                                Assert(changes.GetProperty("hold_s").GetInt32()==hold && line.seconds==hold &&
+                                Assert(changes.GetProperty("no_end").GetBoolean() && events["rotation_end"].GetProperty("when").GetProperty("t").GetInt32()==hold && line.seconds==hold &&
                                     events["hunt_in"].GetProperty("when").GetProperty("t").GetInt32()==hold/4 &&
                                     events["wall_in"].GetProperty("when").GetProperty("t").GetInt32()==hold*2/3 &&
                                     units.GetProperty("lookout").GetProperty("kind").GetString()=="laser" &&
@@ -936,17 +1512,17 @@ static class Checks {
                                     events["bonus"].GetProperty("after")[0].GetString()=="hunt_in" &&
                                     events["bonus"].GetProperty("when").GetProperty("loss").GetProperty("of").GetString()=="group:op_lookout" &&
                                     events["overrun"].GetProperty("do")[1][0].GetString()=="lose" &&
-                                    !line.body.Contains("\"win\"")&&!line.body.Contains("\"op_convoy\""),"wall hold and hunt timing");
+                                    events.ContainsKey("relieved")&&!line.body.Contains("\"op_convoy\""),"wall hold and hunt timing");
                                 File.WriteAllText(StatePaths.Under(dir,$"wall-{tier}-{i}.json"),line.body);
                             }
                             Assert(test.kind=="Defense" && test.wall_delivery==(kind=="Escort") && test.seconds==720 &&
-                                !test.body.Contains("\"win\"") && !test.body.Contains("\"kills\"") &&
+                                test.body.Contains("\"relieved\"") && !test.body.Contains("\"kills\"") &&
                                 test.body.Contains("group:op_lookout") && test.body.Contains("post:op_front") &&
                                 (test.mbt==0||test.body.Contains("ally_spawn")),"timed wall defense");
                         }else if(kind=="Escort"){
                             var events=Json.Parse<System.Text.Json.JsonElement>(test.body).GetProperty("changes").GetProperty("events")
                                 .EnumerateArray().ToDictionary(x=>x.GetProperty("id").GetString()!);
-                            Assert(!test.body.Contains("\"enter\"")&&(terrain.beat=="deploy"||!test.body.Contains("\"mark\"")) &&
+                            Assert(events["arrived"].GetProperty("after")[1].GetString()=="wp3" &&
                                 events["arrived"].GetProperty("when").GetProperty("kills").GetInt32()==180 &&
                                 events["fallback"].GetProperty("when").GetProperty("t").GetInt32()==720 &&
                                 events["salvaged"].GetProperty("when").GetProperty("kills").GetInt32()==90,"mobile resupply");
@@ -975,11 +1551,14 @@ static class Checks {
                 Assert(!follower.GetProperty("team").GetProperty("leader").GetBoolean() &&
                     !follower.GetProperty("plans").EnumerateObject().Any()&&
                     !follower.GetProperty("briefings").GetProperty(a.node).TryGetProperty("body",out _),"briefing only");
+                string Support(System.Text.Json.JsonElement board)=>board.GetProperty("briefings").GetProperty(a.node).GetProperty("support").GetRawText();
+                Assert(Support(lead)==Support(follower),"leader and wing share support orders before guest acceptance");
                 Reject(()=>c.Accept("B",Json.Random(),start));
                 Assert(Board(c.Accept("B",a.mission_id,start)).GetProperty("plans").EnumerateObject().Single().Value.GetProperty("body").GetString()==a.body,"shared mission");
                 Reject(()=>c.Reserve("B",Pick(a),start));
                 Reject(()=>c.Reserve("A",two,start));
                 c.Reserve("A",one,start);
+                Assert(Support(lead)==Support(Board(c.Board("B",start,null))),"wing support orders remain pinned after launch");
                 Assert(Board(c.Board("B",start,null)).GetProperty("plans").GetProperty(a.node).GetProperty("file_hash").GetString()==a.file_hash,"in-flight sync");
                 Assert(!Board(c.Board("C",start,null)).GetProperty("plans").TryGetProperty(a.node,out _),"other team isolation");
                 c.Team("B",new("leave"),start);

@@ -1,5 +1,64 @@
 # Changelog
 
+## 0.200.0 — War Director 2.0
+
+### War Director 2.0
+
+- Protect master HQ. HQ control reaching 0% ends the campaign in defeat, even with other objectives held. F9 marks HQ and shows the control threshold.
+- Allied formations move between sectors to stage attacks, reinforce defenses and withdraw. Rei reports planned movements, regional threats and supply shortages. Nina weighs battlefield demand when no eligible project wins the research ballot.
+- Sector readiness now reflects ammunition, fuel, spare parts, fatigue and infrastructure damage. F9 shows remaining combat days separately from pilot equipment. [Campaign guide](docs/WAR-DIRECTOR-2.md)
+- Battle history distinguishes flight kills from campaign credit. It records support events, local damage and order progress. Confirmed laser kills count within the flight total, including eligible escorts.
+- The client checks the runtime mission against the issued operation. The Director rejects conflicting finishes, duplicate or unissued events and invalid specialist counts. Retrying a settled sortie returns the saved result.
+
+### F7 and officer credit displays
+
+- F7 shows the Director’s war and Nina rates alongside the stock preference. Rei and Nina distinguish an unconfirmed loadout, a pending reservation, a mixed wing and a rate fixed at launch. English and Spanish guidance now points pilots with stock enabled to the hangar.
+- Confirmation shows full credit when every human pilot has reserved equipment. The existing 1%, 5% and 100% rules are unchanged. [Flight credit and examples](docs/TSF-SUPPLY.md#flight-credit)
+
+### Nina’s research ballot and TSF traits
+
+- Open **F9 → Nina → Research vote** to choose the next TSF, weapon or upgrade. Each pilot can change or withdraw one vote. The most popular eligible project starts in the next free slot. Active and paused orders keep their progress.
+- Gen 2 aircraft can enter research before all Gen 1 and 1.5 models are unlocked. The first unvoted aircraft choice favors the F-14 when a B-grade or harder mission is available.
+- Nina identifies fleet-wide modifications and names the aircraft for J-20 integrated blades, T50-1 chaff and the two independent Cocoon projects for the Su-37UB and Su-47E. Shared unlocks apply to Director loadouts at the next hangar refresh. Personal Research Tree purchases stay separate.
+- Five new or changed votes in a minute bring out Nina’s tired expression and a comment about bureaucracy. The ballot and dialogue support English and Spanish.
+- Update the Director and each pilot’s client together. Clients hide the ballot when the Director does not provide one. [Voting rules and TSF traits](docs/TSF-SUPPLY.md#choosing-the-next-project)
+
+### Squadron roster
+
+- In **F9 → TSF Squadrons**, bold cyan names and a heavier divider mark the start of each pilot’s record, including pilots without a deployment.
+- Renamed “Pilot kills” to “BETA confirmed kills” in the personal and squadron totals. The Spanish label is “Bajas confirmadas de BETA”. Kill credit and scoring are unchanged.
+
+### Personal loadout losses
+
+- A destroyed personal TSF costs one free aircraft of the highest available supply grade. The Director protects hangar reservations and aircraft in flight. Personal equipment never enters the shared pool. NPCs and emergency loans remain exempt.
+- Added regression tests for host and wing losses, surviving personal pilots, F7 changes after launch, grade selection, depleted inventory and duplicate results. [Settlement checks](tests/wing-results.md#personal-equipment-settlement)
+
+### Nina’s TSF reservations
+
+- Choose a TSF, equip weapons and confirm in **Hangar → Loadout**. The new UnitedFront stock panel sits below the right equipment column, clears the footer and hides during weapon selection and on other tabs. Narrow layouts leave room for the hangar title and Done button.
+- Confirm once in the hangar or with Nina. Reopening the hangar keeps the current draft and slot assignments during the stock session. Both windows hide the confirmation button while reserved. Moving the same guns between slots keeps the reservation.
+- **F9 → Nina** now has separate **TSF Supply** and **Supply report** windows. The aircraft list scrolls independently of the confirmation controls. Opening the report or returning to Nina keeps the current draft or reservation.
+- Fixed a rejection that could show “Aircraft unavailable” for a stocked TSF when an NPC requested a different, unavailable model. NPCs can share a model while a copy remains free. Human pilots get the last copy. NPCs consume no aircraft or guns and add no flight credit.
+- Fixed a host-only bug after **Prime Mission**. Nina now processes confirmations and renewals in the ready room while keeping the verified mission intact for launch.
+- Pilots can cancel while confirmation is pending. The client distinguishes aircraft shortages from gun shortages. English and Spanish labels, larger text and page controls improve readability at low resolutions. [Reservation checks](tests/wing-results.md#nina-reservation-checks)
+
+### Missions and extraction
+
+- The director varies deployment, weather, time of day, routes and enemy formations across 11 active surface maps. Survey data guides guarded Laser positions and branching objectives. City Lab and The Hive remain opt-in. Training and underground maps stay out of rotation. [Terrain guide](docs/TERRAIN.md)
+- Priority and combat rank are independent. The client checks the director's rank against the briefing even when the template grade differs. C uses ordinary BETA, B adds both Aberrants, and A and S select three and four weighted special types respectively. Reavers roll separately.
+- Eligible finite missions can end when the wing clears all BETA after the last wave. After WP3 and the last wave, the host looks for a safe extraction point 10–15 km away on the friendly side. One surviving pilot can hold the 350 m zone for three seconds to end the mission for everyone. The original objectives remain available if no safe point is found.
+- Rei briefs the wing on available allied artillery and airstrikes and the shared objectives that unlock them. Clear the Laser threat for air support. Mission generation reserves space for allied units and reinforcements.
+
+### Wing results and campaign credit
+
+- Each dispatch gets its own seed and persistent identity across director restarts. Pilots verify the shared mission file against its SHA-256 digest. Delayed debriefs can retry without counting a wing victory twice. Squadron contributions remain individual.
+- On shared supply, a wing of two to eight human pilots earns 5% war, research and supply credit if anyone uses personal or unconfirmed equipment. Solo personal sorties earn 1%. Fully confirmed director loadouts earn 100%. Nina and Rei explain reduced progress. [Supply and pilot rewards](docs/TSF-SUPPLY.md)
+- Rei warns of rising Reaver activity at 10%, 25% and 45% by default. A qualifying cull lowers the chance once per wing by 0.5 percentage points for victory or 0.2 for a pyrrhic victory. [Culling rules](docs/INSTALLATION.md#reaver-culling)
+
+### Upgrade notes
+
+Finish active flights and back up campaign state before updating. Rebuild the director and distribute the matching client to every pilot, then request fresh missions. The client and Director both require exactly 0.200.0. Check that everyone uses the same build. Review [campaign settings](docs/CONFIGURATION.md) and [wing result checks](tests/wing-results.md).
+
 ## 0.102.0 — release candidate
 
 - Upgrade the War Director and client together. Both require exactly 0.102.0. Setup automatically applies this requirement to older settings. Back up your state and finish active sorties before switching.

@@ -6,14 +6,19 @@ var aircraft_stock={}
 var gun_stock={}
 var director_guns={}
 var upgrade_keys=[]
+var personal
+var final_hits=[0,0,0,0,0,0,0,0,0]
 
 func assign(original,available,arms,retrofits):
 	for property in original.get_script().get_script_property_list():
 		var value=original.get(property.name)
 		if value is Array or value is Dictionary: value=value.duplicate(true)
 		set(property.name,value)
+	# Pilot checks read_only before calling settle. Preserve the real session
+	# policy, but keep native sync and all equipment commits off this copy.
+	personal=original
 	native=false
-	read_only=true
+	read_only=original.read_only
 	aircraft_stock=available.duplicate()
 	gun_stock=arms.duplicate()
 	director_guns=arms.duplicate()
@@ -27,9 +32,11 @@ func assign(original,available,arms,retrofits):
 	data.pylons={}
 	for field in data:
 		if data[field] is bool and field!="en": data[field]=false
+	# Only the temporary Director account sees these special components.
+	# Native traits (weight, avionics, etc.) remain part of each airframe.
+	for flag in ["j20_blades","t50_foil","cocoon_su37ub","cocoon_su47e"]:
+		data[flag]=retrofits.has(flag)
 	data.carry_delta=0
-	data.silver=0
-	data.gold=0
 	for id in entries:
 		if not locked(id): data.owned[id]=true
 	for id in gun_defs:
@@ -71,3 +78,32 @@ func rank_ok(_id:String)->bool:
 
 func _commit(_next:Dictionary)->bool:
 	return false
+
+func begin_sortie()->void:
+	final_hits.fill(0)
+	personal.begin_sortie()
+	issue=personal.issue
+
+func skip_range()->bool:
+	var skipped=personal.skip_range()
+	issue=personal.issue
+	return skipped
+
+func settle(rows:Array,slot:int,token:String,counts:Array=[],success:bool=false,rescued:bool=false,allow_extra:bool=false,special:Array=[])->bool:
+	var args=[rows,slot,token,counts,success,rescued,allow_extra]
+	var paid
+	# Use exactly one source. Native 4.2.0 reports also include hostile TSFs.
+	var hits=special if not special.is_empty() else final_hits
+	if allow_extra and hits.size()==9 and hits.any(func(n): return n is int and n>0):
+		var settlement=load("res://UnitedFront/BountySettlement.gd").new()
+		paid=settlement.pay(personal,args,hits,not special.is_empty())
+	else:
+		paid=personal.callv("settle",args)
+	issue=personal.issue
+	if paid:
+		data.last=personal.data.last.duplicate(true)
+		data.silver=personal.data.silver
+		data.gold=personal.data.gold
+		data.silverTenths=personal.data.get("silverTenths",0)
+		_gates(true)
+	return paid

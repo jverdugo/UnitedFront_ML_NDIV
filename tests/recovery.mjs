@@ -17,7 +17,7 @@ async function api(path='board',payload,status=200){
 
   const response=await fetch(listen+'/v1/'+path,{
     method:payload?'POST':'GET',
-    headers:{'X-UF-Client':'0.102.0',Authorization:'Bearer '+token,'Content-Type':'application/json'},
+    headers:{'X-UF-Client':'0.200.0',Authorization:'Bearer '+token,'Content-Type':'application/json'},
     body:JSON.stringify(payload)
   })
   assert.equal(response.status,status)
@@ -62,7 +62,15 @@ try{
   const accept=async intel=>api('accept',{mission_id:intel.mission_id})
   const alternate=Object.values(a.briefings)[1]
   if(alternate)assert.deepEqual(Object.keys((await accept(alternate)).plans),[alternate.node])
-  const selected=await accept(offer)
+  const firstRequest={mission_id:offer.mission_id,request_id:randomUUID().replaceAll('-','')}
+  const first=(await api('accept',firstRequest)).plans[offer.node]
+  assert.deepEqual((await api('accept',firstRequest)).plans[offer.node],first)
+  const nextRequest={mission_id:first.mission_id,request_id:randomUUID().replaceAll('-','')}
+  const selected=await api('accept',nextRequest)
+  assert.deepEqual((await api('accept',nextRequest)).plans,selected.plans)
+  assert.notEqual(first.seed,selected.plans[offer.node].seed)
+  assert.notEqual(first.mission_id,selected.plans[offer.node].mission_id)
+  assert.equal(JSON.parse(first.body).seed,first.seed)
   assert.deepEqual(Object.keys(selected.plans),[offer.node])
   assert.notEqual(a.rev,selected.rev)
   const p=selected.plans[offer.node]

@@ -91,7 +91,7 @@ try {
   assert.equal(online.director.mode,'multiplayer')
   assert.equal((await admin('/save',{...current,director:{...current.director,final_minutes:-1}})).status,400)
   assert.equal(current.minimumClientVersion,release)
-  for(const minimumClientVersion of ['0.101.1',future]) assert.equal((await admin('/save',{...current,minimumClientVersion})).status,400)
+  for(const minimumClientVersion of ['0.102.0',future]) assert.equal((await admin('/save',{...current,minimumClientVersion})).status,400)
   assert.equal(current.telemetryEnabled,false)
   assert.equal(current.telemetryMinutes,30)
   for(const telemetryMinutes of [0,1441])
@@ -122,7 +122,7 @@ try {
   assert.equal(await board(two),200)
   await stop()
   const savedSettings=JSON.parse(readFileSync(file('settings.json'),'utf8'))
-  savedSettings.minimumClientVersion='0.101.1'
+  savedSettings.minimumClientVersion='0.102.0'
   writeFileSync(file('settings.json'),JSON.stringify(savedSettings))
   await start(true)
   const upgraded=(await (await admin()).json()).current
@@ -137,7 +137,7 @@ try {
   await start(false)
   assert.equal(await board(two,''),409)
   assert.equal(await board(two,'0.91.1'),409)
-  assert.equal(await board(two,'0.101.1'),409)
+  assert.equal(await board(two,'0.102.0'),409)
   assert.equal(await board(two,future),409)
   assert.equal(await board(two,release),200)
   assert.equal(await board(two,'broken'),409)
@@ -157,6 +157,8 @@ try {
   const host=await request(one,'team',{action:'share',proof,mission_id:mission.mission_id})
   assert.equal(host.status,200)
   const code=host.data.team.code
+  assert.equal((await request(one,'team',{action:'share',proof,mission_id:mission.mission_id})).data.team.code,code)
+  assert.equal((await request(one,'team',{action:'share',proof:randomSecret(),mission_id:mission.mission_id})).status,409)
   assert.equal((await request(guest,'team',{action:'join',code})).status,409)
   assert.equal((await request(guest,'team',{action:'join',code,proof:randomSecret()})).status,409)
   const wing=await request(guest,'team',{action:'join',code,proof})
@@ -205,10 +207,25 @@ try {
   assert.notEqual(first.war_id,after.war_id)
   assert.equal(first.war_id,second.war_id)
   const pick=async (token,board)=>(await request(token,'accept',{action:'accept',mission_id:board.briefings[mission.node].mission_id})).data
-  const a=(await pick(one,first)).plans[mission.node]
-  const chosen=await pick(two,second)
+  const [selected,chosen]=await Promise.all([pick(one,first),pick(two,second)])
+  const a=selected.plans[mission.node]
   const b=chosen.plans[mission.node]
   assert.notEqual(a.mission_id,b.mission_id)
+  assert.notEqual(a.seed,b.seed)
+  for(const [before,issued] of [[first,selected],[second,chosen]]){
+    const preview=before.briefings[mission.node], brief=issued.briefings[mission.node]
+    for(const field of ['regular','types','waves','reserves','pattern','weather','light'])
+      assert.deepEqual(brief[field],preview[field])
+    const operation=JSON.parse(issued.plans[mission.node].body)
+    assert.equal(operation.changes.time_of_day,brief.light)
+    assert.equal(operation.changes.weather,brief.weather)
+    assert.equal(brief.pattern,brief.confidence===2?operation._uf.pattern:null)
+  }
+  for(const plan of [a,b]){
+    const op=JSON.parse(plan.body)
+    assert.equal(op.seed,plan.seed)
+    assert.equal(op._uf.mission,plan.mission_id)
+  }
   const ticket=(p,id)=>({mission_id:p.mission_id,file_hash:p.file_hash,sortie_id:id.repeat(32)})
   const ta=ticket(a,'c'),tb=ticket(b,'d')
   assert.equal((await request(two,'claim',ta)).status,409)

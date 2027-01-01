@@ -8,9 +8,10 @@ var rejection=""
 var selected=""
 var started=false
 var confirmed=false
+var local_debrief={}
 
 func _log_message(message:String, _error:bool) -> void:
-	if message.contains("CUSTOM MISSION picked: ") or message.contains("OPERATION ") or message.contains("EVENTS ") or message.contains("MISSION STATUS ") or message.contains("ROLL "):
+	if message.begins_with("Research | debrief ") or message.contains("CUSTOM MISSION picked: ") or message.contains("OPERATION ") or message.contains("EVENTS ") or message.contains("MISSION STATUS ") or message.contains("ROLL "):
 		lock.lock()
 		inbox.append(message.strip_edges())
 		lock.unlock()
@@ -24,6 +25,7 @@ func drain(plans):
 		for line in batch.split("\n",false): feed(line.strip_edges(),plans)
 
 func reset():
+	local_debrief={}
 	report={}
 	started=false
 	confirmed=false
@@ -47,6 +49,13 @@ func matches_operation(details,op):
 		if typeof(roll) not in [TYPE_INT,TYPE_FLOAT] or not is_finite(roll) or roll!=floor(roll) or roll<0 or roll>4294967295: return false
 		expected["luck"]=roll
 	return details==expected
+
+func matches_roll(line):
+	# NDIV logs open_<zone> at selection and open_map when the world loads.
+	# Only accept that alias for the exact operation already verified above.
+	if line.begins_with("ROLL %s seed %d grade %s | zone %s | "%[report.base,report.seed,report.grade,report.zone]): return true
+	if report.base!="open_"+report.zone: return false
+	return line.begins_with("ROLL open_map seed %d grade %s | zone %s | "%[report.seed,report.grade,report.zone])
 
 func feed(line,plans):
 	if line.begins_with("CUSTOM MISSION picked: "):
@@ -72,6 +81,8 @@ func feed(line,plans):
 					return
 				report={"node":p.node,"turn":p.turn,"seed":p.seed,"base":op.base,"title":op.title,"watch":false,"beta":0,"mbt":0,"flight_kills":0,"personal_kills":0,"wing_rows":0,"ending":"unknown","groups":{}}
 				report["mission_id"]=p.mission_id
+				report["grade"]=op.grade
+				report["zone"]=op.zone
 				report["operation_hash"]=p.file_hash
 				report["campaign"]=auth.campaign
 				report["issuer"]=op._uf.issuer
@@ -85,23 +96,35 @@ func feed(line,plans):
 		if line.contains('"title":"UnitedFront '): reject("Unknown or expired mission")
 		return
 	if report.is_empty(): return
-	if line.begins_with("ROLL ") and not line.begins_with("ROLL %s seed %d "%[report.base,report.seed]):
-		reset()
+	# Xinba exposes only the local pilot's breakdown. Keep no account identifiers.
+	if started and not report.watch and line.begins_with("Research | debrief "):
+		var summary=JSON.parse_string(line.trim_prefix("Research | debrief "))
+		if summary is Dictionary and typeof(summary.get("kills")) in [TYPE_INT,TYPE_FLOAT] and typeof(summary.get("lasers")) in [TYPE_INT,TYPE_FLOAT]:
+			if summary.lasers>0 and summary.lasers<=summary.kills and summary.lasers==floor(summary.lasers):
+				local_debrief={"kills":summary.kills,"lasers":int(summary.lasers)}
+		return
+	if line.begins_with("ROLL ") and not matches_roll(line):
+		reject("Runtime mission mismatch for "+report.node)
 		return
 	if line.begins_with("OPERATION applied to ") and line.contains('"watch":true'): report.watch=true
 	if line.begins_with("EVENTS ") and line.contains(" fires ("):
 		var fields=line.split(" ",false)
 		if fields.size()<4: return
 		var event=fields[2]
+		if confirmed: return
+		if event in ["arty_call","air_support","sky_clear","hunt_complete","laser_fort_down","uf_clear","uf_extracted","arrived","fallback","regroup","salvaged","overrun","setback","bonus","intercepted"]:
+			if not report.has("events"): report["events"]=[]
+			if not report.events.has(event): report.events.append(event)
 		if event=="_watch": report.watch=true
 		if event.begins_with("ufgun"): report["mlrs"]=maxi(report.get("mlrs",0),event.substr(5).to_int())
 		if event=="intercepted": report["intercepted"]=true
-		if event=="contact": started=true
+		if event=="contact" or (report.base=="black_marrow" and event=="descent"): started=true
 		if event.begins_with("kya"): report.mbt=maxi(report.mbt,event.substr(3).to_int())
 		if event in ["bonus","setback","arrived","fallback","regroup","salvaged","overrun"]:
 			report[event]=true
 			report.ending=event
-	if line.begins_with("MISSION STATUS "+report.base+": "): report["status"]=line.get_slice(": ",1)
+	# A delayed display message must not change an already sealed debrief.
+	if not confirmed and line.begins_with("MISSION STATUS "+report.base+": "): report["status"]=line.get_slice(": ",1)
 
 func read_rows(rows,grade,slot,peers={}):
 	if not started or report.is_empty() or report.watch or slot<=0: return
@@ -128,8 +151,12 @@ func read_rows(rows,grade,slot,peers={}):
 	report.flight_kills=mini(report.sector_limit,maxi(report.flight_kills,kills))
 	# Native formations have no sector-wide kill counter. Credit observed flight kills only.
 	report.beta=report.flight_kills
+	if report.has("special"): report.special.erase("laser")
+	if local_debrief.get("kills",-1)==report.personal_kills and report.personal_kills>0:
+		if not report.has("special"): report["special"]={}
+		report.special.laser=mini(report.beta,local_debrief.lasers)
 	var recovered=report.get("fallback",false) and report.get("regroup",false) and report.get("salvaged",false) and not report.get("overrun",false)
 	report["pyrrhic"]=grade.completed and recovered
-	report["win"]=report.pyrrhic or (grade.completed and not report.get("fallback",false) and (not report.escort or report.get("arrived",false)))
+	report["win"]=report.pyrrhic or (grade.completed and not report.get("fallback",false) and (not report.escort or report.get("arrived",false) or report.get("early_finish",false)))
 	report["receipt"]=auth.receipt(report)
 	confirmed=true

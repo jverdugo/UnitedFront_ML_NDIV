@@ -16,7 +16,7 @@ sealed class Setup(string root,string state){
         }
         return hp;
     }
-    public const string Release="0.102.0";
+    public const string Release="0.200.0";
     public static Version? ParseRelease(string? text)=>text is {Length:<=17} && Regex.IsMatch(text,@"\A[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}\z") ? Version.Parse(text) : null;
     string FileName=>StatePaths.Under(state,"settings.json");
     public string Certificate=>StatePaths.Under(state,"hosted.pfx");
@@ -63,9 +63,7 @@ sealed class Setup(string root,string state){
             throw new InvalidDataException($"This director requires mod {Release}.");
         if(value.telemetryMinutes is <1 or >1440)throw new InvalidDataException("Telemetry interval must be 1–1440 minutes.");
         var c=value.director;
-        foreach(decimal rate in new[]{c.reaver_loss_percent,c.reaver_win_percent,c.reaver_pyrrhic_percent})
-            if(rate is <0 or >60 || decimal.Round(rate,2)!=rate)
-                throw new InvalidDataException("Reaver rates must be 0–60 percentage points with up to two decimal places.");
+        c.ValidateMissions();
         if(c.final_minutes is <0 or >1440||c.mode is not ("singleplayer" or "multiplayer")||!Ids("scenarios").Contains(c.scenario)||!Ids("lang").Contains(c.language)||
            !Regex.IsMatch(c.campaign,@"\A[A-Za-z0-9_-]{1,64}\z")||
            c.restart_minutes is <0 or >10080||c.minutes_per_day is <0.05 or >1440||c.grace_minutes is <1 or >1440||c.timeout_outcome is not ("discard" or "failed")||

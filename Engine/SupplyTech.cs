@@ -45,6 +45,11 @@ record SupplyTech(string id,string kind,string grade,params string[] parents){
         new("type00f", "aircraft", "A", "type00a"),
         new("xfj01", "aircraft", "S", "t941c"),
         new("yf23", "aircraft", "S", "f16w"),
+        // Separately unlockable special components on Director airframes.
+        new("j20_blades", "upgrade", "S", "j20"),
+        new("t50_foil", "upgrade", "S", "su57_022"),
+        new("cocoon_su37ub", "upgrade", "B", "su37ub"),
+        new("cocoon_su47e", "upgrade", "S", "su47e"),
         new("amws21", "research", "C"),
         new("type82", "research", "C"),
         new("gws9", "research", "B", "ws16c"),

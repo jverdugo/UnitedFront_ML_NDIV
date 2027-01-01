@@ -39,11 +39,15 @@ For UI changes, verify a scenario edit in the browser, test an invalid invite, t
 
 The source version follows Semantic Versioning with prerelease identifiers. The current version is in [VERSION](VERSION) and Engine/UnitedFront.csproj. Keep them in sync. Tag a reviewed release with v followed by that version. Record user-visible changes and compatibility notes in [CHANGELOG.md](CHANGELOG.md).
 
-The NDIV manifest and marker retain the shorter 0.9 compatibility label. Change those together if the client compatibility line changes. Do not assume cross-version save or API compatibility during the prototype phase.
+Keep the NDIV mod.json manifest and active.json marker in sync with VERSION. Do not assume cross-version save or API compatibility during the prototype phase.
 
 ## Before opening a pull request
 
 Review the staged diff. Check tracked configuration files for personal edits. Exclude generated binaries, state, operation files, the game executable and third-party mods. Preserve the existing license and attribution.
+
+Run `node tests/public-files.mjs` from the root of a clean source export that includes new files. Review any flagged content before publishing. Keep local connection settings, invite codes, access tokens and raw surveys outside the export.
+
+Check the export itself, including hidden files and new documentation. The public connection template uses the loopback address, an empty token file setting and a polling interval. Keep saved Director profiles outside the distribution. Review screenshots, document properties and embedded files manually. The text scanner cannot inspect them. Leave Git history, build output and local campaign state out of source archives.
 
 ## Contributor credits
 

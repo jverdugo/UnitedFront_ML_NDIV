@@ -1,0 +1,18 @@
+{
+  "id": "open_hive",
+  "name": "THE HIVE",
+  "description": "United Front surface operation.",
+  "category": "sortie",
+  "operation_only": true,
+  "open_map": true,
+  "order": 191,
+  "simulation": false,
+  "difficulty": "B",
+  "difficulty_name": "B",
+  "sortie": "open_map",
+  "zone": "hive",
+  "zone_defences": false,
+  "front_lines": [],
+  "player_wing": "TAKA",
+  "params": []
+}

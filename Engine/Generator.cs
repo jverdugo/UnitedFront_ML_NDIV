@@ -1,7 +1,25 @@
 using System.Security.Cryptography;
 using System.Text;
 
-sealed class Generator(Scenario s, Dictionary<string,Terrain> maps, Dictionary<string,string> text, byte[] key) {
+sealed partial class Generator(Scenario s, Dictionary<string,Terrain> catalog, Dictionary<string,string> text, byte[] key,string locale="en",Config? settings=null) {
+    readonly Dictionary<string,Terrain> maps=settings?.surface_operations==true?SurfaceCatalog(catalog):catalog;
+    internal Dictionary<string,Terrain> Catalog=>maps;
+    static Dictionary<string,Terrain> SurfaceCatalog(Dictionary<string,Terrain> source){
+        var result=new Dictionary<string,Terrain>(source);
+        var inland=source["basin"];
+        result["basin"]=inland with{attacks=[..inland.attacks,"city_lab","hive"],defenses=[..inland.defenses,"city_lab"]};
+        foreach(var zone in new[]{"city_lab","hive"}){
+            int z=zone=="hive"?5500:0;
+            var map=new Terrain(zone,"open_"+zone,zone,"deploy",[0,z],[0,z-450],[],[]);
+            if(GroundSurvey.For(map)?.axes is not {Length:>=2})throw new InvalidDataException("Missing surface survey for "+zone);
+            result.Add(zone,map);
+        }
+        return result;
+    }
+    static int[] NativeStart(Terrain m)=>m.@base switch{
+        "open_city_lab"=>[0,5000],"open_hive"=>[0,9000],_=>m.allies
+    };
+    readonly Config missions=settings??new Config("",10);
     internal static bool ReaverWave(decimal pressure,decimal roll)=>roll<pressure;
     public string ServerId=>Sign("UnitedFront/issuer/v1")[..32];
     string Sign(string data)=>Json.Hex(HMACSHA256.HashData(key,Encoding.UTF8.GetBytes(data)));
@@ -9,6 +27,31 @@ sealed class Generator(Scenario s, Dictionary<string,Terrain> maps, Dictionary<s
         var str=text[id];
         foreach(int v in values){int i=str.IndexOf("%d",StringComparison.Ordinal); if(i<0) throw new InvalidDataException(id);str=str.Remove(i,2).Insert(i,v.ToString());}
         return str;
+    }
+    // Finalize the variant before hashing the file shared by the lobby.
+    internal Plan Dispatch(Plan offer,string campaign,string pilotKey,int serial,int step,SurveyUse[]? history=null){
+        const int space=90_000_000;
+        if(serial<1||serial>space)throw new InvalidOperationException("Mission seed space exhausted");
+        // A permutation of the eight-digit range. The stride is coprime to 90M.
+        long offset=Convert.ToUInt32(Sign("seed/"+campaign)[..8],16);
+        int seed=10_000_000+(int)((offset+serial*15_485_863L)%space);
+        var signature=Sign(Json.Encode(new{campaign,pilotKey,offer.file_hash,seed,nonce=Json.Random()}));
+        // The visible title prefix also contains the entire unique seed.
+        string id=signature[..4]+seed.ToString("x8")+signature[4..24];
+        string title=offer.title[..^12]+id[..12];
+        var op=System.Text.Json.Nodes.JsonNode.Parse(offer.body)!.AsObject();
+        op["seed"]=seed;
+        op["title"]=title;
+        op["_uf"]!["mission"]=id;
+        if(maps[offer.map_id].@base=="black_marrow"){
+            op["changes"]!["time_of_day"]=new[]{"dawn","day","dusk","night"}[seed%4];
+            op["changes"]!["weather"]=new[]{"clear","overcast","rain","fog"}[seed/4%4];
+        }else{
+            ApplyVariant(op,offer,seed,step,pilotKey,history??[]);
+            MissionCapacity.CheckDispatch(op,offer);
+        }
+        var body=op.ToJsonString();
+        return offer with{seed=seed,title=title,mission_id=id,body=body,file_hash=Json.Digest(body)};
     }
     public Dictionary<string,Plan> Orders(World w,string? stream=null){
         Dictionary<string,Plan> offers=[];
@@ -18,10 +61,12 @@ sealed class Generator(Scenario s, Dictionary<string,Terrain> maps, Dictionary<s
         foreach(var (id,n) in w.nodes){
             // Multiplayer keeps one sweep available when only remnants remain.
             if(n.beta<10||n.beta<1000&&id!=last||stream==null&&(w.discarded.Contains(id)||w.played.Contains(id)))continue;
-            int p=n.defending!=null||n.level==4||n.weight==3&&n.control<55?2:n.level>=3||n.weight>=2?1:0;
+            // Strategic urgency uses the location and control, never the combat grade.
+            int p=n.defending!=null||n.control<=20||n.weight==3&&n.control<55?2:n.control<40||n.weight>=2?1:0;
             bool counterattack=n.control<=0||n.level==3&&n.control>=50;
             bool resupply=n.level==2||w.stock.ammo<2*s.costs[p]||n.level==1&&w.day%3==0;
             string kind=stream!=null&&w.stock.ammo<s.costs[p]?"Escort":counterattack?"Attack":resupply?"Escort":n.level>=3?"Defense":"Attack";
+            kind=w.command?.Mission(id,n)??kind;
             if(!picture.Supplied(id)&&n.control>0)kind="Escort";
             int cost=kind=="Escort"?Math.Min(4,s.costs[p]):s.costs[p];
             if(w.stock.ammo<cost&&stream==null){
@@ -50,26 +95,31 @@ sealed class Generator(Scenario s, Dictionary<string,Terrain> maps, Dictionary<s
         if(attack)m=maps[m.attacks[rotation%m.attacks.Length]];
         else if(m.defenses.Length>0&&rotation%(m.defenses.Length+1)>0)
             m=maps[m.defenses[rotation%(m.defenses.Length+1)-1]];
+        if(m.@base=="black_marrow")return Marrow(w,id,n,m,priority,cost,seed,cycle,stream);
         bool wall=m.@base=="seawall";
         bool wallDelivery=wall && escort;
         if(wall){kind="Defense";escort=false;}
         var chart=GroundSurvey.For(m);
-        int tanks=Math.Min(n.mbt,Math.Min(4,8-priority*2));
+        var rank=new[]{"C","B","A","S"}[n.level-1];
+        int intensity=Math.Min(2,n.level-1);
+        var depot=w.command?.sectors[id];
+        int tanks=depot?.fuel==0?0:Math.Min(n.mbt,Math.Min(4,8-intensity*2));
         bool freight=s.nodes[s.@base].facility==null||n.logistics>0;
-        int guns=connected&&freight?Math.Min(n.mlrs,Math.Clamp((w.stock.ammo-cost)/3,0,2)):0;
+        int guns=(depot==null||n.ammo>=2)&&missions.artillery_support&&connected&&freight?Math.Min(n.mlrs,Math.Clamp((w.stock.ammo-cost)/3,0,2)):0;
         cost+=3*guns;
-        int npc=connected&&s.npc_flights&&n.tsf>=2&&w.stock.ammo>=cost+s.flight?Math.Min(s.flight,n.tsf):0;
+        int npc=(depot==null||depot.fuel>=2)&&connected&&s.npc_flights&&n.tsf>=2&&w.stock.ammo>=cost+s.flight?Math.Min(s.flight,n.tsf):0;
         cost+=npc;
-        bool strike=(attack||escort)&&picture.AirCover(id)&&w.stock.ammo>=cost+3;
-        if(strike)cost+=3;
         bool defense=!attack&&!escort;
-        int seconds=priority switch { 0=>600, 1=>720, 2=>900, _=>throw new ArgumentOutOfRangeException(nameof(priority)) };
+        int seconds=intensity switch { 0=>600, 1=>720, 2=>900, _=>throw new ArgumentOutOfRangeException(nameof(intensity)) };
         bool scripted=m.beat=="deploy";
-        bool laserRaid=attack&&scripted&&cycle%2==0&&m.zone is "sakaigawa" or "coast" or "kitayama";
-        bool ultra=laserRaid&&priority==2&&cycle%4==2;
+        bool laserRaid=attack&&scripted&&(cycle%2==0||depot?.enemy.GetValueOrDefault("laser")>=8)&&m.zone is "sakaigawa" or "coast" or "kitayama";
+
         if(scripted&&chart==null)throw new InvalidDataException("Missing battle area "+m.zone);
-        int quota=120+60*priority;
-        var grade=scripted?"B":new[]{"C","B","A","S"}[n.level-1];
+        int quota=120+60*intensity;
+        // Only deploy templates have every wave controlled by this operation.
+        bool early_clear=missions.early_clear&&scripted;
+        int[][]? exfil=missions.exfiltration&&scripted&&chart?.exfil is {Length:>0}?chart.exfil:null;
+        var grade=scripted?"B":rank;
         var a=m.allies;
         bool west=m.zone=="sakaigawa";
         int face=west?270:0;
@@ -97,6 +147,21 @@ sealed class Generator(Scenario s, Dictionary<string,Terrain> maps, Dictionary<s
         Event("contact",Time(1),[ "say",attack?"cp_op_move_objective":"cp_op_hold_line" ]);
         void After(string id,string parent,object when,params object[][] actions)=>
             events.Add(new{id,after=new[]{parent},when,@do=actions});
+        // Hive Beach already gates the carrier flight on its native beach, trench and gate.
+        bool advance=axis!=null&&m.@base!="hive_landing_horde";
+        string[] Finish(params string[] parents)=>advance?[..parents,"wp3"]:parents;
+        if(advance){
+            int[][] path=[axis!.screen,axis.ridge,axis.gate];
+            object[] Mark(int i)=>["mark",path[i],$"WP {i+1}/3",400];
+            After("route","contact",new{t=1},Mark(0),["say","cp_op_move_objective"]);
+            for(int i=0;i<3;i++){
+                object[] next=i==2?["unmark"]:Mark(i+1);
+                After("wp"+(i+1),i==0?"route":"wp"+i,new{enter=new{who="flight",at=path[i],r=400}},
+                    next,["say",i==2?"cp_op_success":"cp_op_move_objective"]);
+            }
+        }
+        void Complete(string label,string parent,int kills,params object[][] actions)=>
+            events.Add(new{id=label,after=Finish(parent),when=new{kills},@do=actions});
         object Radio(string label,int[] pos)=>$"{T(label)}  [{pos[0]}, {pos[1]}]";
         int[] rear=line?.post??Site("rear",0,-1250),front=Site("front",0,180),relay=Site("relay",-620,-100);
         int[] target=attack?Site("cluster",1050,600):Site("scout",760,-100);
@@ -105,30 +170,31 @@ sealed class Generator(Scenario s, Dictionary<string,Terrain> maps, Dictionary<s
             for(int i=0;i<2;i++)place["picket"+i]=new{kind="defence",prefab="pillbox",at=line.flanks[i],facing=face};
         if(n.infantry>=100&&!attack)
             place["garrison"]=new{kind="defence",prefab="pillbox",at=Site("garrison",210,180),facing=face};
-        if(strike)Event("air_support",Time(40),["bombers",attack?"op_cluster":"op_raiders",15]);
         if(n.defending!=null)Event("site",Time(6),["packsay","HQ",Radio("postHold",front)+" / "+n.name]);
         if(!escort)place["front"]=new{kind="fcp",at=front,face};
         // Ground supply paths inform drop coordinates only. No truck movement gates success.
         if(escort){
             Event("guide",Time(2),["objective",T("corridor",quota,seconds/60)]);
             int side=rotation%2==0?1:-1;
-            place["raiders"]=new{kind="herd",count=65+30*priority,at=Offset(side*1250,-850),
+            place["raiders"]=new{kind="herd",count=65+30*intensity,at=Offset(side*1250,-850),
                 mix="light",orders="advance",route=new[]{drop},reserve=true};
             After("intercept","guide",new{t=8},["release","op_raiders"],["urgent","cp_op_flank"]);
             // Keep the existing telemetry event for a completed delivery.
             After("delivery_window","guide",new{t=seconds-10},["say","cp_op_supply_inbound"]);
-            After("arrived","delivery_window",new{kills=quota},["supply_drop",drop,3],["say","cp_op_supply_inbound"],["win"]);
+            Complete("arrived","delivery_window",quota,["supply_drop",drop,3],["say","cp_op_supply_inbound"],["win"]);
         }
+        int[]? wallNest=null;
         if(wall){
             // Seawall's timed mode disables physical breaches. Protect a real destructible post.
             Event("primary",Time(3),["objective",T("wallHold",seconds/60)],["packsay","HQ",Radio("postHold",front)]);
             Event("overrun",Loss("post:op_front",100),["urgent","cp_op_objective_lost"],["lose"]);
-            bool fort=priority==2 || (priority==1 && rotation%2==0);
+            bool fort=intensity==2 || (intensity==1 && rotation%2==0);
             int side=rotation%4<2?-1:1;
             int[] hunt=Offset(side*1200,fort?1200:1550);
             // Independent Fort and Laser rewards. Neither objective ends the hold.
+            wallNest=hunt;
             Guard(hunt,seconds/4);
-            place["lookout"]=new{kind="laser",at=hunt,count=2+priority,asleep=true};
+            place["lookout"]=new{kind="laser",at=hunt,count=2+intensity,asleep=true};
             if(fort){
                 place["guard_fort"]=new{kind="fort",at=Offset(side*950,940),count=1,awake=true,reserve=true};
                 Event("fort_in",Time(seconds/4-15),["raise","op_guard_fort"],["packsay","HQ",T("wallFort")]);
@@ -146,7 +212,7 @@ sealed class Generator(Scenario s, Dictionary<string,Terrain> maps, Dictionary<s
             reward.Add(["packsay","HQ",T(tanks>0?"wallReinforced":"wallSupplied")]);
             After("bonus","hunt_in",Loss("group:op_lookout",100),reward.ToArray());
             // A late attack on the land side keeps the post relevant even with the sea wall intact.
-            place["infiltrators"]=new{kind="herd",count=45+25*priority,at=Offset(-side*1850,150),
+            place["infiltrators"]=new{kind="herd",count=45+25*intensity,at=Offset(-side*1850,150),
                 mix="light",orders="advance",route=new[]{front},reserve=true};
             Event("wall_in",Time(seconds*2/3),["release","op_infiltrators"],["urgent","cp_op_flank"],
                 ["packsay","HQ",Radio("wallAlarm",front)]);
@@ -158,19 +224,19 @@ sealed class Generator(Scenario s, Dictionary<string,Terrain> maps, Dictionary<s
             if(escort)Event("brief",Time(16),["packsay","HQ",T("escortBonus",quota/2)]);
             else Event("brief",Time(10),["packsay","HQ",$"{Radio(attack?"hunt":"scout",target)} / {T("reward")}"]);
             if(attack)
-                place["cluster"]=new{kind="herd",count=30+15*priority,at=target,mix="mixed",spread=.5,orders="hold",reserve=true};
+                place["cluster"]=new{kind="herd",count=30+15*intensity,at=target,mix="mixed",spread=.5,orders="hold",reserve=true};
             else if(!escort)place["lookout"]=new{kind="defence",prefab="pillbox",at=target,facing=face};
             if(attack)Event("cluster_in",Time(30),["release","op_cluster"]);
             var bonus=new List<object[]>{new object[]{"supply_drop"},new object[]{"say","cp_op_supply_inbound"}};
             if(tanks>0)bonus.Add(["ally_spawn","op_armor"]);
             if(guns>0)bonus.Add(["barrage","op_rockets",Offset(-850,1550),180,30]);
             After("bonus",attack?"cluster_in":"brief",attack?Loss("group:op_cluster",100):
-                escort?new{kills=quota/2}:new{enter=new{who="player",at=target,r=260}},bonus.ToArray());
+                escort?new{kills=quota/2}:new{enter=new{who="flight",at=target,r=260}},bonus.ToArray());
 
         }
         // Risk. Only the loss of the protected asset releases this reserve herd.
         place["relay"]=new{kind="defence",prefab="command",at=relay,facing=face};
-        place["counter"]=new{kind="herd",count=65+35*priority,at=Offset(-2100,1650),
+        place["counter"]=new{kind="herd",count=65+35*intensity,at=Offset(-2100,1650),
             mix="heavy",orders="advance",route=new[]{a},reserve=true};
         Event("risk",Time(20),["packsay","HQ",$"{Radio("screen",relay)} / {T("warning")}"]);
         After("setback","risk",Loss("post:op_relay",100),
@@ -181,13 +247,13 @@ sealed class Generator(Scenario s, Dictionary<string,Terrain> maps, Dictionary<s
             // Allow the delivery to resolve before starting emergency extraction.
             After("fallback","guide",new{t=seconds},["objective",T("salvageRoute",quota/2)]);
             After("regroup","fallback",new{t=0},["supply_drop"]);
-            After("salvaged","regroup",new{kills=quota/2},["win"]);
+            Complete("salvaged","regroup",quota/2,["win"]);
             After("cutoff","regroup",new{t=75},["lose"]);
         }else if(!wall){
             Event("primary",Time(3),["packsay","HQ",Radio("postHold",front)]);
             After("fallback","contact",Loss("post:op_front",100),
                 ["objective",Radio("secure",rear)],["urgent","cp_op_objective_lost"]);
-            place["pursuit"]=new{kind="herd",count=45+30*priority,at=Offset(1150,-400),
+            place["pursuit"]=new{kind="herd",count=45+30*intensity,at=Offset(1150,-400),
                 mix="light",orders="advance",route=new[]{rear},reserve=true};
             After("overrun","fallback",Loss("post:op_rear",100),["lose"]);
             // Only text and radio. A positional objective redirects the AI flight leader.
@@ -205,24 +271,27 @@ sealed class Generator(Scenario s, Dictionary<string,Terrain> maps, Dictionary<s
         for(int i=1;i<=guns;i++)Event("ufgun"+i,Loss("ally:op_rockets",100*i/guns),["packsay","HQ",$"MLRS  -{i}/{guns}"]);
         if(npc>0)place["support"]=new{kind="flight",at=Site("support",-185,-105),count=npc,face,orders=attack||escort?"escort":"hold"};
         int cap=320+120*n.level;
-        var pattern=SHA256.HashData(Encoding.UTF8.GetBytes(Json.Encode(new{seed,m.zone,kind,priority})));
+        var pattern=SHA256.HashData(Encoding.UTF8.GetBytes(Json.Encode(new{seed,m.zone,kind,rank})));
         int[] flankGate=axis?.screen??Site("cluster",1100,800);
         int[] bastion=axis?.gate??front;
         // Keep the fortified group together and offset away from the insertion point.
         int outward=bastion[0]<(axis?.start??a)[0]?-1:1;
-        int depth=bastion[1]<(axis?.start??a)[1]?-1:1;
+
         // Big BETA can only wake by proximity. Timed herd releases provide the moving waves.
         var rng=new Random(System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(pattern.AsSpan(4)));
-                var objectives=attack?new[]{axis?.screen??relay,axis?.ridge??target,axis?.gate??front}:
+        var objectives=attack?new[]{axis?.screen??relay,axis?.ridge??target,axis?.gate??front}:
             escort?new[]{axis?.screen??target,relay,drop}:new[]{front,relay,Site("garrison",210,180)};
         decimal roll=rng.Next(10000)/100m;
         bool hunters=ReaverWave(w.reaver_pressure,roll);
-        bool cull=hunters && scripted && attack && !laserRaid;
-        if(cull)grade="S";
-        bool split=cull && pattern[0]%2==0;
-        string template=split?"Reaver Pincer":cull?"Reaver Sweep":ultra?"Laserjagd Ultra":laserRaid?"Laserjagd":kind;
+        // Independent of the encounter roll and the rank draw. Preserve the original
+        // even/odd split at 50% so default campaigns keep their existing routes.
+        var routes=new Random(System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(pattern.AsSpan(16)));
+        bool cull=hunters && scripted && attack && !laserRaid && routes.Next(10000)<missions.reaver_cull_percent*100;
+        bool split=cull && (pattern[0]%2*5000+routes.Next(5000))<missions.reaver_pincer_percent*100;
+        int contactRadius=missions.reaver_radius;
+        string template=split?"Reaver Pincer":cull?"Reaver Sweep":laserRaid?"Laserjagd":kind;
         // Select separated contact sites outside the initial wake radius.
-        int[] insertion=launch==0?a:axis!.start;
+        int[] insertion=launch==0?NativeStart(m):axis!.start;
         static double Distance(int[] x,int[] y)=>Math.Pow(x[0]-y[0],2)+Math.Pow(x[1]-y[1],2);
         int[][] candidates=[..objectives,flankGate,bastion,relay,target,front,Site("scout",760,-100),Site("cluster",1100,800),Site("garrison",210,180)];
         var contacts=new List<int[]>();
@@ -232,25 +301,73 @@ sealed class Generator(Scenario s, Dictionary<string,Terrain> maps, Dictionary<s
             return choices.FirstOrDefault(p=>Clearance(p)>=1500*1500)??choices.MaxBy(Clearance)!;
         }
         int big=0;
-        int[] Big(string beta,int[] origin,int dx,int dz){
+        int[] Big(string beta,int[] origin,int dx,int dz,bool fixedSite=false){
             int[] at=[origin[0]+dx,origin[1]+dz];
-            if(!ultra || origin!=bastion)at=Contact(origin,dx,dz);
+            if(!fixedSite)at=Contact(origin,dx,dz);
             contacts.Add(at);
-            place["elite"+(++big)]=new{kind="big",beta,at,asleep=true};
+            string name="elite"+(++big);
+            place[name]=new{kind="big",beta,at,asleep=beta!="artillery"};
+            // NDIV 0.8.1 exposes Fort-Laser deaths through the fort target.
+            // This is a field drop only, independent of the campaign bonus.
+            if(beta=="fort_laser")
+                Event("laser_fort_down",Loss("fort:op_"+name,100),["supply_drop"],["say","cp_op_supply_inbound"]);
             return at;
         }
         int[][] approaches=[flankGate,axis?.ridge??Site("scout",760,-100),axis?.gate??Site("cluster",1100,800)];
         rng.Shuffle(approaches.AsSpan());
         int specialSide=rng.Next(2)==0?-1:1;
-        if(!cull && rng.Next(100)<new int[]{1,3,7}[priority])
-            Big("tunneler",Offset(specialSide*950,-680),0,0);
-        if(ultra)Big("artillery",bastion,360*outward,420*depth);
-        else if(!cull && rng.Next(100)<new int[]{12,18,22}[priority]){
-            int batterySize=rng.Next(1,3);
-            for(int i=0;i<batterySize;i++)Big("artillery",approaches[2],i==0?-180:180,420*specialSide);
+        var sites=new LaserSites(m,chart,insertion);
+        bool hive=m.@base=="hive_landing_horde";
+        bool top=rank=="S";
+        // Only sign a strike where all anti-air groups can be named and counted.
+        bool strike=(depot==null||depot.fuel>=3)&&missions.airstrikes&&!cull&&(scripted||m.@base is "seawall" or "line_cull")&&picture.AirCover(id)&&w.stock.ammo>=cost+3;
+        if(strike)cost+=3;
+        int nativeHeavies=hive?2:0;
+        int heavyBudget=top?2+pattern[6]%2:0;
+        int[] nest=axis?.ridge??Site("cluster",1100,800);
+        if(m.@base=="line_cull" && chart?.axes is {Length:>0} ridges){
+            var outside=ridges.Where(r=>Math.Abs(r.ridge[1])>=4000&&LaserSites.ClearOfLine(r.ridge)).ToArray();
+            if(outside.Length>0)nest=outside[rotation%outside.Length].ridge;
         }
-        if(ultra)Big("fort_laser",bastion,180*outward,160*depth);
-        else if(!cull && priority==2&&rng.Next(100)<40)Big("fort_laser",approaches[1],0,-320*specialSide);
+        if(laserRaid)foreach(var pos in objectives)sites.Reserve(pos);
+        else if(!cull)sites.Reserve(wallNest??nest);
+        var roster=Specials(rank,rng,missions,depot?.enemy);
+        int remaining=12-(hunters?4:0)-roster.Length;
+        if(roster.Contains("tunneler"))Big("tunneler",approaches[1],0,0);
+        if(roster.Contains("artillery")){
+            // Site a lateral battery behind the nearest screen, within shell range.
+            var anchor=approaches.Where(p=>Distance(p,insertion)>=1500*1500)
+                .OrderBy(p=>Distance(p,insertion)).FirstOrDefault()??bastion;
+            double length=Math.Max(1,Math.Sqrt(Distance(anchor,insertion)));
+            double x=(anchor[0]-insertion[0])/length,z=(anchor[1]-insertion[1])/length;
+            int groupsOfGuns=rng.Next(2,4);
+            remaining-=groupsOfGuns-1;
+            for(int i=0;i<groupsOfGuns;i++){
+                int lateral=(2*i-groupsOfGuns+1)*160;
+                int[] pos=Big("artillery",anchor,(int)(x*420-z*lateral),(int)(z*420+x*lateral),true);
+                sites.Reserve(pos);
+                place["gun_guard"+i]=new{kind="herd",at=pos,count=32,lasers=strike?0:2,mix="heavy",orders="hold"};
+                if(strike)place["gun_screen"+i]=new{kind="laser",at=pos,count=2};
+            }
+        }
+        string LaserCall(int[] at,bool heavy){
+            string alert=locale=="es"?(heavy?"Láser pesado":"Batería láser protegida"):(heavy?"Heavy Laser":"Guarded Laser battery");
+            return $"{alert}  [{at[0]}, {at[1]}]";
+        }
+        int fortHeavies=0;
+        if(roster.Contains("fort_laser")){
+            var pos=Big("fort_laser",sites.Flank(bastion)??bastion,0,0,true);
+            place["fort_guard"]=new{kind="herd",at=pos,count=60,mix="light",orders="hold"};
+            place["fort_screen"]=new{kind="laser",at=pos,count=8};
+            // Hive Beach already fields two mandatory Heavy Lasers.
+            fortHeavies=top&&hive?1:2;
+            for(int i=0;i<fortHeavies;i++){
+                string name="fort_heavy"+i;
+                place[name]=new{kind="heavy",at=new[]{pos[0]+(2*i-1)*110,pos[1]},reserve=top};
+                if(top)Event(name+"_in",hive?new{reached="hh_heavy_done",t=15}:Time(seconds*(i+1)/4+30),
+                    ["raise","op_"+name],["packsay","HQ",LaserCall(pos,true)]);
+            }
+        }
         if(hunters){
             int[] ambush=approaches[rng.Next(1,3)];
             for(int i=0;i<4;i++){
@@ -258,37 +375,33 @@ sealed class Generator(Scenario s, Dictionary<string,Terrain> maps, Dictionary<s
                 int[] pos=Big("reaver",cull?objectives[leg]:ambush,(i*2-3)*65,210*specialSide);
                 if(!cull)continue;
                 int reveal=12+leg*seconds/3;
-                Event("track"+i,Time(reveal),["mark",pos,"R"+(i+1)]);
-                After("contact"+i,"track"+i,new{enter=new{who="flight",at=pos,r=900}},["say","cp_op_move_objective"]);
+                Event("track"+i,Time(reveal),["packsay","HQ",$"R{i+1} [{pos[0]}, {pos[1]}]"]);
+                After("contact"+i,"track"+i,new{enter=new{who="flight",at=pos,r=contactRadius}},["say","cp_op_move_objective"]);
             }
             if(cull)events.Add(new{id="intercepted",after=new[]{"contact0","contact1","contact2","contact3"},
                 when=new{t=0},@do=new object[][]{["packsay","HQ",T("cullContact")]}});
         }
         string[] strains=["spitter","aberrant_alpha","aberrant_brute"];
-        var roster=ultra?new[]{1,2}:priority==0?new[]{0}:new[]{0,1,2};
-        rng.Shuffle(roster.AsSpan());
-        int kinds=cull?0:ultra?2:rng.Next(1,roster.Length+1);
         int slot=0;
-        for(int k=0;k<kinds;k++){
-            int i=roster[k];
-            int packs=big+(kinds-k)<12 && rng.Next(100)<30?2:1;
+        for(int i=0;i<strains.Length;i++){
+            if(!roster.Contains(strains[i]))continue;
+            int packs=1;
+            if(i!=0&&remaining>0&&rng.Next(2)==1){packs++;remaining--;}
             for(int j=0;j<packs;j++){
-                bool sentry=ultra&&j==0;
                 int phase=slot++%3;
-                int[] pos=sentry?Big(strains[i],bastion,70*i*outward,(370-120*i)*depth)
-                    :Big(strains[i],approaches[phase],specialSide*(j==0?-1:1)*rng.Next(240,520),rng.Next(-310,311));
+                int[] pos=Big(strains[i],approaches[phase],specialSide*(j==0?-1:1)*rng.Next(240,520),rng.Next(-310,311));
                 if(i==0)continue;
                 string tag="pack"+i+j;
                 place[tag]=new{kind="herd",at=pos,count=i==1?rng.Next(30,51):rng.Next(20,46),
-                    mix=i==1?"light":"heavy",orders="advance",route=new[]{sentry?bastion:front},reserve=true};
-                int arrival=sentry?2*seconds/3-30+i*10:phase*seconds/3+rng.Next(45,91)+(slot>3?90:0);
+                    mix=i==1?"light":"heavy",orders="advance",route=new[]{front},reserve=true};
+                int arrival=phase*seconds/3+rng.Next(45,91)+(slot>3?90:0);
                 Event(tag+"_in",Time(arrival),["release","op_"+tag]);
             }
         }
         // NDIV checks max_total BEFORE adding a wave, including native awake herds.
-        // Leave 100 AI slots for pilots. Scripted reserve releases are independent.
+        // Keep 100 BETA slots for close combat near pilots. Scripted reserve releases are independent.
         int Threshold(int size)=>Math.Max(1,cap-100-big-size);
-        int screenSize=100+30*priority, flankSize=80+25*priority;
+        int screenSize=100+30*intensity, flankSize=80+25*intensity;
         int flankAt=60+rotation%3*10;
         if(s.intelligence is {} intel){
             if(confidence==0)flankAt=Math.Max(30,flankAt-intel.ambush_seconds);
@@ -299,7 +412,7 @@ sealed class Generator(Scenario s, Dictionary<string,Terrain> maps, Dictionary<s
             // A reserve herd emerging behind the line represents a tunnel breakout.
             if(n.beta>=10000||n.opened_day>0){
                 int[] breach=Offset(rotation%2==0?950:-950,-680);
-                place["tunnel"]=new{kind="herd",count=35+20*priority,at=breach,mix="light",
+                place["tunnel"]=new{kind="herd",count=35+20*intensity,at=breach,mix="light",
                     orders="advance",route=new[]{a},reserve=true};
                 int emergence=flankAt+(confidence==2?90:confidence==1?45:10);
                 if(confidence==2)Event("seismic",Time(emergence-30),["packsay","HQ",Radio("hunt",breach)]);
@@ -311,29 +424,16 @@ sealed class Generator(Scenario s, Dictionary<string,Terrain> maps, Dictionary<s
         place["screen_gate"]=new{kind="spawn",at=flankGate,pace="vanguard"};
         // Anchor the last flank about 90 s before extraction, leaving travel time.
         int span=seconds-flankAt-90;
-        int maxGap=(defense?new[]{135,100,80}:new[]{150,110,90})[priority];
+        int maxGap=(defense?new[]{135,100,80}:new[]{150,110,90})[intensity];
         int groups=1+(span+maxGap-1)/maxGap;
         int interval=span/(groups-1);
         var screen=new{label="VANGUARD",start=false,size=screenSize,mix="heavy",
             first=0,every=interval,waves=groups,max_alive=320,max_total=Threshold(screenSize),toward="flight",speed=28};
         int parity=pattern[0]%2;
-        int flankLasers=cull?0:2+priority;
-        var flank=new{label=cull?"FLANK":"LASER ESCORT",start=false,size=flankSize,mix="mixed",lasers=flankLasers,
+        int flankLasers=cull||strike?0:2+intensity;
+        var flank=new{label=flankLasers==0?"FLANK":"LASER ESCORT",start=false,size=flankSize,mix="mixed",lasers=flankLasers,
             first=8+parity*interval,every=2*interval,waves=(groups+1-parity)/2,max_alive=300,max_total=Threshold(flankSize+flankLasers),toward="flight",speed=24};
         Event("flank_on",Time(flankAt),["waves","vanguard","on"],["waves","flank","on"],["urgent","cp_op_flank"]);
-        // Standard wave sets allow four Lasers. A one-shot reserve herd can carry a larger group.
-        // Choose an interior, normally Laser-free slot. Leave at least one plain flank.
-        var slots=Enumerable.Range(1,groups-2).Where(i=>i%2!=parity).ToArray();
-        if(!cull && slots.Length>0&&groups-flank.waves>=2&&pattern[1]*100<256*(10+10*priority)){
-            int at=flankAt+interval*slots[pattern[2]%slots.Length]+8;
-            var route=new[]{front};
-            place["spearhead"]=new{kind="herd",at=flankGate,count=80+25*priority,lasers=6+pattern[3]%3,
-                mix="mixed",orders="advance",route,reserve=true};
-            place["rearguard"]=new{kind="herd",at=flankGate,count=90+30*priority,mix="heavy",
-                orders="advance",route,reserve=true};
-            Event("spearhead_in",Time(at),["release","op_spearhead"],["say","cp_op_more_coming"]);
-            After("rearguard_in","spearhead_in",new{t=10},["release","op_rearguard"]);
-        }
         Event("supply",Time((escort?120:330)+(connected&&freight?0:90)+Math.Min(60,(line?.supply.metres??0)/40)),["supply_drop",drop,1],["say","cp_op_supply_inbound"]);
         // Three changing fronts. Never take control of a native flight's navigation.
         if(laserRaid){
@@ -343,8 +443,8 @@ sealed class Generator(Scenario s, Dictionary<string,Terrain> maps, Dictionary<s
                 string suffix=i==1?"":(i+1).ToString();
                 string battery="battery"+suffix, guard="bodyguard"+suffix;
                 int wake=10+i*seconds/3;
-                place[guard]=new{kind="herd",count=60+30*priority,at=pos,mix="heavy",orders="hold",reserve=true};
-                place[battery]=new{kind="laser",count=priority+2,at=pos,asleep=true};
+                place[guard]=new{kind="herd",count=60+30*intensity,at=pos,mix="heavy",orders="hold",reserve=true};
+                place[battery]=new{kind="laser",count=intensity+2,at=pos,asleep=true};
                 Event("guard"+suffix+"_in",Time(wake-8),["release","op_"+guard]);
                 Event(battery+"_in",Time(wake),["wake","op_"+battery],["packsay","HQ",Radio("huntBattery",pos)]);
                 After(battery+"_down",battery+"_in",Loss("group:op_"+battery,100),
@@ -352,28 +452,45 @@ sealed class Generator(Scenario s, Dictionary<string,Terrain> maps, Dictionary<s
             }
             var gate=objectives[2];
             place["heavy"]=new{kind="heavy",at=new[]{gate[0]+110*outward,gate[1]},reserve=true};
-            if(ultra)Event("siege_warning",Time(2*seconds/3-45),["packsay","HQ",T("huntUltra")]);
             Event("heavy_in",Time(10+2*seconds/3),["raise","op_heavy"],["packsay","HQ",T("huntHeavy")]);
             After("heavy_down","heavy_in",Loss("heavy:op_heavy",100),["say","cp_op_success"]);
         }else if(!wall && !cull){
             // Track only this operation's battery, never roaming Lasers or a native nest.
-            var nest=axis?.ridge??Site("cluster",1100,800);
-            // The native Sakaigawa line has linked herds across the central ridges.
-            // Use a surveyed outer ridge so the optional battery wakes separately.
-            if(defense && m.@base=="line_cull" && chart?.axes is {Length:>0} ridges){
-                var outside=ridges.Where(r=>Math.Abs(r.ridge[1])>=4000).ToArray();
-                if(outside.Length>0)nest=outside[rotation%outside.Length].ridge;
-            }
             Guard(nest,seconds/3+10);
-            place["battery"]=new{kind="laser",count=priority+2,at=nest,asleep=true};
+            place["battery"]=new{kind="laser",count=intensity+2,at=nest,asleep=true};
             Event("battery_in",Time(seconds/3+10),["wake","op_battery"],
                 ["packsay","HQ",Radio("optionalLaser",nest)]);
             After("battery_down","battery_in",Loss("group:op_battery",100),
                 ["supply_drop",nest,2],["say","cp_op_supply_inbound"]);
         }
+        // Three phases share one Heavy Laser budget, including objective units.
+        int extra=heavyBudget-nativeHeavies-fortHeavies-(laserRaid?1:0);
+        if(axis!=null){
+            int[][] legs=[axis.screen,axis.ridge,axis.gate];
+            foreach(int leg in new[]{0,2,1}){
+                bool existing=laserRaid||leg==1&&!cull;
+                bool reinforce=top&&extra>0&&!(laserRaid&&leg==2)&&(!hive||leg==2);
+                if(!existing&&!reinforce&&(leg==1||intensity==0||leg==0&&intensity<2))continue;
+                int wake=laserRaid?10+leg*seconds/3:leg==1?(wall?seconds/4:seconds/3+10):leg*seconds/3+55;
+                int[]? pos=existing?(laserRaid?legs[leg]:wallNest??nest):sites.Flank(legs[leg]);
+                if(pos==null)continue;
+                if(!existing){
+                    string pod="pod"+leg,guard="cover"+leg;
+                    place[guard]=new{kind="herd",at=pos,count=28+10*intensity,mix="heavy",orders="hold",reserve=true};
+                    place[pod]=new{kind="laser",at=pos,count=2,asleep=true};
+                    Event(guard+"_in",Time(wake-12),["release","op_"+guard]);
+                    Event(pod+"_in",Time(wake),["wake","op_"+pod],["packsay","HQ",LaserCall(pos,false)]);
+                }
+                if(!reinforce)continue;
+                string name="sentinel"+leg;
+                place[name]=new{kind="heavy",at=new[]{pos[0]+(pos[0]<insertion[0]?-110:110),pos[1]},reserve=true};
+                Event(name+"_in",Time(wake+18),["raise","op_"+name],["packsay","HQ",LaserCall(pos,true)]);
+                extra--;
+            }
+        }
         // The fixed side objective has a local guard even if the roaming screen is delayed.
         void Guard(int[] at,int wake){
-            place["bodyguard"]=new{kind="herd",count=60+30*priority,at,mix="heavy",orders="hold",reserve=true};
+            place["bodyguard"]=new{kind="herd",count=60+30*intensity,at,mix="heavy",orders="hold",reserve=true};
             Event("guard_in",Time(wake-8),["release","op_bodyguard"]);
         }
         var sets=new Dictionary<string,object>{{"flank",flank},{"vanguard",screen}};
@@ -383,46 +500,74 @@ sealed class Generator(Scenario s, Dictionary<string,Terrain> maps, Dictionary<s
             int[] origin=leg switch{0=>axis?.gate??Site("cluster",1100,800),1=>axis?.ridge??Offset(-1400,1400),_=>axis?.screen??Offset(1550,1000)};
             if(origin.SequenceEqual(point))origin=Site("cluster",1050,600);
             place[name]=new{kind="spawn",at=origin,pace=name};
-            int gap=new[]{30,22,17}[priority]-2*leg;
-            int size=(scripted||m.@base is "ashfall_city" or "sado_island"?110:85)+priority*24+leg*12;
+            int gap=new[]{30,22,17}[intensity]-2*leg;
+            int size=(scripted||m.@base is "ashfall_city" or "sado_island"?110:85)+intensity*24+leg*12;
             // Opening screen, lighter centre while the pilot hunts, then a short heavy push.
             // The wall has its own waves and a land-side release, so send smaller groups.
             if(defense){
                 int[] cadence=[24,30,19];
-                gap=cadence[leg]-priority*4;
-                size=(wall?72:92)+priority*22+(leg==1?-16:leg==2?24:0);
+                gap=cadence[leg]-intensity*4;
+                size=(wall?72:92)+intensity*22+(leg==1?-16:leg==2?24:0);
             }
-            int phaseWindow=seconds/3-(leg==2?12:1);
+            // Leave time to destroy the last push before the original timer expires.
+            int phaseWindow=seconds/3-(leg==2?12:1)-((early_clear||exfil!=null)&&leg==2?75:0);
+            // Give the last push a persistent group ID for the bomber action.
+            bool finalPush=strike&&leg==2;
+            if(finalPush){
+                place["push"]=new{kind="herd",count=size,at=origin,mix="heavy",orders="advance",route=new[]{point},reserve=true};
+                Event("push_in",Time(3*seconds/4),["release","op_push"],["urgent","cp_op_flank"]);
+            }
             sets[name]=new{label="SECTOR "+(leg+1),start=false,size,
-                mix=leg==2?"heavy":leg==1?"mixed":"light",first=0,every=gap,waves=(phaseWindow+gap-1)/gap,
-                max_alive=(defense&&leg!=2?2:3)*size,max_total=Threshold(size),toward=point,speed=26+priority*3};
+                mix=leg==2?"heavy":leg==1?"mixed":"light",first=0,every=gap,waves=(phaseWindow+gap-1)/gap-(finalPush?1:0),
+                max_alive=(defense&&leg!=2?2:3)*size,max_total=Threshold(size),toward=point,speed=26+intensity*3};
             string order=$"{leg+1}/3  {T(attack?"hunt":escort?"corridorPoint":leg==1?"screen":"postHold")}  [{point[0]}, {point[1]}]";
             var actions=new List<object[]>{new object[]{"waves",name,"on"},new object[]{"packsay","HQ",order}};
             if(leg>0)Event("retire"+leg,Time(11+leg*seconds/3),["waves","sector"+(leg-1),"off"]);
             if(scripted){
-                actions.Add(["mark",point,laserRaid?$"SITE {leg+1}":$"WP {leg+1}"]);
-                if(cull)actions.Add(["objective",T("cullOrder")]);
-                else if(laserRaid)actions.Add(["objective",leg==2?T("huntExit",priority+2):T("huntTarget",leg+1,priority+2)]);
+
+                if(cull)actions.Add(["objective",T("cullOrder").Replace("900",contactRadius.ToString())]);
+                else if(laserRaid)actions.Add(["objective",leg==2?T("huntExit",intensity+2):T("huntTarget",leg+1,intensity+2)]);
                 else if(!escort)actions.Add(["objective",attack?T("sweep",quota,seconds/60):T("sectorHold",seconds/60)]);
             }
             Event("phase"+leg,Time(12+leg*seconds/3),actions.ToArray());
             if(leg>0)Event("cache"+leg,Time(20+leg*seconds/3),["supply_drop",point,1]);
         }
-        if(scripted&&!escort){
-            if(attack){
-                Event("extract",Time(seconds),["say","cp_op_hold_line"]);
-                if(laserRaid){
-                    Event("hunt_brief",Time(4),["packsay","HQ",T("huntStart",seconds/60,quota)]);
-                    events.Add(new{id="hunt_complete",after=new[]{"battery1_down","battery_down","battery3_down","heavy_down","phase2"},
-                        when=new{t=0},@do=new object[][]{["objective",T("huntClear")],["say","cp_op_hold_line"]}});
-                    events.Add(new{id="hunt_extract",after=new[]{"hunt_complete","extract"},when=new{t=0},@do=new[]{new[]{"win"}}});
-                    After("hunt_fallback","extract",new{t=1},["objective",T("huntFallback",quota)]);
-                }
-                events.Add(new{id="rear_extract",after=new[]{"salvaged","extract"},when=new{t=0},@do=new[]{new[]{"win"}}});
-                After("clearance","extract",new{kills=quota},["win"]);
-                Event("withdraw",Time(seconds+90),["lose"]);
-            }else Event("relieved",Time(seconds),["win"]);
+        if(scripted&&attack){
+            Event("extract",Time(seconds),["say","cp_op_hold_line"]);
+            if(laserRaid){
+                Event("hunt_brief",Time(4),["packsay","HQ",T("huntStart",seconds/60,quota)]);
+                events.Add(new{id="hunt_complete",after=new[]{"battery1_down","battery_down","battery3_down","heavy_down","phase2"},
+                    when=new{t=0},@do=new object[][]{["objective",T("huntClear")],["say","cp_op_hold_line"]}});
+                events.Add(new{id="hunt_extract",after=Finish("hunt_complete","extract"),when=new{t=0},@do=new[]{new[]{"win"}}});
+                After("hunt_fallback","extract",new{t=1},["objective",T("huntFallback",quota)]);
+            }
+            events.Add(new{id="rear_extract",after=Finish("salvaged","extract"),when=new{t=0},@do=new[]{new[]{"win"}}});
+            Complete("clearance","extract",quota,["win"]);
+            Event("withdraw",Time(seconds+90),["lose"]);
         }
+        if(defense&&advance){
+            Event("rotation_end",Time(seconds),["say","cp_op_hold_line"]);
+            events.Add(new{id="relieved",after=Finish("rotation_end"),when=new{t=0},@do=new[]{new[]{"win"}}});
+            Event("withdraw",Time(seconds+90),["lose"]);
+        }
+        if(guns>0)After("arty_call","bonus",new{t=0},["say","cp_op_artillery"]);
+        if(strike)AirObjective(place,events,locale=="es");
+        // Budget the optional pair last so it never displaces allied groups or their triggers.
+        // Standard wave sets allow four Lasers. A one-shot reserve herd can carry a larger group.
+        // Choose an interior, normally Laser-free slot. Leave at least one plain flank.
+        var slots=Enumerable.Range(1,groups-2).Where(i=>i%2!=parity).ToArray();
+        if(MissionCapacity.FitsOffer(place.Count+2,events.Count+2)&&!cull && !strike && slots.Length>0&&groups-flank.waves>=2&&pattern[1]*100<256*(10+10*intensity)){
+            int at=flankAt+interval*slots[pattern[2]%slots.Length]+8;
+            var route=new[]{front};
+            place["spearhead"]=new{kind="herd",at=flankGate,count=80+25*intensity,lasers=6+pattern[3]%3,
+                mix="mixed",orders="advance",route,reserve=true};
+            place["rearguard"]=new{kind="herd",at=flankGate,count=90+30*intensity,mix="heavy",
+                orders="advance",route,reserve=true};
+            Event("spearhead_in",Time(at),["release","op_spearhead"],["say","cp_op_more_coming"]);
+            After("rearguard_in","spearhead_in",new{t=10},["release","op_rearguard"]);
+        }
+        if(!MissionCapacity.FitsOffer(place.Count,events.Count))
+            throw new InvalidDataException("Mission exceeds the friendly reinforcement reserve on "+m.id);
         var changes=new Dictionary<string,object>{
             ["place"]=new{add=place},["events"]=events,["director"]=new{sets},
             ["active_cap"]=cap,["weather"]=new[]{"overcast","rain","clear","dusk","fog"}[rotation%5],
@@ -441,31 +586,32 @@ sealed class Generator(Scenario s, Dictionary<string,Terrain> maps, Dictionary<s
                 if(w.day<=s.storm_days)changes["weather"]=rotation%2==0?"rain":"fog";
             }
             if(!attack){
-                changes["hold_s"]=seconds+(escort?90:0);
+                if(advance)changes["no_end"]=true;
+                else changes["hold_s"]=seconds+(escort?90:0);
                 changes["endless"]=true;
                 if(wall){
                     changes["breach"]=false;
-                    // Avoid multiplying native pressure by both sector level and priority.
-                    changes["wave_size"]=new[]{.75,.9,1.05}[priority];
-                    changes["wave_gap"]=new[]{1.2,1.05,.95}[priority];
+                    // Avoid multiplying native pressure twice.
+                    changes["wave_size"]=new[]{.75,.9,1.05}[intensity];
+                    changes["wave_gap"]=new[]{1.2,1.05,.95}[intensity];
                 }
                 if(m.@base is "line_cull" or "seawall"){
-                    changes["lasers"]=true;
-                    changes["heavy_lasers"]=n.level>=4||s.intelligence!=null&&n.beta>=10000;
-                    changes["forts"]=priority==2;
+                    changes["lasers"]=!strike;
+                    changes["heavy_lasers"]=!strike&&!top&&s.intelligence!=null&&n.beta>=10000;
+                    changes["forts"]=intensity==2;
                 }
             }
         }else{
             changes.Remove("wave_size");
             changes.Remove("wave_gap");
         }
+
         var signature=Json.Encode(new{w.campaign,w.deadline,w.day,id,priority,cost,seed,kind,m,changes});
         var uid=Sign(stream==null?signature:stream+"|"+signature)[..32];
         var title=$"UnitedFront P{3-priority} {n.name} {template} {uid[..12]}";
         if(cull&&title.Length>60)title=$"UnitedFront P{3-priority} {id} {template} {uid[..12]}";
-        if(ultra&&title.Length>60)title=$"UnitedFront P1 {id} Laserjagd Ultra {uid[..12]}";
         var body=Json.Encode(new{format="ndiv.variant.1",title,seed,m.@base,m.zone,grade,changes,
-            _uf=new{server_id=ServerId,war_id=w.campaign,expires_at=w.deadline.ToUnixTimeMilliseconds(),campaign=w.campaign,mission=uid,issuer="united-front-service",node=id,day=w.day}});
+            _uf=new{rank,quota,early_clear,exfil,server_id=ServerId,war_id=w.campaign,expires_at=w.deadline.ToUnixTimeMilliseconds(),campaign=w.campaign,mission=uid,issuer="united-front-service",node=id,day=w.day}});
         return new(id,kind,n.level,priority,cost,guns,npc,tanks,n.beta,groups,seconds,seed,w.turn,title,uid,Json.Digest(body),body,m.id,w.day,w.deadline.ToUnixTimeMilliseconds(),cap,wallDelivery,cull);
     }
 }

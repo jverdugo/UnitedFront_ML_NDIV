@@ -1,0 +1,15 @@
+{
+  "zone": "hive",
+  "open": {
+    "start": [
+      0,
+      9000
+    ],
+    "heading": [
+      0,
+      0
+    ],
+    "map": "THE HIVE",
+    "name": "SOUTH APPROACH"
+  }
+}

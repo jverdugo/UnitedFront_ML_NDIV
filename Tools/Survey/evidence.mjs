@@ -14,5 +14,5 @@ export function compile(record){
   const [start,mid,end]=r.times
   lanes.push({operation:op.base,from:r.from,at:r.at,midpoint_seconds:+(mid-start).toFixed(2),travel_seconds:+(end-start).toFixed(2)})
  }
- return {center:record.center,sites:record.sites,lines:record.lines,axes:record.axes,lanes}
+ return {center:record.center,sites:record.sites,lines:record.lines,axes:record.axes,lanes,exfil:record.exfil}
 }

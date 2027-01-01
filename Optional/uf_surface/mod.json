@@ -1,0 +1,8 @@
+{
+ "id":"uf_surface",
+ "name":"United Front Surface Operations",
+ "author":"UnitedFront contributors",
+ "description":"Adds operation bases for City Lab and the surface Hive. All pilots need the same version.",
+ "version":"0.1.0",
+ "game_version":"0.8"
+}

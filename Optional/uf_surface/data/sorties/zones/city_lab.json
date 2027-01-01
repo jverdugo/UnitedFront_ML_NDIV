@@ -1,0 +1,15 @@
+{
+  "zone": "city_lab",
+  "open": {
+    "start": [
+      0,
+      5000
+    ],
+    "heading": [
+      0,
+      0
+    ],
+    "map": "CITY LAB",
+    "name": "SOUTH APPROACH"
+  }
+}

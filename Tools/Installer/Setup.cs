@@ -14,8 +14,8 @@ using System.Threading.Tasks;
 using System.Drawing;
 using System.Windows.Forms;
 
-[assembly: System.Reflection.AssemblyInformationalVersion("0.102.0")]
-[assembly: System.Reflection.AssemblyVersion("0.102.0.0")]
+[assembly: System.Reflection.AssemblyInformationalVersion("0.200.0")]
+[assembly: System.Reflection.AssemblyVersion("0.200.0.0")]
 namespace UnitedFrontSetup {
 [DataContract] class Release {
     [DataMember] public string tag_name;
@@ -33,7 +33,7 @@ namespace UnitedFrontSetup {
     [DataMember] public string id;
 }
 static class Install {
-    public const string Target="0.102.0";
+    public const string Target="0.200.0";
     const string Repo="jverdugo/UnitedFront_ML_NDIV";
     public const string Config="override.cfg";
     public const string Mod="mods/united_front/mod.json";
@@ -42,10 +42,10 @@ static class Install {
     public const string MainEntry="UnitedFront=\"res://UnitedFront/UnitedFront.gd\"";
     static readonly string[] OfficerImages={
         "intelligence","procurement",
-        "nina","nina_blink","nina_rest","nina_worried","nina_worried_blink","nina_worried_rest",
+        "nina","nina_blink","nina_rest","nina_tired","nina_worried","nina_worried_blink","nina_worried_rest",
         "rei","rei_blink","rei_rest","rei_calm","rei_calm_blink","rei_calm_rest"
     };
-    public static readonly string[] Required=("UI.gd UnitedFront.gd SupplyAccount.gd SupplyBridge.gd Atlas.gd Catalog.gd Connections.gd LobbySync.gd Telemetry.gd ViewModel.gd atlas-icons.json Japan1998.json Kyoto98.json connection.json lang/en.json lang/es.json flags/EU.svg flags/IJA.svg flags/UN.svg flags/US.svg").Split(' ').Select(x=>"UnitedFront/"+x).Concat(new[]{Mod,Active})
+    public static readonly string[] Required=("UI.gd UnitedFront.gd SupplyAccount.gd SupplyBridge.gd StockBounties.gd BountySettlement.gd Rewards/alpha_tank.gd Rewards/reaver.gd Rewards/big_artillery.gd Rewards/big_tunneler.gd Rewards/big_spitter.gd Rewards/big_fort_laser.gd Rewards/spire_boss.gd Atlas.gd Catalog.gd Connections.gd LobbySync.gd Telemetry.gd FieldClear.gd ViewModel.gd atlas-icons.json Japan1998.json Kyoto98.json connection.json lang/en.json lang/es.json flags/EU.svg flags/IJA.svg flags/UN.svg flags/US.svg").Split(' ').Select(x=>"UnitedFront/"+x).Concat(new[]{Mod,Active})
         .Concat(OfficerImages.Select(name=>"UnitedFront/icons/"+name+".png")).ToArray();
     static readonly string[] Options={
         "mods/united_front/options/board_filter/assets/united_front/board_filter.json",

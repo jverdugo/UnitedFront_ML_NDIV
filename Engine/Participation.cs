@@ -1,5 +1,5 @@
 record Presence(string node,DateTimeOffset until);
-record Impact(double weight,int active,int sector,int flight);
+record Impact(double weight,int active,int sector,int flight,LoadoutCredit? loadout=null);
 
 sealed class Participation {
     public Dictionary<string,Presence> online=new();

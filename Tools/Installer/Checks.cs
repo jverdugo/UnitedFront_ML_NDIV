@@ -23,7 +23,7 @@ class Checks {
                     zip.CreateEntry("UnitedFront/UI.gd");
                     zip.CreateEntry(name);
                 }
-                try{Install.Unpack(bytes.ToArray(),"v0.102.0");throw new Exception("Invalid ZIP accepted");}
+                try{Install.Unpack(bytes.ToArray(),"v0.200.0");throw new Exception("Invalid ZIP accepted");}
                 catch(InvalidDataException e){Assert(e.Message.StartsWith("Unexpected or duplicate"),"ZIP rejected at manifest");}
             }
         }
@@ -31,7 +31,7 @@ class Checks {
         Reject(()=>Install.RequireGame(0,9));
         Reject(()=>Install.RequireGame(1,8));
         Install.RequireGame(0,8);
-        Assert(Install.Target=="0.102.0","installer target");
+        Assert(Install.Target=="0.200.0","installer target");
         var exe=Path.Combine(root,"NDIV.exe");
         File.WriteAllBytes(exe,new byte[0]);
         Reject(()=>Install.Root(root));
@@ -76,7 +76,7 @@ class Checks {
             Reject(()=>Install.Unpack(bytes.ToArray(),"v0.101.1"));
         }
         Console.WriteLine("PASS reject previous client package");
-        Assert(files.Keys.Count(k=>k.StartsWith("UnitedFront/icons/"))==14,"officer images");
+        Assert(files.Keys.Count(k=>k.StartsWith("UnitedFront/icons/"))==15,"officer images");
         Assert(Install.Required.Contains("UnitedFront/icons/rei.png"),"required officer image");
         Console.WriteLine("PASS required officer artwork");
         var oldManifest=enc.GetBytes(enc.GetString(files[Install.Mod]).Replace("\"0.8\"","\"0.7\""));

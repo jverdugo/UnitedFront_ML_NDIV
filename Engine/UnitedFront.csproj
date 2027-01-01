@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <PropertyGroup>
-    <Version>0.102.0</Version>
+    <Version>0.200.0</Version>
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -11,7 +11,7 @@
     <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
   </PropertyGroup>
   <ItemGroup>
-    <Content Update="director.json;formations.json;terrain.json;maps/**/*.json;lang/**/*.json;scenarios/**/*.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Update="director.json;formations.json;terrain.json;tactics.json;maps/**/*.json;lang/**/*.json;scenarios/**/*.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Setup/*" CopyToOutputDirectory="PreserveNewest" />
     <Content Remove="state/**/*" />
   </ItemGroup>

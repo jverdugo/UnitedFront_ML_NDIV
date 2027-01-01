@@ -45,6 +45,11 @@ try{
     assert.equal(new Set(squadronNames).size,8)
     assert.deepEqual(specialHp,{aberrant_alpha:130,reaver:400,fort_laser:1600,aberrant_brute:280,artillery:300,spitter:250,tunneler:3600})
     assert.equal(await save({...current,specialHp:{tunneler:0}}),400)
+    assert.equal(current.director.reaver_win_percent,0.5)
+    assert.equal(current.director.reaver_pyrrhic_percent,0.2)
+    assert.equal(await save({...current,director:{...current.director,reaver_high_percent:45}}),400)
+    Object.assign(current.director,{reaver_high_percent:22.75,reaver_radius:725,reaver_cull_percent:40,
+      reaver_win_percent:0.45,reaver_pyrrhic_percent:0.15,airstrikes:false,s_tunneler:0,surface_operations:true,early_clear:false,exfiltration:false})
     current.specialHp={...specialHp,reaver:525}
     current.squadrons=[...squadronNames]
     current.squadrons[0]=squadronNames[1].toLowerCase()
@@ -55,7 +60,17 @@ try{
   await setup(({current,squadronNames})=>{
     assert.equal(current.rotateScenarios,true)
     assert.equal(current.specialHp.reaver,525)
+    assert.equal(current.director.reaver_high_percent,22.75)
+    assert.equal(current.director.reaver_radius,725)
+    assert.equal(current.director.reaver_cull_percent,40)
+    assert.equal(current.director.reaver_win_percent,0.45)
+    assert.equal(current.director.reaver_pyrrhic_percent,0.15)
+    assert.equal(current.director.airstrikes,false)
+    assert.equal(current.director.surface_operations,true)
+    assert.equal(current.director.early_clear,false)
+    assert.equal(current.director.exfiltration,false)
+    assert.equal(current.director.s_tunneler,0)
     assert.equal(squadronNames[0],'Test Wing')
   })
-  console.log('PASS squadron setup and restart')
+  console.log('PASS squadron and mission setup and restart')
 }finally{rmSync(dir,{recursive:true,force:true})}
