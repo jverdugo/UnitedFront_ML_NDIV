@@ -42,7 +42,7 @@ Authenticated `POST /v1/squadron` accepts the current `war` ID and exactly one o
 
 Pilot records persist across restarts. Display names are cosmetic and can change.
 
-For shared sorties, the guest sends its temporary Godot peer ID in `peer` when joining. The director freezes the roster at launch. Join before the host launches. A new multiplayer join after launch returns 409. The authenticated host gets one engagement per accepted result. Only unique human peer and seat matches earn individual kills. Unmatched rows contribute to the flight total only. Members expose `last_kills`, cumulative `kills` and `measured` (matched flights).
+For shared sorties, the guest sends its temporary Godot peer ID in `peer` when joining. The director freezes the roster at launch. Join before the host launches. A new multiplayer join after launch returns 409. The leader receives temporary guest peer IDs in `team.tracked_peers`. The authenticated host and registered guests observed in `wing_peers` at launch get one engagement per accepted result, even without a score row. A matched debrief row can also establish participation. Only unique human peer and seat matches earn individual kills. Unmatched rows contribute to the flight total only. Members expose `last_kills`, cumulative `kills` and `measured` (matched flights).
 
 ### Lobby mission identity
 
@@ -54,9 +54,9 @@ A signed campaign save stores the last allocation number before the director rel
 
 The director keeps the accepted host operation in memory through other wings' settlements until launch, replacement or the war day boundary. Reaccept unlaunched orders after a director restart. A claimed flight survives a restart until its reservation expires. The host queues the result after the verified HUD debrief stays stable for one second, or on an earlier return to base. Only the host submits. New settlements store a private campaign-scoped host identifier alongside the save so another pilot cannot replay a completed flight. Retrying the same mission, file and sortie as the host returns the original settlement.
 
-A matched human row restores presence if a wing member missed heartbeats. The host and matched guests receive the same last sector on their next full board. Older saves and pilots without a recorded sector use the campaign marker. The war uses the wing result once. Each squadron receives only its own pilots' individual scores.
+A verified launch seat or matched human row restores presence if a wing member missed heartbeats. The host and these guests receive the same last sector on their next full board. Older saves and pilots without a recorded sector use the campaign marker. The war uses the wing result once. Each squadron receives only its own pilots' individual scores.
 
-For full F4 credit, both pilots must enable director stock and confirm their loadouts before launch. Check that the sector and grade qualify for the active order. The director freezes the ticket and stock rate at launch. A finished or replaced ticket cannot advance another order. NDIV 0.8.1 Fort-Laser kills trigger a field supply drop independently of F4.
+The Director binds the flight to the active order ticket. Check the sector and grade. A finished or replaced ticket cannot advance another order. NDIV 0.8.1 Fort-Laser kills trigger a field supply drop independently of F4.
 
 For a missing completion, check the host log for `UnitedFront sortie claim`, `result queued`, and `result accepted`. A local victory alone does not confirm settlement. Keep the host connected until the result is acknowledged. Transport failures retry in memory. Closing the game before acknowledgment can still lose an unsent result.
 
@@ -94,27 +94,29 @@ Every request requires an Authorization header using the Bearer scheme. Use appl
 | Method | Endpoint | Behavior |
 |---|---|---|
 | GET | /v1/board | Current world, scenario policy, maps, forecasts, clock and mission offers. Use the optional known query parameter with the last revision to skip unchanged payloads. |
-| POST | /v1/accept | Send `mission_id` from an active briefing and a 32-hex `request_id`. Returns the full board with one selected plan and its playable ID. A changed or inaccessible offer returns 409. |
+| POST | /v1/accept | Send `mission_id` from an active briefing and a 32-hex `request_id`. Returns the full board with one selected plan and its playable ID. Optional `metal_cloud: true` requests [Metal Cloud](#metal-cloud-dispatch). A changed or inaccessible offer returns 409. |
 | POST | /v1/team | Send action share with mission_id, join with code and mission_id, or leave. Both share and join require the same 64-hex proof delivered privately over the lobby connection. Returns a full board. Invalid or expired codes return 409. |
-| POST | /v1/hangar/{id} | Renew the caller’s prelaunch hold. 204 extends it. 404 means the hold is no longer active. |
-| DELETE | /v1/hangar/{id} | Release a specific unlaunched hold. Deployed equipment belongs to the sortie. |
 | POST | /v1/claim | Reserve the offer and ammunition. Send mission_id, file_hash, a fresh 32-hex sortie_id and detected extensions. |
 | DELETE | /v1/claim/{id} | Retire the caller's reservation using the sortie ID. |
 | POST | /v1/result | Send mission_id, file_hash, sortie_id, win, beta, mbt, mlrs and flight_kills. |
 
 A full board includes team (null when independent) with code, node, mission_id, leader and members. Teammates receive the same operation bytes during the leader’s lease. See [team flights](HOSTING.md#team-flights). The director issues keyed mission identifiers. Clients verify exact operation bytes against the supplied SHA-256 hash. The service checks active claim ownership, expiry and deployment bounds. Retrying a settled sortie returns the previous receipt without applying it again. Different sectors can have concurrent claims. Singleplayer day rollover waits for active reservations to resolve or expire.
 
-### Hangar responses
+### Metal Cloud dispatch
 
-Send a supply action to `POST /v1/team` with the human pilot’s `model`, mounted `guns` and optional NPC `wings` in `supply`. Each mounted copy needs its own entry. The Director validates the human loadout before replacing a hold. A rejected replacement leaves the previous server hold intact.
+Check `briefings[node].metal_available` for mission eligibility and `world.supply.global_stock` for shared inventory. The latter includes `metal_cloud` (whole uses), `metal_progress` (percentage toward the next use), `metal_capacity` and `metal_earn_percent`. The compatibility field `metal_deliveries` rounds up the number of full-credit victories needed from zero progress.
 
-The Director considers up to eight NPC model requests. It checks free stock after human holds and deployed aircraft, then returns eligible models in `world.supply.loadout.wings`. Multiple NPCs can share one free model. A human taking the last copy removes that model from the NPC list. The Director checks availability again at launch and records eligible NPCs separately from human seats. NPCs never reserve guns, incur inventory losses or affect credit. Human guest IDs in `wing_peers` still count toward flight credit.
+The leader requests support on `POST /v1/accept` before sharing. Reuse the same `request_id` on a retry. The Director charges one use on acceptance. Replacing the mission does not refund it. Guests accept the shared ID without requesting another purchase.
 
-Use `world.supply.global_stock` for free stock across all pilots. The caller’s `available` and `guns` include their own held copies for editing. A queued confirmation can be removed before transmission. If cancellation arrives after transmission, wait for the reply and release only the returned hold ID. Switching views sends no release.
+A paid dispatch sets both the briefing flag `metal_cloud` and the operation flag `_uf.metal_cloud`. The Director adds the `uf_metal_notice` event at 80 seconds before calculating the file hash. The client checks that the flags agree, the mission is eligible and the notice is present. The host schedules the [three salvos](TSF-SUPPLY.md#metal-cloud-artillery).
 
-A claim transfers confirmed holds for the human roster into the sortie. A guest may still be in the lobby when the next renewal returns 404. Clear only the matching local reservation, stop its timer and request a fresh board. Ignore replies for superseded holds. A missing reservation is independent of inventory counts.
+### Loadout synchronization
 
-Show a shortage warning only when a new supply request returns 409 for insufficient aircraft or guns. Other rejected loadouts need a separate confirmation message.
+Send `{"action":"supply","supply":{"model":"j8","guns":["type87v3"]}}` to `POST /v1/team` when a human loadout changes. The reply echoes the caller’s `world.supply.loadout`. No hold ID, renewal or release is required. NPC requests are ignored.
+
+`world.supply.available` and `guns` match `global_stock`. The server reports `wing_issue` as null when ready, `sync` for missing loadouts, `aircraft` for a TSF shortage or `guns` for a weapon shortage. Poll the board as usual.
+
+The host may include its current `loadout` in `POST /v1/claim`. The Director checks the aggregate quantities for the human roster against current inventory. Other lobbies and active sorties do not subtract copies. A shortage returns 409. A successful claim records the human equipment for loss settlement only. The mission claim still prevents duplicate results.
 
 ### Board identity and expiration
 
@@ -122,9 +124,9 @@ Full boards contain `briefings` keyed by sector. Priority 2 maps to P1. Rei uses
 
 The F9 Nina report and UnitedFront supply dialog resolve aircraft and gun IDs to display names on the client. Keep the original IDs in stock maps, order rewards and loadout requests.
 
-In player-supply campaigns, `world.supply.emergency` names the loan model when no TSF is available to the pilot. Submit `emergency: true` in the supply selection with model `f4` and exactly one gun, `type87v3`. The director checks availability at confirmation. The loan has no upgrades, uses no shared inventory and stays valid through a restock until released or deployed. Omit the emergency flag for normal equipment.
+When no TSFs remain, `world.supply.emergency` names the loan model. Submit `emergency: true` with model `f4` and exactly one gun, `type87v3`. The Director validates availability at launch. Loans use no inventory.
 
-`plans` starts empty. An authenticated acceptance replaces that pilot’s selection and changes the revision. Selection lasts until the offer disappears or the director restarts. Each flight member accepts the shared mission independently. Launch still requires a claim. With player supply enabled, `world.supply.global_stock` deducts every lease and hangar hold. The editor's counts retain the caller's own hold. The supply snapshot includes `allied` (nodes with at least 50% human control), `capacity` (allied minus three, limited to 0–7) and `orders` (active research and delivery jobs). Each job carries its node, reward, minimum grade, success and failure in hundredths of a percent. `order` is the first active job or null for earlier clients. A claim binds the sortie to the job at its node. Late results cannot affect a replacement job.
+`plans` starts empty. An authenticated acceptance replaces that pilot’s selection and changes the revision. Selection lasts until the offer disappears or the director restarts. Each flight member accepts the shared mission independently. Launch still requires a claim. With player supply enabled, Nina and the editor show identical equipment counts. The supply snapshot includes `allied` (nodes with at least 50% human control), `capacity` (allied minus three, limited to 0–7) and `orders` (active research and delivery jobs). Each job carries its node, reward, minimum grade, success and failure in hundredths of a percent. `order` is the first active job or null for earlier clients. A claim binds the sortie to the job at its node. Late results cannot affect a replacement job.
 
 The board and revision responses include `server_id` (a stable identifier derived from the director slot's signing key), `war_id` (the current world campaign identifier), and `offer_seconds` for the visible list. The full response includes `offer_deadline` in Unix milliseconds. Generated `_uf` metadata binds the issuer, server, war, day, node, mission and original offer deadline (`expires_at`). A reserved team mission may remain visible past that deadline for its lease. The server authorizes the lease independently of new offers. Use the relative TTL to avoid relying on the client's wall clock.
 
@@ -148,15 +150,15 @@ The ndiv_research extension is disabled by default. Set enabled to true for mark
 
 No Research code is bundled or modified. No balances, unlocks or pilot data are synchronized. A client declaration cannot independently verify installed software.
 
-### Stock preference and Reaver results
+### Server stock rule and Reaver results
 
-Clients send `X-UF-Stock` (`1` for director stock, `0` for personal equipment) on connection and board, team and claim requests. The director associates the choice with the authenticated pilot. Turning stock off releases an unused reservation. Older clients without the header use their confirmed reservation.
+Read `world.player_supply` from the board. The Director ignores legacy `X-UF-Stock` headers. When false, `world.supply` is null and equipment requests are rejected. When true, each human needs a synced loadout. The host can include up to seven distinct human guest peer IDs greater than one in `wing_peers`. A missing fit or unregistered human returns HTTP 409.
 
-The launch allocation fixes stock status for the sortie. The host can include `wing_peers` in the claim, listing up to seven distinct human guest peer IDs greater than one. A guest without a stock reservation limits both war effort and Nina order progress to 5%. A newly observed human guest in the debrief can also reduce both full awards to 5%. These extra peers do not create Director identities or squadron credit. In `world.supply`, `percent` is the war-effort percentage and `order_percent` is the shared Nina order percentage. Before launch these rates reflect current confirmed human reservations. When `credit_locked` is true, the rates reflect the saved launch allocation. The client uses the server’s rates directly. The stock preference enables reservations and does not establish a rate. While a reservation change is pending, F7 and officer guidance wait for the matching board update. Clients talking to an older Director can fall back to `percent` if `order_percent` is absent. [Flight credit](TSF-SUPPLY.md#flight-credit)
+`world.supply.percent` and `order_percent` are both 100. `credit_locked` indicates an active sortie. A result reports zero order credit if no order applied. [Flight credit](TSF-SUPPLY.md#flight-credit)
 
-The board includes `world.reaver_alerts` in watch, high and critical order. Each briefing exposes `cull` and the mission's `cull_radius` in metres when applicable. The supply board includes `credit_history`, `credit_minimum` and `credit_share` for officer warnings.
+The board includes `world.reaver_alerts` in watch, high and critical order. Each briefing exposes `cull` and the mission's `cull_radius` in metres when applicable.
 
-For a supply-enabled sortie, the Director settles each distinct loss from a uniquely matched human launch seat once. A stock loss removes the issued airframe and guns. A personal loss removes one free TSF, in descending supply grade, then descending free quantity, then ascending model ID. Availability excludes all active hangar holds and deployed aircraft, including the settling flight. Personal equipment never adds inventory. An empty pool creates no debt. NPCs and emergency loans are exempt. `world.inventory_losses` counts actual aircraft removed. A personal loss still adds twice the configured Reaver rate even when no TSF is free. Retrying a settled result returns the prior report.
+The Director settles each confirmed human loss once. Stock losses remove the issued aircraft and mounted guns. NPCs and emergency loans are exempt. `world.inventory_losses` counts aircraft removed. Retrying a settled result returns the prior report.
 
 The host submits `lost_peers` for human losses and `intercepted` when the flight reaches all four marked sites. The director matches peers against the reserved roster and credits an eligible flight once. The report field `cull_complete` records interception independently of victory. See [Reaver rates](CONFIGURATION.md#reaver-rates).
 
@@ -170,13 +172,13 @@ Full boards include world.phase (active, final, reset or ended), reason, final_u
 
 ## Compatibility
 
-Send `X-UF-Client: 0.200.0`. The director returns `X-UF-Director: 0.200.0` and `X-UF-Min-Client: 0.200.0` on authenticated requests within the rate limit. Missing, malformed, older and newer client versions receive HTTP 409 before campaign processing. The client requires both response headers to match on a successful board request. Authentication still requires the player credential.
+Send `X-UF-Client: 0.201.0`. The director returns `X-UF-Director: 0.201.0` and `X-UF-Min-Client: 0.201.0` on authenticated requests within the rate limit. Missing, malformed, older and newer client versions receive HTTP 409 before campaign processing. The client requires both response headers to match on a successful board request. Authentication still requires the player credential.
 
 Director 0.91.3 uses Defense for timed Seawall offers. The optional wall_delivery flag preserves campaign resupply on a full victory. Older plans default to false. Use the current F9 client for the Laser hunt briefing.
 
 ## 0.93.0 board
 
-Every scenario requires matching 0.200.0 builds. Nodes can carry `recon` with upstream, connected, confidence (0 unknown, 1 estimate, 2 confirmed), source, until (last day of sortie coverage), estimate and formation. Missing recon means legacy visibility. Unknown numeric counts use zero as a placeholder. A plan with beta zero has no disclosed sector cap. Report observed flight kills normally. The director limits settlement to the reserved sector strength. Debriefs omit pre- and post-sortie enemy counts for these scenarios.
+Every scenario requires matching 0.201.0 builds. Nodes can carry `recon` with upstream, connected, confidence (0 unknown, 1 estimate, 2 confirmed), source, until (last day of sortie coverage), estimate and formation. Missing recon means legacy visibility. Unknown numeric counts use zero as a placeholder. A plan with beta zero has no disclosed sector cap. Report observed flight kills normally. The director limits settlement to the reserved sector strength. Debriefs omit pre- and post-sortie enemy counts for these scenarios.
 
 Each occupied branch can include a parent formation with flag, name and alias under `world.nodes[id].formations`. The `personnel` field counts deployed crews, infantry and support. Enemy counts in board responses are reconnaissance estimates.
 

@@ -16,7 +16,7 @@ sealed class Setup(string root,string state){
         }
         return hp;
     }
-    public const string Release="0.200.0";
+    public const string Release="0.201.0";
     public static Version? ParseRelease(string? text)=>text is {Length:<=17} && Regex.IsMatch(text,@"\A[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}\z") ? Version.Parse(text) : null;
     string FileName=>StatePaths.Under(state,"settings.json");
     public string Certificate=>StatePaths.Under(state,"hosted.pfx");

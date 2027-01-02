@@ -23,7 +23,7 @@ class Checks {
                     zip.CreateEntry("UnitedFront/UI.gd");
                     zip.CreateEntry(name);
                 }
-                try{Install.Unpack(bytes.ToArray(),"v0.200.0");throw new Exception("Invalid ZIP accepted");}
+                try{Install.Unpack(bytes.ToArray(),"v0.201.0");throw new Exception("Invalid ZIP accepted");}
                 catch(InvalidDataException e){Assert(e.Message.StartsWith("Unexpected or duplicate"),"ZIP rejected at manifest");}
             }
         }
@@ -31,7 +31,7 @@ class Checks {
         Reject(()=>Install.RequireGame(0,9));
         Reject(()=>Install.RequireGame(1,8));
         Install.RequireGame(0,8);
-        Assert(Install.Target=="0.200.0","installer target");
+        Assert(Install.Target=="0.201.0","installer target");
         var exe=Path.Combine(root,"NDIV.exe");
         File.WriteAllBytes(exe,new byte[0]);
         Reject(()=>Install.Root(root));

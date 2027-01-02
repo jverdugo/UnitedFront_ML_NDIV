@@ -263,20 +263,11 @@ func current_fit():
 func uf_supply_guns():
 	return slots(current_fit(),overlay.director_guns).guns
 
-func uf_supply_wings():
-	var result=[]
-	if host.game.wing is Array:
-		for wing in host.game.wing:
-			if wing is Dictionary and wing.get("model") is String and not emergency and not overlay.locked(wing.model):
-				result.append(wing.model)
-				if result.size()==8: break
-	return result
-
-func check_editor(cap=null,edited=false):
+func check_editor(edited=false):
 	if not active() or checking: return false
 	checking=true
 	remember_pilot()
-	var stock=overlay.director_guns if cap==null else cap
+	var stock=overlay.director_guns
 	var ed=editor()
 	var original=current_fit()
 	var model=str(host.models.style_default)
@@ -284,7 +275,7 @@ func check_editor(cap=null,edited=false):
 	var source=original
 	# Newly built editors can start with the personal preset. Reapply the last
 	# verified stock layout once, then let all subsequent picker edits win.
-	if not edited and cap==null and editor_id!=fit_editor_id and fit_model==model and not stock_fit.is_empty():
+	if not edited and editor_id!=fit_editor_id and fit_model==model and not stock_fit.is_empty():
 		source=stock_fit.duplicate(true)
 	fit_editor_id=editor_id
 	var fit=slots(source,stock)
@@ -300,19 +291,14 @@ func check_editor(cap=null,edited=false):
 	var actual=host.account.pilots.sortie_livery()
 	var verified=slots(actual,stock)
 	valid_fit=verified.liv==actual and verified.guns==fit.guns and (not emergency or fit.guns==["type87v3"])
-	if valid_fit and cap==null and (fit_model!=model or stock_fit!=actual):
+	if valid_fit and (fit_model!=model or stock_fit!=actual):
 		stock_fit=actual.duplicate(true)
 		fit_model=model
 	checking=false
 	return valid_fit
 
-func check_launch(reserved):
-	var cap=null
-	if reserved is Array:
-		cap={}
-		for gun in reserved:
-			cap[gun]=mini(int(overlay.director_guns.get(gun,0)),int(cap.get(gun,0))+1)
-	if check_editor(cap): return true
+func check_launch():
+	if check_editor(): return true
 	# The scene has already been added. Never let an unverified saved fit
 	# through if the game substituted a weapon while normalizing the livery.
 	var target=pilot_fit()
@@ -329,7 +315,7 @@ func check_launch(reserved):
 	return false
 
 func on_fit_changed(_liv):
-	if active() and not host.combat: check_editor(null,true)
+	if active() and not host.combat: check_editor(true)
 
 func remember_fit(ed):
 	if not ed.changed.is_connected(on_fit_changed): ed.changed.connect(on_fit_changed)
@@ -337,7 +323,7 @@ func remember_fit(ed):
 		if ref.get_ref()==ed: return
 	editor_snapshots[weakref(ed)]=ed.liv.duplicate(true)
 
-# A hold counts copies, not slot order. Swapping left and right costs nothing.
+# Slot swaps preserve the number of copies in the fit.
 func same_guns(a,b):
 	if a==b: return true
 	if a.size()!=b.size(): return false

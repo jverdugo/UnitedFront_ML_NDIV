@@ -1,8 +1,9 @@
 using System.Text.Json;
 
 // Campaign supply is separate from pilots' equipment. One unit is a local
-// issue, not a vehicle or weapon. Ammo is drawn from the existing HQ pool.
+// issue, not a vehicle or weapon. Local industry and HQ shipments both replenish depots.
 sealed class Depot {
+    public List<string[]> routes=[];
     public int fuel,parts,fatigue,received,demand,damage,observed,estimate,trend;
     public Dictionary<string,int> enemy=[],seen=[];
     public int Ammo(Node n)=>2+n.mlrs/6+(n.tsf>=2?2:0);
@@ -18,6 +19,30 @@ record Dispatch(int day,string role,string origin,string target,int troops,int t
 record ActionLog(string map,string rank,string weather,string light,string finish,bool artillery,bool strike,
     bool sky,bool fort,int fuel,int ammunition,int repairs,string? order,int progress,Dictionary<string,int> losses,Dictionary<string,int> observed,string[] events);
 sealed partial class Command {
+    // The opening reserve buys time but does not count as an escorted convoy.
+    // The deadline is inclusive so a last-day delivery counts through settlement.
+    public int convoyUntil,convoys;
+    public const int ConvoyDays=7,MaxCoverage=14;
+    public void OpenRoutes(World w){
+        if(convoyUntil!=0)return;
+        convoyUntil=w.day+3;
+        convoys=w.reports.Count(r=>r.win&&!r.pyrrhic&&(r.kind=="Escort"||r.action?.finish=="Convoy"));
+    }
+    public void Escort(int day){
+        convoys++;
+        convoyUntil=Math.Min(day+MaxCoverage-1,Math.Max(day-1,convoyUntil)+ConvoyDays);
+    }
+    public int Remaining(int day)=>Math.Max(0,convoyUntil-day+1);
+    public static bool ActiveFront(World w)=>w.nodes.Values.Any(n=>n.beta>=1000&&n.defending==null);
+    public bool SuppliedForVictory(World w)=>convoys>0&&(Remaining(w.day)>0||!ActiveFront(w));
+    public string[]? hubs;
+    public void SelectHubs(World w,Scenario s){
+        hubs??=s.nodes.Keys.Where(k=>k!=hq&&w.nodes.TryGetValue(k,out var n)&&CanDispatch(n))
+            .Shuffle().Take(3).ToArray();
+    }
+    public static bool CanDispatch(Node n)=>n.control>=50&&n.defending==null&&
+        (n.facility==null||Theater.Operational(n));
+    static bool Producer(Node n)=>n.opened_day==0&&n.defending==null&&(n.icon=="city"||n.facility is "base" or "airfield");
     public int fuel,parts,horizon;
     public string objective="";
     public string hq="",priority="research";
@@ -37,6 +62,8 @@ sealed partial class Command {
             AddWave(d,n.beta);
         }
         w.command=c;
+        c.OpenRoutes(w);
+        c.SelectHubs(w,s);
         c.Plan(w,s);
         return c;
     }
@@ -77,33 +104,67 @@ sealed partial class Command {
             d.enemy[type]=total-killed<10?0:amount-(int)((long)amount*killed/Math.Max(total,1));
         }
     }
+    const int DailyAmmo=3,DailyFuel=2,DailyParts=1,PassiveDays=2;
+    public static int AmmoLimit(Scenario s)=>2*Math.Max(s.income.ammo,s.delivery);
+    static int FuelLimit(Scenario s)=>2*(s.nodes.Count+Math.Max(4,s.income.ammo/2));
+    static int PartsLimit(Scenario s)=>2*Math.Max(4,s.nodes.Count/2);
+    static int Space(int level,int limit,int amount)=>Math.Clamp(limit-level,0,amount);
+    public int productionDay;
+    // Finish the shift after combat so an isolated producer can still launch
+    // a small flight tomorrow. Never discard reserves earned by players.
+    public void Produce(World w,Scenario s){
+        if(productionDay>=w.day)return;
+        productionDay=w.day;
+        var network=new Theater(s,w);
+        foreach(var (k,n) in w.nodes){
+            if(!Producer(n)||!CanDispatch(n))continue;
+            var d=sectors[k];
+            void Make(ref int local,int daily,int output,ref int pool,int limit){
+                int add=Space(local,PassiveDays*daily,output);
+                local+=add;
+                if(network.Supplied(k))pool+=Space(pool,limit,output-add);
+            }
+            Make(ref n.ammo,d.Ammo(n),DailyAmmo,ref w.stock.ammo,AmmoLimit(s));
+            Make(ref d.fuel,d.Fuel(n),DailyFuel,ref fuel,FuelLimit(s));
+            Make(ref d.parts,d.Parts(n),DailyParts,ref parts,PartsLimit(s));
+        }
+    }
     public void Deliver(World w,Scenario s,Theater t){
         if(w.day>s.storm_days&&w.nodes[hq].control>=50){
-            fuel+=s.nodes.Count+Math.Max(4,s.income.ammo/2);
-            parts+=Math.Max(4,s.nodes.Count/2);
+            fuel+=Space(fuel,FuelLimit(s),FuelLimit(s)/2);
+            parts+=Space(parts,PartsLimit(s),PartsLimit(s)/2);
         }
-        // Each vehicle corridor has one shared daily capacity across all destinations.
-        var room=w.nodes.ToDictionary(x=>x.Key,x=>Math.Min(80,4+x.Value.logistics/3));
+        int days=Remaining(w.day)==0&&ActiveFront(w)?1:PassiveDays;
+        var room=w.nodes.ToDictionary(x=>x.Key,x=>Math.Min(80,4+x.Value.logistics/3)*
+            (100-Math.Min(90,sectors[x.Key].damage))/100);
         foreach(var (k,n) in w.nodes.OrderByDescending(x=>x.Key==hq)
             .ThenByDescending(x=>x.Value.beta>=10).ThenBy(x=>sectors[x.Key].Ready(x.Value))){
             var d=sectors[k];
             d.received=0;
-            int needA=Math.Max(0,d.Ammo(n)*4-n.ammo),needF=Math.Max(0,d.Fuel(n)*4-d.fuel),needP=Math.Max(0,d.Parts(n)*4-d.parts);
+            d.routes.Clear();
+            int needA=Math.Max(0,d.Ammo(n)*days-n.ammo);
+            int needF=Math.Max(0,d.Fuel(n)*days-d.fuel);
+            int needP=Math.Max(0,d.Parts(n)*days-d.parts);
             d.demand=needA+needF+needP;
             if(!t.Supplied(k)||n.control==0)continue;
-            var path=new List<string>{k};
-            while(t[path[^1]].upstream!="")path.Add(t[path[^1]].upstream);
-            int capacity=path.Min(id=>room[id]*(100-Math.Min(90,sectors[id].damage))/100);
-            int Give(ref int pool,int need){
-                int amount=Math.Min(Math.Min(need,pool),capacity);
-                pool-=amount;capacity-=amount;d.received+=amount;return amount;
+            while(d.received<d.demand&&room[k]>0){
+                var tree=Theater.Routes(s,w,room);
+                if(!tree.ContainsKey(k))break;
+                var path=new List<string>();
+                for(string at=k;at!="";at=tree[at])path.Add(at);
+                int capacity=path.Min(id=>room[id]),sent=0;
+                void Give(ref int pool,ref int stock,ref int need,int reserve=0){
+                    int amount=Math.Min(Math.Min(need,Math.Max(0,pool-reserve)),capacity-sent);
+                    pool-=amount;stock+=amount;need-=amount;sent+=amount;
+                }
+                Give(ref w.stock.ammo,ref n.ammo,ref needA,8);
+                Give(ref fuel,ref d.fuel,ref needF);
+                Give(ref parts,ref d.parts,ref needP);
+                if(sent==0)break;
+                d.routes.Add(path.ToArray());
+                d.received+=sent;
+                foreach(var id in path)room[id]-=sent;
             }
-            int available=Math.Max(0,w.stock.ammo-8);
-            int rounds=Give(ref available,needA);
-            w.stock.ammo-=rounds;n.ammo+=rounds;
-            d.fuel+=Give(ref fuel,needF);
-            d.parts+=Give(ref parts,needP);
-            foreach(var id in path)room[id]-=d.received;
             if(d.damage>0&&d.parts>0){d.parts--;d.damage=Math.Max(0,d.damage-10);}
         }
     }
@@ -161,7 +222,7 @@ sealed partial class Command {
                 d.estimate=n.beta;d.observed=w.day;d.seen=new(d.enemy);
             }
         }
-        priority=sectors.Any(x=>w.nodes[x.Key].control>0&&x.Value.Low(w.nodes[x.Key]))?"supply":
+        priority=Remaining(w.day)<=3||sectors.Any(x=>w.nodes[x.Key].control>0&&x.Value.Low(w.nodes[x.Key]))?"supply":
             recent.SelectMany(x=>x).Count(x=>!x.win)>=3?"resupply":
             sectors.Values.Any(d=>d.seen.GetValueOrDefault("laser")>=8)?"research":"aircraft";
         // Retain a theater objective for five days, unless secured or HQ is threatened.
@@ -208,10 +269,12 @@ sealed partial class Command {
             news.Add(new(w.day,"Shortage",w.nodes[k].name,"",0,0));
         if(news.Count>80)news.RemoveRange(0,news.Count-80);
     }
-    public object View(World w)=>new{hq,fuel,parts,priority,objective,horizon,orders,news=news.TakeLast(24),
+    public object View(World w)=>new{hq,fuel,parts,convoys,convoy_days=Remaining(w.day),
+        convoy_ready=SuppliedForVictory(w),convoy_active=ActiveFront(w),productionDay,output=new[]{DailyAmmo,DailyFuel,DailyParts},priority,objective,horizon,orders,news=news.TakeLast(24),
         sectors=sectors.ToDictionary(x=>x.Key,x=>{
             var d=x.Value;var n=w.nodes[x.Key];
-            return new{d.fuel,d.parts,n.ammo,d.received,d.demand,d.damage,d.fatigue,d.trend,d.observed,d.seen,
+            return new{hub=hubs?.Contains(x.Key)==true,production=Producer(n),online=CanDispatch(n),d.routes,
+                d.fuel,d.parts,n.ammo,d.received,d.demand,d.damage,d.fatigue,d.trend,d.observed,d.seen,
                 ready=d.Ready(n),low=d.Low(n),ammo_day=d.Ammo(n),fuel_day=d.Fuel(n),parts_day=d.Parts(n)};
         })};
 }

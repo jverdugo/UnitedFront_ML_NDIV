@@ -44,8 +44,6 @@ func _ready():
 	ui.hide()
 	uf.update_stock_editor(true)
 	verify(b.active() and uf.draft_model=="f4","closing hangar retains menu draft")
-	uf.cancel_loadout()
-	verify(not b.active(),"explicit cancel restores personal gear")
 	ui.show()
 	ui._open=""
 	ui._gear.hide()
@@ -56,7 +54,7 @@ func _ready():
 	await get_tree().process_frame
 	uf.fit_hangar()
 	var dock=uf.hangar_controls
-	verify(dock.visible and dock.get_node("Confirm").visible,"hangar confirmation visible")
+	verify(dock.visible and not dock.has_node("Confirm"),"stock status without confirmation")
 	var box=dock.get_global_rect()
 	verify(ui.get_global_rect().encloses(box) and not box.intersects(ui._right.get_global_rect()) and not box.intersects(ui._summary.get_global_rect()),"stock panel clears equipment and footer")
 	print("UFTEST active ",b.active()," ",b.valid_fit," ",b.uf_supply_guns())
@@ -70,8 +68,8 @@ func _ready():
 	x.rifle_l="type87v3"
 	ui.liv=x.duplicate(true)
 	verify(b.check_editor() and b.uf_supply_guns()==["type87v3","amws21"] and ui.liv.pintle=="bare","left right")
-	verify(b.same_guns(["amws21","type87v3"],["type87v3","amws21"]),"slot swaps keep reservation")
-	verify(not b.same_guns(["amws21","amws21"],["type87v3","amws21"]),"different quantities need confirmation")
+	verify(b.same_guns(["amws21","type87v3"],["type87v3","amws21"]),"slot swaps keep counts")
+	verify(not b.same_guns(["amws21","amws21"],["type87v3","amws21"]),"different quantities change the fit")
 	var chosen=ui.liv.duplicate(true)
 	uf.update_stock_editor(true)
 	ui.hide()
@@ -133,13 +131,13 @@ func _ready():
 	uf.online=true
 	uf.supply_enabled=true
 	uf.draft_model="f4"
-	uf.submit_supply()
+	uf.sync_loadout()
 	verify(uf.queue.size()==1 and JSON.parse_string(uf.queue[0][3]).supply.guns==["type87v3"],"closed submit")
 	var spare=liv.duplicate(true)
 	spare.rifle="amws21"
 	spare.rifle_l="type87v3"
 	target[0][target[1]]=spare
-	verify(b.check_launch(["amws21"]) and b.uf_supply_guns()==["amws21"] and e.hand_item(pilots.sortie_livery(),0)=="empty","late preset and right hand")
+	verify(b.check_launch() and b.same_guns(b.uf_supply_guns(),["amws21","type87v3"]),"late preset and right hand")
 	b.uf_supply_set("f4",{"f4":1},[],{})
 	verify(b.valid_fit and b.uf_supply_guns().is_empty() and pilots.sortie_livery().hand_empty=="both","zero stock")
 	uf.free()

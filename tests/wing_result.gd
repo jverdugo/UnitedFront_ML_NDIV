@@ -48,7 +48,7 @@ func _initialize():
 	var details=op.changes.duplicate(true)
 	details.title=p.title
 	trace.feed("CUSTOM MISSION picked: user://operations/"+p.title+".json",game.plans)
-	trace.feed("OPERATION %s on %s, grade %s, seed %d: %s"%[op.base,op.zone,op.grade,p.seed,JSON.stringify(details,"",true,true)],game.plans)
+	trace.feed("OPERATION %s on %s, grade %s, seed %d: %s"%[op.base,op.zone,op.grade,p.seed,JSON.stringify(details)],game.plans)
 	var base="open_map" if op.base=="open_"+op.zone else op.base
 	trace.feed("ROLL %s seed %d grade %s | zone %s | start test"%[base,p.seed,op.grade,op.zone],game.plans)
 	assert(trace.report.mission_id==p.mission_id)

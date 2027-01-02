@@ -22,6 +22,234 @@ static class StrategicChecks {
         h.control=0;ai.Advance(w);
         Check(w.outcome=="loss"&&w.reason=="base_lost","immediate HQ defeat");
         if(cfg.scenario=="Japan1998Front"){
+            var zero=Fresh();
+            zero.day=15;zero.campaign="zero-armor";
+            zero.command!.hubs=[];
+            zero.stock.ammo=120;
+            int slot=0;
+            foreach(var n in zero.nodes.Values){
+                n.mbt=n.tsf=n.mlrs=n.infantry=0;
+                n.control=0;n.beta=slot++<14?4407:0;
+            }
+            var orders=generator.Orders(zero,"pilot");
+            var other=generator.Orders(Json.Clone(zero),"wing");
+            var counts=Enumerable.Range(1,4).Select(i=>orders.Values.Count(p=>p.level==i)).ToArray();
+            Check(orders.Count==14&&counts.All(x=>x>0)&&counts[3]<=4,"tankless board diversity");
+            var tasks=new HashSet<string>();
+            int index=0;
+            foreach(var plan in orders.Values){
+                Check(other[plan.node].level==plan.level,"pilot-independent rank");
+                var flight=generator.Dispatch(plan,zero.campaign,"pilot",++index,0);
+                var op=Json.Parse<System.Text.Json.JsonElement>(flight.body);
+                string grade=Generator.Rank(op);
+                Check(grade=="CBAS"[plan.level-1].ToString()&&plan.seconds==new[]{600,720,840,900}[plan.level-1],"signed tactical grade and duration");
+                var stamp=op.GetProperty("_uf");
+                string task=stamp.GetProperty("task").GetString()!;
+                tasks.Add(task);
+                var events=op.GetProperty("changes").GetProperty("events").EnumerateArray().ToDictionary(x=>x.GetProperty("id").GetString()!);
+                if(task=="reconRun")Check(events.ContainsKey("recon_complete")&&events.ContainsKey("wp3")&&!events.ContainsKey("clearance"),"scout route");
+                if(task=="strikeRaid")Check(events["clearance"].GetProperty("after")[0].GetString()=="bonus","raid objective");
+                var intel=Json.Parse<System.Text.Json.JsonElement>(Json.Encode(Theater.Project(flight,0,0,s.mix)));
+                Check(intel.GetProperty("rank").GetString()==grade&&intel.GetProperty("task").GetString()==task,"briefing under fog");
+                if(plan.level==4){
+                    var copy=Json.Clone(zero);
+                    var report=ai.Settle(copy,flight,new(flight.mission_id,flight.file_hash,Json.Random(),true,20,0,flight_kills:20));
+                    Check(report.ammo+flight.cost==4+(flight.kind=="Escort"||flight.wall_delivery?s.delivery:0),"S ammunition reward");
+                }
+                if(flight.map_id=="shiomi")
+                    foreach(var unit in op.GetProperty("changes").GetProperty("place").GetProperty("add").EnumerateObject())
+                        if(unit.Value.GetProperty("kind").GetString()=="big"&&unit.Value.GetProperty("beta").GetString()=="aberrant_brute")
+                            Check(unit.Value.GetProperty("at")[1].GetInt32()>=-9500,"Seawall patrol on land");
+                File.WriteAllText(path+"-ranks-"+index+".json",flight.body);
+            }
+            Check(tasks.Contains("reconRun")&&tasks.Contains("strikeRaid"),"low rank enemy operations");
+            var assets=Fresh();
+            var location=assets.nodes[s.@base];var warehouse=assets.command!.sectors[s.@base];
+            location.mbt=0;location.tsf=6;location.mlrs=2;location.beta=1800;location.control=90;
+            int prepared=new Theater(s,assets).Threat(s.@base);
+            location.ammo=warehouse.fuel=warehouse.parts=0;
+            int depleted=new Theater(s,assets).Threat(s.@base);
+            Check(prepared==1&&depleted>prepared,"depleted stores raise threat without changing tank count");
+            var ids=zero.nodes.Keys.Take(20).ToArray();
+            foreach(var n in zero.nodes.Values){n.control=100;n.beta=1000;n.tsf=12;n.ammo=20;n.logistics=50;}
+            foreach(var d in zero.command.sectors.Values)d.fuel=d.parts=20;
+            var table=new[]{new[]{10,7,3,0},new[]{5,8,6,1},new[]{2,6,9,3},new[]{1,4,9,6}};
+            for(int row=0;row<4;row++){
+                foreach(var n in zero.nodes.Values){n.control=new[]{100,55,15,0}[row];n.beta=row==3?4407:1000;}
+                var spread=Generator.Ranks(zero,new Theater(s,zero),ids);
+                Check(Enumerable.Range(1,4).Select(i=>spread.Values.Count(x=>x==i)).SequenceEqual(table[row]),"rank weights "+row);
+            }
+            Console.WriteLine($"PASS day 15 tankless board C/B/A/S {string.Join("/",counts)}, threat weights, resources, dispatch and rewards");
+            var opening=Fresh();
+            var routes=opening.command!;
+            Check(routes.Remaining(1)==4&&!routes.SuppliedForVictory(opening),"opening grace is not victory");
+            var escort=generator.Orders(opening).Values.First(p=>p.kind=="Escort"||p.wall_delivery);
+            foreach(bool salvage in new[]{false,true}){
+                var failed=Json.Clone(opening);
+                ai.Settle(failed,escort,new(escort.mission_id,escort.file_hash,Json.Random(),salvage,0,0,pyrrhic:salvage));
+                Check(failed.command!.convoys==0&&failed.command.convoyUntil==4,"no coverage for defeat or salvage");
+            }
+            ai.Settle(opening,escort,new(escort.mission_id,escort.file_hash,Json.Random(),true,0,0));
+            Check(routes.convoys==1&&routes.Remaining(1)==11,"escort renews seven days");
+            routes.Escort(1);
+            Check(Json.Clone(opening).command!.Remaining(1)==14,"saved coverage cap");
+            var decision=Fresh();
+            decision.day=s.days;
+            foreach(var n in decision.nodes.Values)n.control=100;
+            ai.Decide(decision);
+            Check(decision.reason=="convoy_shortage"&&decision.outcome=="loss","territory alone cannot win");
+            decision.command!.Escort(decision.day);
+            ai.Decide(decision);
+            Check(decision.outcome=="win","last-day relief secures held objectives");
+            var neglected=Fresh();
+            neglected.command!.convoyUntil=1;neglected.day=2;
+            neglected.nodes["omuta"].beta=0;
+            var beforeControl=neglected.nodes["omuta"].control;
+            ai.Advance(neglected);
+            Check(neglected.nodes["omuta"].control<beforeControl,"overdue rear sectors lose ground");
+            var combat=Fresh();
+            int missions=0;
+            var campaignAi=new Director(s,false,cfg with{player_supply=true});
+            while(combat.outcome==""&&combat.day<=90){
+                var plan=generator.Orders(combat).Values.FirstOrDefault(x=>x.kind!="Escort"&&!x.wall_delivery);
+                if(plan!=null){
+                    int tally=Math.Min(500,plan.beta);
+                    var victory=new Result(plan.mission_id,plan.file_hash,Json.Random(),true,tally,0,flight_kills:tally);
+                    var action=campaignAi.Settle(combat,plan,victory,new(1,1,1,1));
+                    combat.command!.Record(combat,plan,victory,action,null);
+                    missions++;
+                }
+                campaignAi.Advance(combat);
+            }
+            Check(missions>0&&combat.outcome=="loss"&&combat.command!.convoys==0,"combat-only intervention cannot win");
+            Console.WriteLine($"PASS campaign convoy requirement, deadline, erosion, combat-only loss on day {combat.day}");
+            var isolated=Fresh();
+            var supply=isolated.command!;
+            Check(supply.hubs!.Distinct().Count()==3&&!supply.hubs!.Contains(s.@base)&&
+                Json.Clone(isolated).command!.hubs!.SequenceEqual(supply.hubs!),"persistent distribution hubs");
+            supply.hubs=[];
+            var b=isolated.nodes["beppu"];
+            b.beta=4407;b.mbt=0;b.mlrs=2;b.tsf=6;
+            isolated.nodes["usa"].control=32;
+            isolated.nodes["oita"].control=37;
+            isolated.nodes["kusu"].control=28;
+            var local=supply.sectors["beppu"];
+            isolated.stock.ammo=0;
+            local.fuel=7;b.ammo=6;
+            Plan Offer()=>generator.Orders(isolated)["beppu"];
+            var full=Offer();
+            Check(full.issue?.reason=="isolated"&&full.npc==4&&full.guns==2&&full.cost==0,"Beppu local support");
+            generator.Dispatch(full,isolated.campaign,"pilot",1,1);
+            var settled=Json.Clone(isolated);
+            ai.Settle(settled,full,new(full.mission_id,full.file_hash,Json.Random(),false,0,0));
+            Check(settled.nodes["beppu"].ammo==0&&settled.command!.sectors["beppu"].fuel==3,"local settlement");
+            var pooled=Json.Clone(isolated);
+            pooled.command!.hubs=["beppu"];
+            pooled.nodes["beppu"].ammo=2;
+            pooled.command.sectors["beppu"].fuel=1;
+            pooled.stock.ammo=30;
+            var backed=generator.Orders(pooled)["beppu"];
+            Check(backed.issue is {ammo:2,fuel:1,reserveFuel:3}&&backed.guns==2&&backed.npc==4,"local first with HQ fallback");
+            b.ammo=1;
+            Check(Offer().npc==2&&Offer().guns==0,"reduced flight");
+            b.ammo=local.fuel=local.parts=0;
+            var idle=Json.Clone(isolated);
+            idle.command!.orders.Clear();
+            ai.Advance(idle);
+            var plant=idle.command.sectors["beppu"];
+            Check(idle.day==2&&idle.reports.Count==0&&idle.nodes["beppu"].ammo==3&&plant.fuel==2&&plant.parts==1,
+                "production at unattended day boundary");
+            var reloaded=Json.Clone(idle);
+            reloaded.day=1;
+            reloaded.command!.Produce(reloaded,s);
+            Check(reloaded.nodes["beppu"].ammo==3&&reloaded.command.sectors["beppu"].parts==1,"no repeated shift on reload");
+            Check(Offer().npc+Offer().guns+Offer().mbt==0,"exhausted pocket");
+            supply.Deliver(isolated,s,new Theater(s,isolated));
+            supply.Produce(isolated,s);
+            Check(b.ammo==3&&local.fuel==2&&local.received==0,"isolated production");
+            var convoy=Json.Clone(isolated);
+            var job=generator.Orders(convoy)["beppu"];
+            Check(job.kind=="Escort"||job.wall_delivery,"stock shortage offers relief");
+            var resultWin=new Result(job.mission_id,job.file_hash,Json.Random(),true,0,0);
+            var delivered=ai.Settle(convoy,job,resultWin,new(1,1,1,1));
+            convoy.command!.Record(convoy,job,resultWin,delivered,null);
+            var after=convoy.command.sectors["beppu"];
+            Check(convoy.nodes["beppu"].ammo==3*after.Ammo(b)&&after.fuel==3*after.Fuel(b)&&
+                after.parts==4*after.Parts(b)&&convoy.stock.ammo>=0,"escort builds a combat reserve");
+            var passive=Json.Clone(isolated);
+            var site=passive.nodes["beppu"];
+            var stores=passive.command!.sectors["beppu"];
+            for(int day=2;day<=8;day++){
+                passive.day=day;
+                passive.command.Produce(passive,s);
+            }
+            Check(site.ammo==2*stores.Ammo(site)&&stores.fuel==2*stores.Fuel(site)&&
+                stores.parts==2*stores.Parts(site),"passive local ceiling");
+            passive.stock.ammo=Command.AmmoLimit(s)+9;
+            passive.day++;passive.command.Produce(passive,s);
+            Check(passive.stock.ammo==Command.AmmoLimit(s)+9,"existing surplus preserved");
+            // A contested terminal can receive deliveries but cannot manufacture
+            // cargo for itself or export to HQ, even with a working road.
+            foreach(var n in passive.nodes.Values){n.icon="town";n.facility=null;}
+            site.icon="city";site.links=[s.@base];
+            passive.nodes[s.@base].links=["beppu"];
+            passive.stock.ammo=passive.command.fuel=passive.command.parts=0;
+            foreach(int control in new[]{49,0}){
+                site.control=control;
+                passive.day++;passive.command.Produce(passive,s);
+                Check(passive.stock.ammo+passive.command.fuel+passive.command.parts==0,"no enemy exports");
+                site.ammo=stores.fuel=stores.parts=0;
+                passive.day++;passive.command.Produce(passive,s);
+                Check(site.ammo+stores.fuel+stores.parts==0,"no local production below 50%");
+                site.ammo=2*stores.Ammo(site);stores.fuel=2*stores.Fuel(site);stores.parts=2*stores.Parts(site);
+            }
+            site.control=50;
+            passive.day++;passive.command.Produce(passive,s);
+            Check(passive.stock.ammo==3&&passive.command.fuel==2&&passive.command.parts==1,"recaptured site exports one shift");
+            var fallen=Json.Clone(isolated);
+            fallen.command!.orders.Clear();
+            var front=fallen.nodes["beppu"];
+            front.control=50;front.beta=60000;
+            front.tsf=front.mlrs=front.mbt=front.infantry=front.ammo=0;
+            var plantDepot=fallen.command.sectors["beppu"];
+            plantDepot.fuel=plantDepot.parts=0;
+            ai.Advance(fallen);
+            Check(front.control<50&&front.ammo+plantDepot.fuel+plantDepot.parts==0,"lost during combat before production");
+            Console.WriteLine("PASS daily passive output, reload, ceilings, offline site and convoy reserves");
+            b.ammo=local.fuel=0;
+            var donor=isolated.nodes["usa"];
+            donor.control=75;donor.mbt=4;donor.links=["beppu"];
+            isolated.stock.ammo=0;
+            supply.sectors["usa"].fuel=donor.ammo=8;
+            var rescue=Offer();
+            Check(rescue.issue?.source=="usa"&&rescue.mbt==2,"neighbor relief");
+            ai.Settle(isolated,rescue,new(rescue.mission_id,rescue.file_hash,Json.Random(),false,0,1));
+            Check(donor.mbt==3&&donor.ammo<8&&b.mbt==0&&b.ammo==0,"donor costs and losses");
+
+            var bypass=Fresh();
+            var net=bypass.command!;
+            net.hubs=[];
+            // Two parallel routes. The first relay can handle only four crates.
+            foreach(var x in bypass.nodes.Values)x.links=[];
+            bypass.nodes[s.@base].links=["usa","kusu"];
+            foreach(var key in new[]{"usa","kusu"}){
+                var relay=bypass.nodes[key];
+                relay.links=[s.@base,"beppu"];relay.control=90;
+                relay.logistics=key=="kusu"?0:90;
+            }
+            var sink=bypass.nodes["beppu"];
+            sink.links=["usa","kusu"];sink.icon="town";sink.ammo=0;
+            bypass.stock.ammo=100;
+            net.Deliver(bypass,s,new Theater(s,bypass));
+            var receipt=net.sectors["beppu"];
+            Check(receipt.routes.Count==2&&receipt.received==receipt.demand&&sink.ammo==receipt.received,
+                "second route after first relay saturates");
+            net.hubs=["usa"];
+            bypass.nodes[s.@base].links=[];
+            Check(new Theater(s,bypass).Supplied("beppu"),"independent hub entry");
+            bypass.nodes["usa"].control=0;
+            Check(!new Theater(s,bypass).Supplied("beppu"),"lost hub closes");
+            Console.WriteLine("PASS Beppu support, production, relief, hub persistence and secondary routes");
             var trial=Fresh();
             var cmd=trial.command!;
             var order=cmd.orders.First();
@@ -62,6 +290,7 @@ static class StrategicChecks {
             Check(w.command.sectors.Values.All(d=>d.fuel>=0&&d.parts>=0&&d.enemy.Values.All(v=>v>=0)),"nonnegative stocks");
             Check(w.stock.ammo>=0&&w.command.parts>=0&&w.command.fuel>=0,"HQ stocks");
         }
+        Check(w.outcome=="loss","unattended campaign loses");
         if(cfg.scenario=="Japan1998Front")Check(marches>0,"operations executed");
         Console.WriteLine($"PASS strategic {cfg.scenario} days {days} moves {marches} result {w.reason} held {w.held}");
         var active=Fresh();
@@ -77,7 +306,7 @@ static class StrategicChecks {
             stockAi.Advance(active);
         }
         Console.WriteLine($"PASS intervention {cfg.scenario} day {active.day} {active.outcome} held {active.held} sorties {active.reports.Count}");
-        Check(active.outcome=="win","successful intervention "+cfg.scenario);
+        Check(active.outcome=="win"&&active.command!.convoys>0,"successful intervention "+cfg.scenario);
         Result result;
         using(var game=new Campaign(path,cfg,s,maps,lang,now)){
             var offer=game.OffersFor("solo").Values.First();

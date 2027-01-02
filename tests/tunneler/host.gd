@@ -16,8 +16,9 @@ func _initialize():
 		leader=mode!="guest"
 		front.board_node_added(unit)
 		front.balance_spawns(stage,{"watch":mode=="watch"},mode!="solo",self)
-		assert((unit.def.total>160)==(mode in ["host","solo"]))
-		assert(source.total==160 and unit.def.batch==20 and unit.def.alive_max==120)
+		assert(unit.def.total==160)
+		assert(unit.def.alive_max==(40 if mode in ["host","solo"] else 120))
+		assert(source.total==160 and unit.def.batch==20 and source.alive_max==120)
 	stage.free()
 	front.free()
 	print("PASS Tunneler authority and definition isolation")

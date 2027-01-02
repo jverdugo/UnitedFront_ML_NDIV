@@ -26,7 +26,7 @@ var maps=Directory.GetFiles(Path.Combine(root,"maps"),"*.json").Order().Select(J
 if(args.Contains("--strategic-test")){
     foreach(var file in Directory.GetFiles(Path.Combine(root,"scenarios"),"*.json")){
         var id=Path.GetFileNameWithoutExtension(file);
-        StrategicChecks.Run(StatePaths.Under(stateRoot,"sim-"+Json.Random()),new Config(id,10,strategic:true,restart_minutes:0),
+        StrategicChecks.Run(StatePaths.Under(stateRoot,"sim-"+Json.Random()),new Config(id,10,strategic:true,restart_minutes:0,player_supply:false),
             setup.Template(id),maps,setup.Language(cfg.language),DateTimeOffset.UtcNow);
     }
     return;
@@ -153,31 +153,21 @@ app.Use(async (ctx,next)=>{
 app.UseWhen(ctx=>(ctx.Request.IsHttps||settings.lan&&ctx.Connection.LocalPort==settings.lanPort) && ctx.Request.Path=="/v1/board",
     branch=>branch.UseResponseCompression());
 string Pilot(HttpContext ctx)=>(string)ctx.Items["pilot"]!;
-bool? StockChoice(HttpContext ctx)=>ctx.Request.Headers["X-UF-Stock"].ToString() switch{
-    "1"=>true,"0"=>false,_=>null
-};
 app.MapPost("/v1/accept",(HttpContext ctx,AcceptRequest request)=>{
-    lock(gate)return Results.Json(service.Accept(Pilot(ctx),request.mission_id??"",DateTimeOffset.UtcNow,request.request_id),Json.Opt);
+    lock(gate)return Results.Json(service.Accept(Pilot(ctx),request.mission_id??"",DateTimeOffset.UtcNow,request.request_id,request.metal_cloud),Json.Opt);
 });
 app.MapPost("/v1/team",(HttpContext ctx,TeamRequest request)=>{
     lock(gate){
         var owner=Pilot(ctx);
         if(request.action=="share")service.RequireDispatch(owner,request.mission_id);
-        return Results.Json(service.Team(owner,request,DateTimeOffset.UtcNow,StockChoice(ctx)),Json.Opt);
+        return Results.Json(service.Team(owner,request,DateTimeOffset.UtcNow),Json.Opt);
     }
 });
 app.MapPost("/v1/squadron",(HttpContext ctx,SquadronRequest request)=>{
     lock(gate)return Results.Json(service.Squadron(Pilot(ctx),request,DateTimeOffset.UtcNow),Json.Opt);
 });
 app.MapGet("/v1/board",(HttpContext ctx,string? known,long? roster)=>{
-    lock(gate)return Results.Json(service.Board(Pilot(ctx),DateTimeOffset.UtcNow,known,roster,StockChoice(ctx)),Json.Opt);
-});
-app.MapPost("/v1/hangar/{id}",(HttpContext ctx,string id)=>{
-    lock(gate)return service.Hangar(Pilot(ctx),id,true,DateTimeOffset.UtcNow)?Results.NoContent():Results.NotFound();
-});
-app.MapDelete("/v1/hangar/{id}",(HttpContext ctx,string id)=>{
-    lock(gate)service.Hangar(Pilot(ctx),id,false,DateTimeOffset.UtcNow);
-    return Results.NoContent();
+    lock(gate)return Results.Json(service.Board(Pilot(ctx),DateTimeOffset.UtcNow,known,roster),Json.Opt);
 });
 app.MapPost("/v1/presence",(HttpContext ctx)=>{
     lock(gate)service.Pulse(Pilot(ctx),DateTimeOffset.UtcNow);
@@ -188,7 +178,7 @@ app.MapPost("/v1/claim",(HttpContext ctx,Claim claim)=>{
         try{
             var owner=Pilot(ctx);
             service.RequireDispatch(owner,claim.mission_id);
-            var l=service.Reserve(owner,claim,DateTimeOffset.UtcNow,StockChoice(ctx));
+            var l=service.Reserve(owner,claim,DateTimeOffset.UtcNow);
             return Results.Ok(new{l.sortie,l.expires});
         }
         catch(InvalidOperationException ex){
@@ -238,4 +228,4 @@ await app.RunAsync();
 await worker;
 if(logging!=null){await logging;metrics!.Write(true);}
 
-record AcceptRequest(string mission_id,string? request_id=null);
+record AcceptRequest(string mission_id,string? request_id=null,bool metal_cloud=false);

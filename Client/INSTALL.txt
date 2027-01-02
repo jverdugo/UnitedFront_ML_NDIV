@@ -39,7 +39,7 @@ Update both player folders. The 0.7 player package is incompatible.
 Join before launch for operations with big BETA. The host's director
 determines which enemies appear in newly issued missions.
 
-UnitedFront mod and director must both be 0.200.0 on every front.
+UnitedFront mod and director must both be 0.201.0 on every front.
 Update both client folders. F7 shows version compatibility. A connection report
 requires confirmation and stays local until you copy and share it.
 
@@ -58,9 +58,9 @@ and current war. Reopen the native list after switching. Edited or unindexed
 UnitedFront copies may be preserved in user://uf_review/.
 
 Enable UnitedFront in MODS and restart NDIV. The client starts offline.
-Press F7 and choose Use War Director stock before connecting. Disconnect
-to change that choice. Auto-connect to the last War Director on startup
-is optional and off by default.
+Press F7 to connect and check the server equipment rule. If Director stock
+is required, equip your TSF in the hangar. Changes sync automatically. Disconnect
+to use your personal Xinba Research Tree. Auto-connect is off by default.
 Choose Hosted to join an existing director. For solo, download the matching
 Server-Windows-x64 archive separately and run Start-UnitedFront.cmd first.
 Use F9 in Sorties or multiplayer headquarters. When offline, F7 and F9
@@ -70,6 +70,6 @@ original director before changing servers.
 
 https://github.com/jverdugo/UnitedFront_ML_NDIV/blob/main/docs/INSTALLATION.md
 
-For private multiplayer with 0.200.0, join the host’s trusted LAN or encrypted VPN.
+For private multiplayer with 0.201.0, join the host’s trusted LAN or encrypted VPN.
 In F7 choose Private LAN / VPN and enter the host IPv4 and port (default 5089).
 The host must list your LAN or VPN address in Setup. No invite is required.

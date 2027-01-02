@@ -25,7 +25,7 @@ If switching from a manual install, close the game, back up override.cfg and any
 
 [Manager packaging guide](https://github.com/Moistbobo/ndiv-mod-manager/blob/master/docs/packaging-code-mods.md)
 
-**Required game version for every player in UnitedFront 0.200.0 is NDIV 0.8.x, including 0.8.1.** Setup reads the file version of NDIV.exe before installing or repairing and stops if the version is missing or outside 0.8.x. Manual installs use the game's mod manifest check. The standalone War Director does not require the game on its host.
+**Required game version for every player in UnitedFront 0.201.0 is NDIV 0.8.x, including 0.8.1.** Setup reads the file version of NDIV.exe before installing or repairing and stops if the version is missing or outside 0.8.x. Manual installs use the game's mod manifest check. The standalone War Director does not require the game on its host.
 
 [Project overview](../README.md) · [Configuration](CONFIGURATION.md)
 
@@ -37,7 +37,7 @@ When upgrading from 0.100.x, back up your state and keep your existing campaign 
 
 From the updated source root, publish the migration helper with `dotnet publish Engine/UnitedFront.csproj -c Release -o upgrade`. Run `dotnet upgrade/UnitedFront.dll --upgrade-save` as the director account with its existing UF_STATE environment and any certificate password configured as usual. The original tagged ZIP does not include this command.
 
-Finish flights and back up state. Upgrade the director and every client to 0.200.0 together. The director applies the exact release requirement when reading older settings. Check F7 before starting your next mission.
+Finish flights and back up state. Upgrade the director and every client to 0.201.0 together. The director applies the exact release requirement when reading older settings. Check F7 before starting your next mission.
 
 Use NDIV 0.8.x on every participating PC. The mod manifest's `game_version` is `0.8`, which covers 0.8.1. The 0.8.1 changes documented by the game are compatible with this mod: it does not replace the changed pylon targeting, ally speed, pilot rank, or radio line data. Update both player folders and the director. The director generates the new enemies, so connecting an updated client to an older host still gives you that host's missions. Previously issued missions keep their original contents.
 
@@ -54,7 +54,15 @@ New orders use sector threat levels 1–4 for combat rank. Priority reflects str
 
 A and S draw without replacement. Alpha, Brute and Spitter each have weight 100. Tunneler, Artillery and Fort-Laser have weights 5, 40 and 10 on A, or 10, 50 and 20 on S. These weights are relative chances per draw. The chance of encountering a type over the whole mission differs from its weight. Normal Laser, Heavy Laser and Fort classes are separate from the big BETA roster.
 
-Each selected Aberrant type has one or two contacts with accompanying herds. Artillery forms two or three positions with BETA and Laser protection. A single Fort-Laser has eight regular Lasers, two Heavy Lasers and a close-range herd. S missions schedule [two or three Heavy Lasers in total](TERRAIN.md#guarded-laser-positions). On S-rank Hive Beach the two native targets leave room for one Fort-Laser escort. The updated solo or multiplayer host raises the individual Tunneler's lifetime allowance from 160 to 1,000,000 so it can keep spawning during the sortie. Native emergence cycles, simultaneous limits and death still govern releases. Rei's scheduled numbers exclude these variable reinforcements. Assemble the lobby before launch because maps with big BETA disable joining in progress.
+Each selected Aberrant type has one or two contacts with accompanying herds. Artillery forms two or three positions with BETA and Laser protection. A single Fort-Laser has eight regular Lasers, two Heavy Lasers and a close-range herd. S missions schedule [two or three Heavy Lasers in total](TERRAIN.md#guarded-laser-positions). On S-rank Hive Beach the two native targets leave room for one Fort-Laser escort. Rei's scheduled numbers exclude variable Tunneler reinforcements. Assemble the lobby before launch because maps with big BETA disable joining in progress.
+
+### Tunneler retreats
+
+A Tunneler can burrow after losing 34% of its maximum HP in one appearance or when its time above ground expires. It cannot be hit while fully underground. Watch for a new warning after about 14 seconds underground, then allow about 6 seconds for it to rise. Look up to 450 m from the previous hole. Damage carries over. Aim for the open mouth when it resurfaces.
+
+**Tunnelers are optional.** A living, sleeping or retreating Tunneler and its unreleased reserves do not block field clearance. Clear any groups already released. Killing all four Reavers still wins Pincer or Sweep immediately.
+
+NDIV reserves eight batches of 20 per Tunneler. The host limits the Tunneler to 40 living BETA. It waits until the next full batch fits. The Director gives sector waves priority by lowering the population threshold for flank and vanguard waves on these missions. Heavy fighting can still delay waves. No sector waits for a Tunneler kill.
 
 ### Reaver culling
 
@@ -69,7 +77,11 @@ By default, a successful Reaver roll on a scripted attack outside Laserjagd adds
 - **Reaver Pincer** reveals two contacts in sector two and two in sector three.
 - **Reaver Sweep** reveals all four in the final sector.
 
-After HQ announces each R1–R4 coordinate, fly within the distance in Rei’s briefing (**900 m** by default). Escaped Reavers still count. The flight must include at least one participating [War Director stock](TSF-SUPPLY.md) pilot. A mixed flight earns one reduction regardless of pilot count.
+**Kill all four Reavers for immediate wing victory.** The host counts confirmed deaths, including kills before HQ reveals the sites. You can leave other BETA, including Fort-Lasers, alive. This works independently of field clearance and extraction settings.
+
+If a Reaver escapes, visit each R1–R4 coordinate after HQ announces it, within the distance in Rei’s briefing (**900 m** by default). Checking all four sites qualifies the wing for culling credit but does not end the mission. Meet the flight kill quota and survive until the timer expires, or use another available victory route.
+
+A participating [War Director stock](TSF-SUPPLY.md) flight can earn one pressure reduction per sortie.
 
 A completed cull reduces Reaver chance by **0.5 percentage points on victory**, **0.2 on Pyrrhic victory** and **zero on defeat** by default. An eight-pilot wing earns the same single reduction as a solo pilot. TSF losses still add pressure separately. The reduction applies to future rolls across the campaign and stops at **0%**. Hosts can [configure the rates](CONFIGURATION.md#reaver-rates).
 
@@ -84,7 +96,7 @@ A completed cull reduces Reaver chance by **0.5 percentage points on victory**, 
 Use the installer built with this development version or merge both player folders manually. Earlier Setup versions reject the new option files. Enable UnitedFront in MODS and restart. Under **Settings → Mod Settings → UnitedFront** there are two switches. Restart after changes.
 
 - **UnitedFront mission filter** starts on. Turn it off to leave the game's Custom Missions list unchanged.
-- **Share selected order as host** starts off. Enable it to register a selected UnitedFront order with the multiplayer director. This works independently of the filter. Select a current order in Custom Missions while at multiplayer headquarters. Leave any existing team before changing orders.
+- **Auto-share accepted order as host** starts on. Accepting a mission with Rei registers it with the multiplayer Director, even when the mission filter is off. Leave the current team before changing orders.
 
 NDIV handles the playable mission transfer. For campaign credit, everyone should connect to the same war with UnitedFront and join the same game lobby. Check the member count in **F7 → Team** before launching. The director records the roster at claim time. If automatic sharing or following is off, use the existing F7 share and team code controls. A code alone cannot replace lobby verification.
 
@@ -92,7 +104,7 @@ The host submits the result once. The director still checks the assigned operati
 
 ## Windows installer
 
-[UnitedFront-Setup.exe](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.200.0/UnitedFront-Setup.exe) is an optional, separate download. It installs the latest numbered player build, including previews. Use the manual ZIP steps below to pin a particular version.
+[UnitedFront-Setup.exe](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.201.0/UnitedFront-Setup.exe) is an optional, separate download. It installs the latest numbered player build, including previews. Use the manual ZIP steps below to pin a particular version.
 
 1. Close NDIV. Select **Browse**, then choose **NDIV.exe**. Check the folder report for missing files and extra nested copies.
 2. Choose **Install / update from GitHub** or **Repair override.cfg** for an offline autoload repair. Review the destination and confirm. **View backups** shows the files saved before changes.
@@ -102,7 +114,7 @@ The executable is unsigned. [Verify the download and review backup instructions]
 
 ## Windows release
 
-Use 0.200.0 on both ends for the Kyoto atlas, pilot records and squadron scoring. Choose a build that matches the host. The director rejects clients with a different release number. Check F7 after upgrading. You do not need to share a token or your configuration file to report a connection error.
+Use 0.201.0 on both ends for the Kyoto atlas, pilot records and squadron scoring. Choose a build that matches the host. The director rejects clients with a different release number. Check F7 after upgrading. You do not need to share a token or your configuration file to report a connection error.
 
 [Published builds](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases) · Players download Mod. Hosts choose the matching Windows or Linux x64 archive
 
@@ -156,19 +168,19 @@ F7 groups settings into three columns. On smaller screens, scroll through one or
 
 - **War Director** — Select a server, choose a connection mode and enter the host details. Enable auto-connect to reconnect on startup.
 - **Pilot & language** — Set your nickname and interface language. Once connected, you can disconnect here or [release an abandoned flight](CONFIGURATION.md#missing-orders-and-f7-recovery).
-- **Campaign options** — Choose your equipment source and Special BETA settings.
+- **Campaign options** — Check the server equipment rule and adjust Special BETA settings.
 
 ### First connection
 
 1. Press **F7** at the main menu or headquarters. Choose **Local** for solo play or **Hosted** for a shared campaign.
-2. On shared-supply campaigns, choose [**Use War Director stock**](TSF-SUPPLY.md) before connecting.
-3. Select **Test & connect**. A failed test keeps the last successful profile.
+2. Select **Test & connect**. A failed test keeps the last successful profile.
+3. Check **Campaign options**. If the server requires [War Director stock](TSF-SUPPLY.md), equip your TSF in the hangar. Loadouts sync automatically. Check the wing status before launch.
 
-Enable **Auto-connect to the last War Director on startup** to reuse that profile on future launches. Clear the checkbox to start offline next time. To change equipment source while connected, select **Disconnect**, change the stock checkbox and select **Test & connect** again.
+Enable **Auto-connect to the last War Director on startup** to reuse that profile on future launches. Clear the checkbox to start offline next time. Disconnect to return to your personal Xinba Research Tree.
 
 ### Share an operation
 
-At multiplayer headquarters, connect both pilots to the same Director and join the same game lobby. The host selects an accepted operation in F9 and chooses **F7 → Team → Share F9 selection**. Pilots with auto-follow disabled enter the host’s code and select **Follow leader**. Check the member count before launch. To leave before launch, select **F7 → Team → Leave / stop sharing**.
+At multiplayer headquarters, connect all pilots to the same Director and join the same game lobby. Accept a mission with Rei in F9. **Auto-share accepted order as host** is on by default. Wait until **Tracked pilots** matches the whole lobby (up to 8) before launching. If automatic sharing is disabled, use **F7 → Team → Share F9 selection**. Pilots with auto-follow disabled enter the host’s code and select **Follow leader**. To leave before launch, select **F7 → Team → Leave / stop sharing**.
 
 After a crash, only the pilot who reserved the flight can select **F7 → Release abandoned flight**. Confirming forfeits the flight for the entire team. The Director may count it as a failure.
 

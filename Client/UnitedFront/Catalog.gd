@@ -66,24 +66,3 @@ func cycle():
 	select(codes[(codes.find(lang)+1)%codes.size()])
 
 # F7 grants access. Only the Director can confirm a reservation or lock a flight rate.
-func stock_pending(game,stock):
-	if stock.get("credit_locked",false): return false
-	var held=stock.get("hold") if stock.get("hold") is String else ""
-	var local=game.get("hold_id")
-	return game.get("confirming") or game.get("cancel_pending") or held!=(local if local else "") or (stock.get("percent")==100 and held=="")
-
-func stock_guidance(game,stock,rate):
-	if stock.get("credit_locked",false):
-		return [text("creditFixed")]
-	if not game.get("supply_enabled"):
-		return [text("creditSolo" if rate==1 else "creditWing"),text("creditConfirm")]
-	if stock_pending(game,stock):
-		return [text("creditSync")]
-	var held=stock.get("hold")
-	if held is String and held!="" and held==game.get("hold_id"):
-		if rate==5: return [text("creditReserved"),text("creditOthers")]
-		if rate>=100: return [text("creditReserved")]
-		return [text("creditSync")]
-	if game.get("bridge_checked") and game.get("stock_bridge")==null:
-		return [text("ninaUnavailable")]
-	return [text("creditMissing"),text("creditFitWing" if rate==5 else "creditFit")]

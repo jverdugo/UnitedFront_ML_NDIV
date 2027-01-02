@@ -85,6 +85,8 @@ try {
   assert.equal((await fetch(origin+'/manage')).status,403)
   assert.equal((await admin('/save',{},'https://example.org')).status,403)
   const {current,templates,online}=await (await admin()).json()
+  assert.equal(current.director.player_supply,true)
+  current.director.player_supply=false // This test launches without loadout holds.
   assert.equal(online.director.minutes_per_day,120)
   assert.equal(online.director.final_minutes,90)
   assert.equal(online.rules.days,90)

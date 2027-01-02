@@ -12,33 +12,11 @@ var rules
 var trace
 var world={}
 var supply_enabled=false
-const SUPPLY_PREF="user://uf_tsf_supply.json"
-
-func load_supply_preference():
-	# The test launcher supplies an initial default, never overrides a saved opt-out.
-	supply_enabled=read_json(SUPPLY_PREF).get("enabled",OS.get_environment("UF_STOCK_TEST")=="1")==true
-
-func can_change_supply():
-	return not online and action=="" and connections.candidate.is_empty() and not in_battle and not confirming and pending=="" and trace.report.is_empty()
-
-func set_supply_enabled(on):
-	if on==supply_enabled or not can_change_supply(): return
-	var pref=FileAccess.open(SUPPLY_PREF,FileAccess.WRITE)
-	if pref==null: return
-	pref.store_string(JSON.stringify({"enabled":on}))
-	pref.flush()
-	var saved=pref.get_error()==OK
-	pref.close()
-	if not saved: return
-	supply_enabled=on
-	timer=0.0
-	if not on:
-		cancel_loadout()
-		hold_status="holdPersonal"
-		hangar_status()
-	else:
-		bridge_checked=false
-		refresh_supply()
+# Only a connected Director can activate the temporary Xinba account.
+func read_supply_rule(board):
+	supply_enabled=board.get("player_supply",false)==true and board.get("supply") is Dictionary
+	if not supply_enabled and draft_model!="":
+		forget_loadout()
 
 var stock_bridge
 var release_after_battle=false
@@ -60,19 +38,11 @@ func supply_adapter():
 	return stock_bridge
 
 var draft_model=""
-var hold_id=""
-var held_guns=[]
-var held_model=""
 var hangar_open=false
-var was_at_menu=false
-var hold_status=""
-var renew_at=0
-var hold_deadline=0
-var confirming=false
-var cancel_pending=false
 var hangar_controls
+var next_fit_check=0
+var fit_status=""
 
-# The editor and Nina's supply dialog share one confirmed loadout and one heartbeat.
 func hangar_style(fill,edge):
 	var style=StyleBoxFlat.new()
 	style.bg_color=Color(fill)
@@ -80,9 +50,9 @@ func hangar_style(fill,edge):
 	style.set_border_width_all(1)
 	return style
 
-func hangar_buttons():
+func hangar_panel():
 	var bar=Panel.new()
-	bar.name="UFHangarHold"
+	bar.name="UFHangarStock"
 	bar.add_theme_stylebox_override("panel",hangar_style("040b10fa","305462"))
 	for key in ["Title","State"]:
 		var label=Label.new()
@@ -93,43 +63,20 @@ func hangar_buttons():
 		label.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
 		if key=="State": label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 		bar.add_child(label)
-	for key in ["Confirm","Release"]:
-		var button=Button.new()
-		button.name=key
-		var main=key=="Confirm"
-		button.add_theme_font_size_override("font_size",15)
-		button.add_theme_stylebox_override("normal",hangar_style("ffb331","ffb331") if main else hangar_style("08151c","41677a"))
-		button.add_theme_stylebox_override("hover",hangar_style("ffd180","ffdc83") if main else hangar_style("123340","75d6eb"))
-		button.add_theme_stylebox_override("pressed",hangar_style("e79b26","ffcb57") if main else hangar_style("235567","75d6eb"))
-		button.add_theme_stylebox_override("disabled",hangar_style("101d23","233943"))
-		for state in ["font_color","font_hover_color","font_pressed_color","font_focus_color"]:
-			button.add_theme_color_override(state,Color("081016") if main else Color("b9ddeb"))
-		button.pressed.connect(submit_supply if main else cancel_loadout)
-		bar.add_child(button)
+	bar.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	return bar
 
-func hold_text():
-	if hold_status=="" or catalog==null: return ""
-	if hold_status=="holdHeld": return catalog.text(hold_status)%held_guns.size()
-	return catalog.text(hold_status)
+func stock_status():
+	if catalog==null: return ""
+	if fit_status!="": return catalog.text(fit_status)
+	var stock=world.get("supply")
+	if not stock is Dictionary: return ""
+	return catalog.text({"sync":"stockSync","guns":"stockGuns","aircraft":"stockAircraft"}.get(stock.get("wing_issue"),"stockReady"))
 
 func hangar_status():
-	var bar=hangar_controls
-	if not is_instance_valid(bar): return
-	var held=hold_id!=""
-	var state=bar.get_node("State")
-	state.text=hold_text()
-	state.add_theme_color_override("font_color",Color("79ecbc") if held else Color("d5ecf6"))
-	var confirm=bar.get_node("Confirm")
-	var release=bar.get_node("Release")
-	bar.get_node("Title").text=catalog.text("hangarStock") if catalog!=null else "UNITEDFRONT  /  STOCK"
-	confirm.text=catalog.text("hangarConfirm") if catalog!=null else "CONFIRM"
-	release.text=catalog.text("hangarRelease" if held else "hangarCancel") if catalog!=null else "CANCEL"
-	confirm.visible=not held
-	confirm.disabled=not online or draft_model=="" or confirming or in_battle or held
-	release.disabled=draft_model=="" or cancel_pending or in_battle
-	release.position=Vector2(12 if held else 176,78)
-	release.size=Vector2(276 if held else 112,38)
+	if not is_instance_valid(hangar_controls): return
+	hangar_controls.get_node("Title").text=catalog.text("hangarStock") if catalog!=null else "UNITEDFRONT  /  STOCK"
+	hangar_controls.get_node("State").text=stock_status()
 
 # NDIV centers a fixed-width tab strip even when the title and Done need
 # more room. Keep its buttons and hit regions together at narrow aspects.
@@ -157,16 +104,14 @@ func fit_hangar():
 		return
 	if not is_instance_valid(hangar_controls) or hangar_controls.get_parent()!=ed:
 		if is_instance_valid(hangar_controls): hangar_controls.hide()
-		hangar_controls=ed.get_node_or_null("UFHangarHold")
+		hangar_controls=ed.get_node_or_null("UFHangarStock")
 		if hangar_controls==null:
-			hangar_controls=hangar_buttons()
+			hangar_controls=hangar_panel()
 			ed.add_child(hangar_controls)
-			hangar_controls.size=Vector2(300,128)
+			hangar_controls.size=Vector2(300,84)
 			hangar_controls.get_node("Title").position=Vector2(12,6)
 			hangar_controls.get_node("State").position=Vector2(12,26)
 			hangar_controls.get_node("State").size=Vector2(276,46)
-			hangar_controls.get_node("Confirm").position=Vector2(12,78)
-			hangar_controls.get_node("Confirm").size=Vector2(156,38)
 		hangar_status()
 	# The hangar scales its own 720-unit canvas independently of the window.
 	# Stay under the equipment stack and above the native summary and shortcuts.
@@ -178,13 +123,13 @@ func fit_hangar():
 		return
 	var bottom=ed.get_global_rect().end.y-84*scale_ui
 	var top=column.end.y+10*scale_ui
-	var factor=minf(scale_ui,(bottom-top)/128.0)
+	var factor=minf(scale_ui,(bottom-top)/84.0)
 	if factor<scale_ui*0.8:
 		# Extra equipment rows can leave too little room in the side column.
 		factor=scale_ui
 		column.position.x=ed.get_global_rect().get_center().x-150*factor
 	bar.scale=Vector2.ONE*factor
-	bar.global_position=Vector2(column.position.x,bottom-128*factor)
+	bar.global_position=Vector2(column.position.x,bottom-84*factor)
 	bar.show()
 
 # Only the editor gets a virtual loan. Campaign inventory stays at zero.
@@ -205,125 +150,47 @@ func supply_choices():
 	return choices
 
 func preview_supply(model):
-	if not supply_enabled or confirming or in_battle or model==draft_model: return
+	if not supply_enabled or in_battle or model==draft_model: return
 	if supply_adapter()==null or not supply_choices().has(model): return
 	draft_model=model
 	loadout_changed()
 	refresh_supply()
 
 func loadout_changed():
-	if hold_id!="": release_hold()
-	hold_status="holdDraft"
+	next_fit_check=0
+	fit_status="stockSync"
 	hangar_status()
 
-func submit_supply():
-	if not supply_enabled or confirming or hold_id!="" or not online or in_battle or stock_bridge==null or not stock_bridge.active(): return
-	if not stock_bridge.check_editor():
-		hold_status="holdMismatch"
-		hangar_status()
-		return
-	var choice={"model":str(stock_bridge.host.models.style_default),"wings":stock_bridge.uf_supply_wings(),"guns":stock_bridge.uf_supply_guns()}
-	if choice.model!=draft_model or stock_bridge.overlay.locked(choice.model):
-		hold_status="holdUnavailable"
-		hangar_status()
-		return
-	choice.emergency=stock_bridge.emergency
-	if choice.emergency and choice.guns!=["type87v3"]:
-		hold_status="holdFitLoan"
-		hangar_status()
-		return
-	draft_model=choice.model
-	stock_bridge.last_fit=choice.guns.duplicate()
-	stock_bridge.selected=choice.model
-	stock_bridge.corrected=false
-	confirming=true
-	hold_status="holdReserving"
+# Only human equipment is sent. A selection never removes stock from another lobby.
+func current_loadout():
+	if stock_bridge==null or not stock_bridge.active() or not stock_bridge.valid_fit: return null
+	var model=str(stock_bridge.host.models.style_default)
+	if model!=draft_model or stock_bridge.overlay.locked(model): return null
+	return {"model":model,"guns":stock_bridge.uf_supply_guns(),"emergency":stock_bridge.emergency}
+
+func sync_loadout():
+	var now=Time.get_ticks_msec()
+	if now<next_fit_check or now<retry_at or action!="" or not queue.is_empty(): return
+	next_fit_check=now+200
+	var stock=world.get("supply")
+	if not stock is Dictionary or stock.get("credit_locked",false): return
+	var choice=current_loadout()
+	var prior=stock.get("loadout")
+	if choice==null:
+		fit_status="holdMismatch"
+	elif prior is Dictionary and prior.model==choice.model and prior.emergency==choice.emergency and prior.guns==choice.guns:
+		fit_status=""
+	else:
+		fit_status="stockSync"
+		enqueue("supply","/v1/team",HTTPClient.METHOD_POST,{"action":"supply","supply":choice})
 	hangar_status()
-	enqueue("supply","/v1/team",HTTPClient.METHOD_POST,{"action":"supply","supply":choice})
-
-func clear_local_hold():
-	hold_id=""
-	held_guns=[]
-	held_model=""
-	renew_at=0
-	hold_deadline=0
-
-func reservation_ended():
-	# Launch transfers all pilots' holds to the sortie. A guest may still be in the lobby.
-	clear_local_hold()
-	hold_status="holdClosed"
-	hangar_status()
-	rev=""
-	timer=0
-
-func release_hold():
-	var id=hold_id
-	clear_local_hold()
-	# A late release must never clear a newer hold or a sortie in progress.
-	if id=="" or not id.is_valid_hex_number(false) or token=="" or in_battle or not is_inside_tree(): return
-	var req=HTTPRequest.new()
-	req.timeout=4
-	add_child(req)
-	req.request_completed.connect(func(_result,_code,_headers,_body): req.queue_free())
-	if req.request(config.url+"/v1/hangar/"+id,[connections.VERSION_HEADER,"Authorization: Bearer "+token],HTTPClient.METHOD_DELETE)!=OK:
-		req.queue_free()
-	rev=""
-	timer=0
-
-func cancel_loadout():
-	if in_battle: return
-	if confirming:
-		if action=="supply":
-			# Wait for the exact hold ID. An unscoped release could cancel a newer choice.
-			cancel_pending=true
-			hold_status="holdCancelling"
-			hangar_status()
-			return
-		queue=queue.filter(func(job):return job[0]!="supply")
-		confirming=false
-	cancel_pending=false
-	release_hold()
-	draft_model=""
-	hold_status="holdPersonalTree"
-	if world.get("supply") is Dictionary: world.supply.model=null
-	if is_instance_valid(hangar_controls): hangar_controls.hide()
-	refresh_supply()
 
 func forget_loadout():
-	cancel_pending=false
-	release_hold()
 	draft_model=""
-	confirming=false
-	hold_status=""
-	queue=queue.filter(func(job):return not job[0] in ["supply","renew"])
+	fit_status=""
+	next_fit_check=0
+	queue=queue.filter(func(job):return job[0]!="supply")
 	if is_instance_valid(hangar_controls): hangar_controls.hide()
-
-func accept_hold(data,confirmed):
-	var supply=data.world.get("supply")
-	var id=supply.get("hold") if supply is Dictionary else null
-	if confirmed:
-		confirming=false
-	if id==null:
-		if hold_id!="" or confirmed:
-			reservation_ended()
-		return
-	if not id is String or not id.is_valid_hex_number(false): return
-	if not confirmed and hold_id!=id:
-		# Ignore a board fetched just before the user released the old hold.
-		return
-	hold_id=id
-	draft_model=supply.model
-	var fit=supply.loadout.get("guns")
-	held_guns=fit.duplicate() if fit is Array else []
-	held_model=draft_model
-	hold_status="holdHeld"
-	# Ordinary board updates do not extend the director's 45-second lease.
-	if confirmed:
-		renew_at=Time.get_ticks_msec()+12000
-		hold_deadline=Time.get_ticks_msec()+int(supply.hold_seconds)*1000
-	if not supply_enabled or supply_adapter()==null:
-		release_hold()
-		draft_model=""
 
 # The stock report also runs without the optional Tech Tree account.
 const SUPPLY_NAMES={
@@ -398,16 +265,15 @@ func refresh_supply():
 			var loan=supply.get("emergency") is String
 			adapter.uf_supply_set(draft_model,models,[] if loan else supply.upgrades,{"type87v3":1} if loan else supply.get("guns",{}),loan)
 			if not adapter.active() and not adapter.host.combat:
-				release_hold()
 				draft_model=""
-				hold_status="holdUnavailable"
+				fit_status="holdUnavailable"
 		else:
 			if adapter.host.combat: release_after_battle=true
 			else: adapter.uf_supply_clear()
 	if is_instance_valid(hangar_controls) and draft_model=="": hangar_controls.hide()
 	hangar_status()
 
-# Reading the report never starts a draft or changes a reservation.
+# Reading the report never starts a draft or changes equipment.
 func supply_report(supply):
 	var models=supply_models(supply)
 	var nina=int(supply.get("order_percent",supply.percent))
@@ -532,10 +398,13 @@ func pause_connection():
 	paused_by_user=true
 	forget_loadout()
 	if stock_bridge!=null: stock_bridge.uf_supply_clear()
+	world.erase("player_supply")
+	world.erase("supply")
 	http.cancel_request()
 	pulse.cancel_request()
 	action=""
 	online=false
+	supply_enabled=false
 	own_flight=""
 	rev=""
 	token=""
@@ -557,6 +426,7 @@ func hosted():
 	return config.get("lan",false) or config.get("url","").begins_with("https://")
 
 func poll_delay():
+	if team.get("leader",false) and not in_battle: return 4.0
 	if not hosted(): return clampf(config.get("poll_seconds",5),2,60)
 	if not team.is_empty() or world.get("phase")=="final" or (is_instance_valid(panel) and panel.visible):
 		return traffic_rng.randf_range(20,30)
@@ -589,6 +459,40 @@ func record_slots(net,now,results):
 	for seat in live:
 		if not flight_peers.has(seat) and not results: flight_peers[seat]=live[seat]
 
+var metal_sortie=""
+var metal_next=0
+
+# NDIV replicates the AL burst and its cloud positions. Only the authoritative
+# sortie queues it. Never replay elapsed salvos on a late join or a stall.
+func metal_tick(sc,plan,r):
+	if plan.op._uf.get("metal_cloud")!=true: return
+	var story=sc.get("story")
+	if not is_instance_valid(story) or story.get("slave")!=false or story.get("ending")!="": return
+	var ss=story.get("ss")
+	if not is_instance_valid(ss) or not ss.has_method("cue") or not ss.has_method("authority") or not ss.authority(): return
+	if ss.get("aborted")!=false or ss.get("op_result")!=0: return
+	if metal_sortie!=r.sortie_id:
+		metal_sortie=r.sortie_id
+		metal_next=0
+	var now=sc.mission_t
+	while metal_next<3 and now>=89+metal_next*10:
+		var due=89+metal_next*10
+		metal_next+=1
+		if now>due+2: continue
+		var lead=sc.get("player")
+		if not is_instance_valid(lead) or lead.get("alive")!=true:
+			lead=null
+			var active=sc.get_node_or_null("/root/Net")
+			if active!=null and active.online():
+				for slot in sc.remotes:
+					var pilot=sc.remotes[slot]
+					if slot in active.sortie_group and is_instance_valid(pilot) and pilot.get("alive")==true:
+						lead=pilot
+						break
+		if lead==null: continue
+		var point=[roundi(lead.pos.x),roundi(lead.pos.z)]
+		ss.cue([0,"al_rounds",point,110,16,1])
+
 var field_clear=null
 var pending=""
 var debrief_receipt=""
@@ -614,7 +518,6 @@ func _ready():
 	traffic_rng.randomize()
 	probe=get_node_or_null("/root/UnitedFrontUI")
 	if probe==null or not probe.enabled() or DisplayServer.get_name()=="headless": return
-	load_supply_preference()
 	connect_service()
 
 var mod_hp=false
@@ -623,15 +526,25 @@ var special_hp={}
 var specialist_watch={}
 const SPECIAL_ACTORS={"big_tunneler":"tunneler","big_artillery":"artillery","big_fort_laser":"fort_laser","reaver":"reaver","big_spitter":"spitter","alpha_tank":"alpha"}
 
+# A fatal hit may free the actor before the next host frame. Preserve only
+# an explicit native death in this battle, never a despawn or guest puppet.
+func reaver_exiting(unit):
+	var id=unit.get_instance_id()
+	if not specialist_watch.has(id) or unit.get("dead")!=true or unit.get("puppet")==true: return
+	var scene=unit.get_tree().current_scene
+	if is_instance_valid(scene) and scene.is_ancestor_of(unit):
+		specialist_watch[id].append(scene.get_instance_id())
+
 func observe_specialists(scene,r):
 	if r.is_empty() or trace.confirmed or r.watch: return
 	for id in specialist_watch.keys():
 		var pair=specialist_watch[id]
 		var unit=pair[0].get_ref()
-		if unit==null or not scene.is_ancestor_of(unit) or unit.get("puppet")==true:
+		var died_here=pair.size()>2 and pair[2]==scene.get_instance_id()
+		if not died_here and (unit==null or not scene.is_ancestor_of(unit) or unit.get("puppet")==true):
 			specialist_watch.erase(id)
 			continue
-		if unit.get("dead")!=true: continue
+		if not died_here and unit.get("dead")!=true: continue
 		specialist_watch.erase(id)
 		var species=unit.get("mod_id") if pair[1]=="alpha" else pair[1]
 		if species not in SPECIAL_IDS: continue
@@ -682,10 +595,11 @@ func balance_spawns(scene,report,remote,net):
 			if unit.get_script().resource_path.get_file().get_basename()=="big_tunneler" and unit.get("puppet")!=true and unit.get("dead")!=true:
 				var definition=unit.get("def")
 				if definition is Dictionary and definition.get("id")=="tunneler":
-					# Keep the native batch cadence, live limit and death handling.
-					# Never change the shared definition or spawn on a guest.
+					# NDIV waits until the next full batch fits. Keep at most
+					# two standard batches alive without raising a lower cap.
+					# The lifetime reserve was already allocated at setup.
 					var local=definition.duplicate()
-					local.total=1000000
+					local.alive_max=mini(int(local.get("alive_max",120)),40)
 					unit.set("def",local)
 	hp_candidates.clear()
 
@@ -764,12 +678,12 @@ func native_option(key, fallback):
 		if manifest.get("id")!="united_front": continue
 		for option in manifest.get("settings",[]):
 			if option.get("id")==key:
-				if not option.get("on",false): return false
-				return read_json("res://assets/united_front/"+key+".json").get(key,false)==true
+				if not option.get("on",key=="host_share" and fallback): return false
+				return read_json("res://assets/united_front/"+key+".json").get(key,key=="host_share" and fallback)==true
 	return fallback
 
 func start_stock_draft():
-	if not online or not supply_enabled or draft_model!="" or confirming or in_battle: return
+	if not online or not supply_enabled or draft_model!="" or in_battle: return
 	var supply=world.get("supply")
 	if not supply is Dictionary or supply_adapter()==null or stock_bridge.host.combat: return
 	var current=str(stock_bridge.host.models.style_default)
@@ -789,12 +703,13 @@ func board_node_added(node):
 	if supply_enabled and online and node.has_method("my_tsf") and node.get_parent()==get_tree().root:
 		start_stock_draft()
 		if stock_bridge!=null and stock_bridge.active():
-			stock_bridge.check_launch(held_guns if hold_id!="" else null)
+			stock_bridge.check_launch()
 	if stock_bounties!=null and (supply_enabled or not team.is_empty()) and node.get_script()!=null:
 		stock_bounties.watch(node)
 	if node is Node3D and node.get_script()!=null:
 		var actor=node.get_script().resource_path.get_file().get_basename()
 		if actor in SPECIAL_ACTORS: specialist_watch[node.get_instance_id()]=[weakref(node),SPECIAL_ACTORS[actor]]
+		if actor=="reaver": node.tree_exiting.connect(reaver_exiting.bind(node),CONNECT_ONE_SHOT)
 		if actor=="big_tunneler" or (mod_hp and not special_hp.is_empty() and actor in ["alpha_tank","reaver","big_artillery","big_fort_laser","big_spitter"]):
 			hp_candidates.append(weakref(node))
 	if node is Button and node.name=="tab_custom" and native_option("board_filter",true):
@@ -876,8 +791,6 @@ func attach_orders(scroll):
 			if native_filter: item.visible=front_view and id==title
 			if id==title:
 				match_row=item
-				if native_option("host_share",false):
-					item.pressed.connect(lobby.native_selected.bind(id),CONNECT_DEFERRED)
 		elif native_filter:
 			if front_view: item.hide()
 			if alternative=="" and not item.disabled:
@@ -977,8 +890,6 @@ func switch_host(profile,credential,data):
 	return true
 
 func _exit_tree():
-	# A closed SceneTree cannot finish HTTP requests. Stop renewals and let the lease lapse.
-	hold_id=""
 	forget_loadout()
 	var adapter=stock_bridge
 	if adapter!=null: adapter.uf_supply_clear()
@@ -1031,6 +942,14 @@ func valid_command(w,spec):
 	if cmd==null: return true
 	if not cmd is Dictionary or cmd.get("hq")!=spec.base or not w.nodes.has(spec.base): return false
 	if not cmd.get("sectors") is Dictionary or cmd.sectors.size()!=w.nodes.size(): return false
+	if cmd.has("convoy_days"):
+		if not whole_number(cmd.convoy_days) or cmd.convoy_days<0 or cmd.convoy_days>14: return false
+		if not whole_number(cmd.get("convoys")) or cmd.convoys<0: return false
+		if not cmd.get("convoy_ready") is bool or not cmd.get("convoy_active") is bool: return false
+	if cmd.has("output"):
+		if not cmd.output is Array or cmd.output.size()!=3: return false
+		for amount in cmd.output:
+			if not whole_number(amount) or amount<0: return false
 	if not cmd.get("orders") is Array or not cmd.get("news") is Array: return false
 	if cmd.orders.size()>w.nodes.size() or cmd.news.size()>24: return false
 	if not w.nodes.has(cmd.get("objective")) or cmd.get("priority") not in ["research","supply","resupply","aircraft"]: return false
@@ -1040,6 +959,14 @@ func valid_command(w,spec):
 		var depot=cmd.sectors.get(k)
 		if not depot is Dictionary or not depot.get("low") is bool or not valid_counts(depot.get("seen")): return false
 		if not whole_number(depot.get("trend")): return false
+		for flag in ["hub","production","online"]:
+			if depot.has(flag) and not depot[flag] is bool: return false
+		var routes=depot.get("routes",[])
+		if not routes is Array or routes.size()>80: return false
+		for path in routes:
+			if not path is Array or path.is_empty() or path.size()>40 or path[0]!=k: return false
+			for stop in path:
+				if not stop is String: return false
 		for key in ["ammo","fuel","parts","observed","fatigue","damage","ready","received","demand","ammo_day","fuel_day","parts_day"]:
 			if not whole_number(depot.get(key)) or depot[key]<0: return false
 		if depot.ready>100 or depot.ammo_day==0 or depot.fuel_day==0 or depot.parts_day==0: return false
@@ -1089,6 +1016,12 @@ func valid_board(data):
 		var intel=data.briefings[k]
 		if not intel is Dictionary or not intel.has_all(["node","mission_id","priority","rank","kind","enemy","confidence","npc","mbt"]): return false
 		if not intel.rank is String or not intel.kind is String: return false
+		if intel.get("task","") not in ["","reconRun","strikeRaid"]: return false
+		if intel.has("seconds") and not whole_number(intel.seconds): return false
+		if intel.has("wall_delivery") and not intel.wall_delivery is bool: return false
+		if intel.get("support_reason")!=null:
+			if intel.support_reason not in ["relief","lost","absent","ammo","fuel","isolated","reserve","local"]: return false
+			if not data.world.nodes.has(intel.get("support_from")): return false
 		for field in ["npc","mbt","guns","confidence"]:
 			if not whole_number(intel.get(field)): return false
 		if not intel.mission_id is String or intel.mission_id.length()!=32 or not intel.mission_id.is_valid_hex_number(false): return false
@@ -1105,6 +1038,10 @@ func valid_board(data):
 		for field in ["seed","priority","day","deadline","npc","mbt","guns"]:
 			if not whole_number(p.get(field)): return false
 		if not p.kind is String or not p.node is String: return false
+		if p.get("issue")!=null:
+			if not p.issue is Dictionary or not data.world.nodes.has(p.issue.get("source")): return false
+			for resource in ["ammo","fuel","reserveFuel"]:
+				if not whole_number(p.issue.get(resource)) or p.issue[resource]<0: return false
 		if not p.map_id is String or not data.maps.get(p.map_id) is Dictionary: return false
 		if not p.title.ends_with(" "+p.mission_id.left(12)): return false
 		if p.kind!=intel.kind or p.priority!=intel.priority: return false
@@ -1122,6 +1059,11 @@ func valid_board(data):
 		if op.get("seed")!=p.seed or op.grade not in ["C","B","A","S"]: return false
 		if intel.rank not in ["C","B","A","S"] or op._uf.get("rank",op.grade)!=intel.rank: return false
 		if op.grade!=intel.rank and not enabled: return false
+		if not op._uf.get("metal_cloud",false) is bool or not intel.get("metal_cloud",false) is bool: return false
+		if op._uf.get("metal_cloud",false)!=intel.get("metal_cloud",false): return false
+		if op._uf.get("metal_cloud",false):
+			if p.guns<=0 or intel.get("metal_available")!=true: return false
+			if not op.changes.get("events",[]).any(func(event):return event is Dictionary and event.get("id")=="uf_metal_notice" and event.get("when") is Dictionary and event.when.get("t")==80): return false
 		var pads=op._uf.get("exfil")
 		if pads!=null:
 			if not pads is Array or pads.size()>256: return false
@@ -1141,7 +1083,7 @@ func valid_board(data):
 		p.op=op
 	return true
 
-func accept_operation(k):
+func accept_operation(k,metal_cloud=false):
 	if not online or not briefings.has(k) or Time.get_ticks_msec()>=board_limit: return
 	if action=="accept": return
 	if in_battle or pending!="" or own_flight!="":
@@ -1151,17 +1093,19 @@ func accept_operation(k):
 		dispatch_note=catalog.text("reiPending")
 		return
 	dispatch_note=catalog.text("reiRequest")
-	enqueue("accept","/v1/accept",HTTPClient.METHOD_POST,{"mission_id":briefings[k].mission_id,"request_id":Crypto.new().generate_random_bytes(16).hex_encode()})
+	enqueue("accept","/v1/accept",HTTPClient.METHOD_POST,{"mission_id":briefings[k].mission_id,"metal_cloud":metal_cloud,"request_id":Crypto.new().generate_random_bytes(16).hex_encode()})
 
 func disconnected():
 	briefings.clear()
 	dispatch_note=""
 	forget_loadout()
+	world.erase("player_supply")
 	world.erase("supply")
 	refresh_supply()
 	var dropped=online
 	own_flight=""
 	online=false
+	supply_enabled=false
 	rev=""
 	notice="offline"
 	timer=4
@@ -1182,7 +1126,7 @@ func disconnected():
 
 func send(kind,path,method,payload=""):
 	action=kind
-	if http.request(config.url+path,[connections.VERSION_HEADER,connections.stock_header(),"Authorization: Bearer "+token,"Content-Type: application/json"],method,payload)!=OK:
+	if http.request(config.url+path,[connections.VERSION_HEADER,"Authorization: Bearer "+token,"Content-Type: application/json"],method,payload)!=OK:
 		action=""
 		disconnected()
 
@@ -1221,28 +1165,6 @@ func response(result,code,_headers,body):
 		failures=0
 		retry_at=0
 	var completed=queue.pop_front() if kind!="board" else null
-	if kind=="supply" and cancel_pending:
-		confirming=false
-		cancel_pending=false
-		if code>=200 and code<300:
-			var reply=decode_board(body)
-			if valid_board(reply): accept_hold(reply,true)
-		cancel_loadout()
-		rev=""
-		timer=0
-		if code>=200 and code<300: return
-	if kind=="renew":
-		# A cancelled or replaced reservation may have a heartbeat in flight.
-		if hold_id=="" or completed==null or completed[1]!="/v1/hangar/"+hold_id:
-			timer=0
-			return
-		if code==404:
-			reservation_ended()
-			return
-		if code==204:
-			hold_deadline=Time.get_ticks_msec()+int(world.supply.hold_seconds)*1000
-			timer=0
-			return
 	if kind=="squadron":
 		if code==200:
 			receive_units(decode_board(body))
@@ -1253,21 +1175,17 @@ func response(result,code,_headers,body):
 		var reason=decode_board(body).get("error","")
 		unit_feedback(reason if reason in ["nickname_invalid","nickname_taken","flight_active","war_closed","roster_full"] else "unitFailed")
 	if code<200 or code>=300:
-		if kind in ["supply","renew"]:
-			confirming=false
-			release_hold()
-			var reason=decode_board(body).get("error","")
-			if kind=="supply" and draft_model=="":
-				hold_status="holdPersonalTree"
-			elif kind=="supply" and code==409 and reason in ["Aircraft unavailable","Insufficient aircraft for flight","Gun unavailable"]:
-				hold_status="holdGunShort" if reason=="Gun unavailable" else "holdAircraftShort"
-			elif kind=="renew":
-				hold_status="holdRenew"
-			else:
-				hold_status="holdRetry"
+		if kind=="supply":
+			fit_status="holdRetry"
+			next_fit_check=Time.get_ticks_msec()+3000
 			hangar_status()
 		notice="blocked"
 		if kind=="claim":
+			if code==409:
+				var reason=decode_board(body).get("error","")
+				if reason.begins_with("Director stock required"): notice="stockHumans"
+				elif reason=="Gun unavailable": notice="stockGuns"
+				elif reason in ["Aircraft unavailable","Insufficient aircraft for flight"]: notice="stockAircraft"
 			rejected=pending
 			if not queue.is_empty() and queue[0][0] in ["cancel","result"]: queue.pop_front()
 			claim_limit=0
@@ -1281,12 +1199,8 @@ func response(result,code,_headers,body):
 		timer=3
 		return
 	if kind in ["board","team","supply","vote","accept"]:
-		var stock_only=kind in ["board","supply","vote"] and primed_at_base()
+		var stock_only=kind in ["board","supply","vote","team"] and primed_at_base()
 		if in_battle or (not trace.report.is_empty() and not stock_only):
-			if kind=="supply":
-				confirming=false
-				hold_status="holdRetry"
-				hangar_status()
 			return
 		var data=decode_board(body)
 		var unchanged=kind=="board" and online and atlas!=null and rev!="" and data.get("rev")==rev and not data.has("world") and typeof(data.get("remaining")) in [TYPE_INT,TYPE_FLOAT]
@@ -1299,13 +1213,21 @@ func response(result,code,_headers,body):
 			disconnected()
 			return
 		if stock_only:
-			# Never replace a primed plan, team or operation file with a polling reply.
+			# Keep the primed file and plan. Only accept membership for this exact operation.
 			if data.server_id!=director.server_id or data.war_id!=director.campaign:
 				disconnected()
 				return
 			if not unchanged:
-				accept_hold(data,kind=="supply")
+				var incoming=data.get("team")
+				if incoming is Dictionary and incoming.get("mission_id")==trace.report.get("mission_id") and incoming.get("leader",false) and lobby.leader:
+					team=incoming
+					lobby.observe_board()
+				elif incoming==null and team.get("leader",false):
+					team={}
+					lobby.observe_board()
 				world.supply=data.world.get("supply")
+				world.player_supply=data.world.get("player_supply",false)
+				read_supply_rule(world)
 				rev=data.rev
 				stock_revision_only=true
 				refresh_supply()
@@ -1316,7 +1238,6 @@ func response(result,code,_headers,body):
 		board_limit=Time.get_ticks_msec()+int(data.offer_seconds*1000)
 		online=true
 		if not unchanged:
-			accept_hold(data,kind=="supply")
 			apply_board(data)
 			if kind=="accept":
 				dispatch_note=catalog.text("reiConflict")
@@ -1363,6 +1284,7 @@ func apply_board(data):
 	team=data.team if data.get("team") is Dictionary else {}
 	lobby.observe_board()
 	world=data.world
+	read_supply_rule(world)
 	refresh_supply()
 	world["mode"]=data.get("mode","singleplayer")
 	if world.front==null: world.front={}
@@ -1513,14 +1435,9 @@ func enqueue(kind,path,method,data):
 	queue.append([kind,path,method,JSON.stringify(data) if data!=null else ""])
 	timer=0
 
-func update_stock_editor(at_menu):
+func update_stock_editor(_at_menu):
 	var visible_editor=stock_bridge!=null and is_instance_valid(stock_bridge.host) and stock_bridge.editor()!=null
-	# Leaving headquarters ends the session. Closing the editor within a
-	# scene must preserve the same draft or hold for Nina and the next open.
-	if at_menu and not was_at_menu and not visible_editor and draft_model!="" and not confirming:
-		cancel_loadout()
-	was_at_menu=at_menu
-	if visible_editor and not hangar_open: start_stock_draft()
+	if draft_model=="": start_stock_draft()
 	if visible_editor!=hangar_open and stock_bridge!=null and stock_bridge.active() and not stock_bridge.host.combat:
 		stock_bridge.check_editor()
 	hangar_open=visible_editor
@@ -1533,26 +1450,12 @@ func _process(dt):
 	if online and supply_enabled and world.get("supply") is Dictionary and supply_adapter()!=null and not in_battle and pending=="" and (trace.report.is_empty() or primed_at_base()):
 		var current_scene=get_tree().current_scene
 		update_stock_editor(is_instance_valid(current_scene) and current_scene.scene_file_path=="res://menu.tscn")
-		var clock=Time.get_ticks_msec()
-		if hold_id!="" and clock>=hold_deadline:
-			release_hold()
-			hold_status="holdExpired"
-			hangar_status()
 		if stock_bridge.active():
 			fit_hangar()
-			if not confirming:
-				var changed=stock_bridge.tick()
-				var mismatch=hold_id!="" and (not stock_bridge.valid_fit or held_model!=stock_bridge.selected or not stock_bridge.same_guns(held_guns,stock_bridge.last_fit))
-				if changed or mismatch:
-					draft_model=stock_bridge.selected
-					loadout_changed()
-				if stock_bridge.corrected:
-					stock_bridge.corrected=false
-					hold_status="holdCheckHeld" if hold_id!="" else "holdCheckDraft"
-					hangar_status()
-		if hold_id!="" and clock>=renew_at and action=="" and queue.is_empty() and clock>=retry_at:
-			renew_at=clock+12000
-			enqueue("renew","/v1/hangar/"+hold_id,HTTPClient.METHOD_POST,null)
+			if stock_bridge.tick():
+				draft_model=stock_bridge.selected
+				loadout_changed()
+			sync_loadout()
 	timer-=dt
 	trace.drain(plans)
 	# A stock-only reply did not update the mission board. Require a full board afterward.
@@ -1581,6 +1484,7 @@ func _process(dt):
 		if is_instance_valid(sc) and sc.scene_file_path in ["res://menu.tscn","res://scenes/chibi_lobby.tscn"]: hp_candidates.clear()
 		lobby.update()
 	if combat:
+		lobby.hide_tracking()
 		if not in_battle and hosted(): next_pulse=now+traffic_rng.randi_range(60000,75000)
 		in_battle=true
 		var deployed=(pending!="" and pending!=rejected) or (not team.is_empty() and not team.leader)
@@ -1596,8 +1500,11 @@ func _process(dt):
 			claim_limit=now+timeout_seconds*1000
 			pending=r.sortie_id
 			field_clear=null
-			if plans.has(r.node) and (plans[r.node].op._uf.get("early_clear",false) or plans[r.node].op._uf.get("exfil") is Array):
-				field_clear=load("res://UnitedFront/FieldClear.gd").new()
+			if plans.has(r.node):
+				var operation=plans[r.node].op
+				var finish=load("res://UnitedFront/FieldClear.gd").new()
+				if operation._uf.get("early_clear",false) or operation._uf.get("exfil") is Array or finish.is_cull(operation):
+					field_clear=finish
 			debrief_receipt=""
 			debrief_queued=false
 			print("UnitedFront sortie claim queued ",r.node," flight ",pending.sha256_text().left(12))
@@ -1605,13 +1512,15 @@ func _process(dt):
 			if remote:
 				record_slots(net,now,false)
 				ticket.wing_peers=flight_peers.values().filter(func(peer): return peer>1)
-			if hold_id!="": ticket.hold=hold_id
+			if supply_enabled: ticket.loadout=current_loadout()
 			enqueue("claim","/v1/claim",HTTPClient.METHOD_POST,ticket)
 		if can_claim: observe_specialists(sc,r)
-		if field_clear!=null and can_claim and not trace.confirmed and not r.is_empty() and not r.watch and pending==r.sortie_id and pending!=rejected:
+		if can_claim and not trace.confirmed and not r.is_empty() and not r.watch and pending==r.sortie_id and pending!=rejected:
 			var plan=plans.get(r.node)
 			if plan!=null and plan.mission_id==r.mission_id and plan.file_hash==r.operation_hash:
-				if field_clear.check(sc,plan.op,now):
+				metal_tick(sc,plan,r)
+				if field_clear!=null and field_clear.check(sc,plan.op,now,r.get("special",{}).get("reaver",0)):
+					if field_clear.finish_event=="intercepted": r["intercepted"]=true
 					r["early_finish"]=true
 					if not r.has("events"): r["events"]=[]
 					if not r.events.has(field_clear.finish_event): r.events.append(field_clear.finish_event)
@@ -1626,12 +1535,10 @@ func _process(dt):
 		try_debrief(r,now)
 	elif in_battle and is_instance_valid(sc) and sc.scene_file_path in ["res://menu.tscn","res://scenes/chibi_lobby.tscn"]:
 		in_battle=false
-		if hold_id!="":
-			# The sortie owns deployed stock. Only an unclaimed hangar hold can still be released.
-			release_hold()
-			draft_model=""
-			hold_status=""
+		if supply_enabled:
+			forget_loadout()
 			release_after_battle=true
+			rev=""
 		if not team.is_empty() and not team.get("leader",true):
 			timer=traffic_rng.randf_range(2,5)
 		specialist_watch.clear()
@@ -1670,7 +1577,7 @@ func _process(dt):
 	if not queue.is_empty():
 		var job=queue[0]
 		send(job[0],job[1],job[2],job[3])
-	elif not in_battle and (trace.report.is_empty() or (supply_enabled and primed_at_base())):
+	elif not in_battle and (trace.report.is_empty() or ((supply_enabled or team.get("leader",false)) and primed_at_base())):
 		timer=poll_delay()
 		send("board","/v1/board?known="+rev+"&roster="+str(int(squadrons.get("revision",-1))),HTTPClient.METHOD_GET)
 

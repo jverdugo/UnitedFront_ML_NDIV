@@ -36,6 +36,11 @@ jobs:
           $version = (Get-Content VERSION -Raw).Trim()
           $manifest = Get-Content Client/mods/united_front/mod.json -Raw | ConvertFrom-Json
           if ($manifest.game_version -ne '0.8') { throw 'Player package must target NDIV 0.8.x' }
+          $share = @($manifest.settings | Where-Object { $_.id -eq 'host_share' })
+          $asset = Get-Content Client/mods/united_front/options/host_share/assets/united_front/host_share.json -Raw | ConvertFrom-Json
+          if ($share.Count -ne 1 -or $share[0].default -isnot [bool] -or !$share[0].default -or $asset.host_share -isnot [bool] -or !$asset.host_share) {
+            throw 'Host sharing must be on by default'
+          }
           $engine = [xml](Get-Content Engine/UnitedFront.csproj -Raw)
           $checks = @{
             'Engine/Setup.cs' = 'Release="{0}"'

@@ -16,12 +16,14 @@ sealed partial class Generator {
         new("swarm",[0,5,0],0,3),new("ambush",[5,3,4],5,2),
         new("screen",[4,2,4],2,1),new("elastic",[2,0,3],1,5)
     ];
-    static void SetMix(JsonObject group,int index,bool wave){
+    static void SetMix(JsonObject group,int index,bool wave,int rank){
         var f=formations[index];
         group["tank"]=f.tanks/16d;
-        group["warrior"]=f.warriors/16d;
+        // Exchange up to two of every 32 slots. The total stays exactly one.
+        double shift=(rank-2)/32d;
+        group["warrior"]=f.warriors/16d-shift;
         group["grappler"]=f.grapplers/16d;
-        group["destroyer"]=f.destroyers/16d;
+        group["destroyer"]=f.destroyers/16d+shift;
         if(wave){
             group["spread"]=f.width;
             group["speed"]=f.speed;
@@ -47,14 +49,15 @@ sealed partial class Generator {
         string[] skies=storm?["rain","fog","storm"]:["clear","overcast","rain","fog","storm"];
         settings["weather"]=skies[cycle%skies.Length];
         settings["time_of_day"]=new[]{"day","dawn","dusk","day","night","day","dawn"}[cycle%7];
-        for(int i=0;i<3;i++)SetMix(sets["sector"+i]!.AsObject(),pattern.phases[i],true);
-        SetMix(sets["vanguard"]!.AsObject(),pattern.screen,true);
-        SetMix(sets["flank"]!.AsObject(),pattern.flank,true);
+        int rank=plan.issue==null?2:plan.level;
+        for(int i=0;i<3;i++)SetMix(sets["sector"+i]!.AsObject(),pattern.phases[i],true,rank);
+        SetMix(sets["vanguard"]!.AsObject(),pattern.screen,true,rank);
+        SetMix(sets["flank"]!.AsObject(),pattern.flank,true,rank);
         // Laser escorts must stay behind the first formation.
         sets["flank"]!["speed"]=Math.Min(formations[pattern.screen].speed-2,formations[pattern.flank].speed);
         foreach(var (_,unit) in add)
             if(unit!["kind"]!.GetValue<string>()=="herd")
-                SetMix(unit.AsObject(),unit["mix"]?.GetValue<string>() switch{"light"=>0,"heavy"=>2,_=>1},false);
+                SetMix(unit.AsObject(),unit["mix"]?.GetValue<string>() switch{"light"=>0,"heavy"=>2,_=>1},false,rank);
 
         return (cycle,pattern);
     }
@@ -78,7 +81,11 @@ sealed partial class Generator {
         var contacts=add.Where(pair=>pair.Key!="insertion").Select(pair=>{
             var unit=pair.Value!;
             bool enemy=unit["kind"]!.GetValue<string>() is "big" or "laser" or "heavy" or "fort" or "herd" or "spawn";
-            return (at:unit["at"]!.Deserialize<int[]>()!,clearance:enemy?1500:200);
+            // A dispatch may change the pilot's start after wake times were set.
+            bool openingLaser=pair.Key=="battery1"||unit["beta"]?.GetValue<string>()=="fort_laser"||
+                unit["kind"]!.GetValue<string>()=="laser"&&unit["asleep"]?.GetValue<bool>()!=true||
+                unit["lasers"]?.GetValue<int>()>0&&unit["reserve"]?.GetValue<bool>()!=true;
+            return (at:unit["at"]!.Deserialize<int[]>()!,clearance:openingLaser?LaserBuffer:enemy?1500:200);
         }).ToArray();
         // Use whole measured flight pads. Keep the original launch when every
         // alternative is too close to a sleeping or reserved contact.
@@ -96,7 +103,8 @@ sealed partial class Generator {
             route=safe.OrderByDescending(Score).ThenBy(a=>(Array.IndexOf(axes,a)+cycle)%axes.Length).First();
         }
         int launch=(cycle+(safe.Length%3==0?cycle/Math.Max(1,safe.Length):0))%3;
-        if(safe.Length>0&&(launch!=0||contacts.All(p=>Distance(p.at,NativeStart(map))>=1200*1200||p.clearance==200))){
+        if(safe.Length>0&&(launch!=0||contacts.All(p=>p.clearance==200||
+            Distance(p.at,NativeStart(map))>=Math.Pow(p.clearance==LaserBuffer?LaserBuffer:1200,2)))){
             add.Remove("insertion");
             settings.Remove("insertion");
             if(launch!=0){
@@ -173,7 +181,7 @@ sealed partial class Generator {
                 ["packsay","HQ",spanish?"Bate a los BETA. Cuenta el total del vuelo.":"Thin the horde. All flight kills count."]);
             // The kit's counter is cumulative flight kills. Already-earned kills count.
             events.Add(JsonSerializer.SerializeToNode(new{id="suppress",after=new[]{"scouted"},
-                when=new{kills=60+30*Math.Min(2,plan.level-1)},show=spanish?"BARRIDO OPCIONAL":"OPTIONAL SWEEP",
+                when=new{kills=op["_uf"]?["quota"]?.GetValue<int>()/2??60+30*Math.Min(2,plan.level-1)},show=spanish?"BARRIDO OPCIONAL":"OPTIONAL SWEEP",
                 @do=new[]{Radio("Sweep 2/2","Barrido 2/2",ridge)}}));
         }else Leg("scouted",["patrol"],Enter(route.screen),Radio(town?"Scout town 2/2":overlook?"Scout overlook 2/2":"Recon 2/2",town?"Explora la ciudad 2/2":overlook?"Explora la cima 2/2":"Recon 2/2",ridge));
         Leg("surveyed",[sweep?"suppress":"scouted"],Enter(ridge),["say","cp_op_supply_inbound"],["supply_drop",ridge,1]);

@@ -100,8 +100,23 @@ func field_empty(sc,story,wd,add,fired):
 		if not fired.has(trigger) and add.get(key,{}).get("reserve")==true:
 			var group="op_"+key
 			if story.groups.has(group): unused[story.groups[group]]=true
+	# A Tunneler is optional, including while underground. Only its
+	# unreleased formations are parked. Released batches still count.
+	var parked={}
+	for node in sc.find_children("*","Node3D",true,false):
+		var script=node.get_script()
+		if script==null: continue
+		var name=script.resource_path.get_file().get_basename()
+		if name=="big_tunneler":
+			var reserve=node.get("_res")
+			if reserve is Array:
+				for group in reserve:
+					if group is Dictionary and is_instance_valid(group.get("node")):
+						parked[group.node]=true
+		elif name in ["alpha_tank","big_spitter","big_artillery","big_fort_laser","reaver"] and node.get("dead")!=true:
+			return false
 	for i in blobs.size():
-		if unused.has(i): continue
+		if unused.has(i) or parked.has(blobs[i].get("node")): continue
 		if not blobs[i].get("creatures") is Array: return false
 		for creature in blobs[i].creatures:
 			if swarm.balive(creature): return false
@@ -113,14 +128,16 @@ func field_empty(sc,story,wd,add,fired):
 		if kind in ["heavy","fort"]:
 			if not story.events.has_method("_holds"): return false
 			if not story.events._holds({"loss":{"of":kind+":op_"+key,"pct":100}},0.0): return false
-	for node in sc.find_children("*","Node3D",true,false):
-		var script=node.get_script()
-		if script==null: continue
-		var name=script.resource_path.get_file().get_basename()
-		if name in ["alpha_tank","big_spitter","big_tunneler","big_artillery","big_fort_laser","reaver"] and node.get("dead")!=true: return false
 	return true
 
-func check(sc,op,now):
+# A cull issues four non-respawning Reavers. Ordinary attacks can also
+# have four, so require the issued interception objective as well.
+func is_cull(op):
+	if not op.changes.get("events",[]).any(func(e): return e.get("id")=="intercepted"): return false
+	var targets=op.changes.place.add.values().filter(func(u): return u.get("kind")=="big" and u.get("beta")=="reaver")
+	return targets.size()==4
+
+func check(sc,op,now,reaver_kills=0):
 	if finished or now<next_check: return false
 	next_check=now+500
 	if op.base in ["hive_landing_horde","black_marrow"]: return false
@@ -137,12 +154,17 @@ func check(sc,op,now):
 	var fired=events.get("fired")
 	if not is_instance_valid(wd) or not fired is Dictionary: return false
 	if fired.has("fallback") or fired.has("overrun") or fired.has("uf_clear"): return false
-	if not waves_done(changes.get("director",{}).get("sets"),wd.get("op_sets"),fired): return false
-	var cleared=op._uf.get("early_clear")==true and field_empty(sc,story,wd,changes.place.add,fired)
-	if not cleared and not extract(sc,story,wd,op,now): return false
+	var culled=reaver_kills==4 and is_cull(op)
+	var cleared=false
+	if not culled:
+		if not waves_done(changes.get("director",{}).get("sets"),wd.get("op_sets"),fired): return false
+		cleared=op._uf.get("early_clear")==true and field_empty(sc,story,wd,changes.place.add,fired)
+		if not cleared and not extract(sc,story,wd,op,now): return false
 	finished=true
-	var id="uf_clear" if cleared else "uf_extracted"
-	finish_event=id
+	var id="uf_cull" if culled else ("uf_clear" if cleared else "uf_extracted")
+	# Killing every target satisfies the existing interception credit even
+	# before HQ reveals the sites. Do not replay the coordinate event.
+	finish_event="intercepted" if culled else id
 	var line="cp_op_area_clear" if cleared else "cp_op_success"
 	events._go({"id":id,"when":{"t":0},"do":[["say",line],["win"]]},sc.mission_t)
 	return ss.op_result==1

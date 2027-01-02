@@ -70,9 +70,12 @@ The client stores a separate guest credential for each HTTPS URL. Switching betw
 ## Team flights
 
 1. Use matching releases for the director and all clients. Connect to the same director and join the same NDIV multiplayer headquarters.
-2. The lobby host selects a sector on F9 and uses **F7 → Team → Share F9 selection**. This explicit choice prevents inspecting a sector from launching a team operation.
+2. The host accepts a mission through **F9 → Rei**. Browsing sectors leaves the flight unchanged. **Auto-share accepted order as host** is on by default in Mods. If disabled, use **F7 → Team → Share F9 selection** after acceptance.
 3. **Automatically follow lobby host** is enabled by default. Allow several seconds for the guest to request the current offer. The preference persists locally. To join manually, turn it off and enter the current code in **F7 → Team → Follow leader**.
-4. Confirm the mission title and team count, reopen the mission list and let the host launch. Only the host claims and submits results. To stop following the current mission use Leave. The next shared operation can sync automatically.
+4. Wait for **Tracked pilots** to match the lobby size, including the host. For a full flight, look for **8/8**. If a pilot is missing, check their Director connection and **F7 → Team** status. Resolve any mismatch before launch. The count is advisory and does not block takeoff.
+5. Confirm the mission title and let the host launch. Only the host claims the operation and submits the result. To stop following the current mission, choose **Leave**. The next shared operation can sync automatically.
+
+The updated Director checks which registered peers are present at launch. A missing debrief row leaves that pilot’s kills unmeasured while preserving their engagement and outcome. Older Directors show the registered team size and need a matched debrief row to credit a guest. See [squadron results](ATLAS.md#tsf-squadrons).
 
 Both modes require a fresh response from the authority on the current Godot connection. The director checks a private random value associated with the share. The code alone cannot join a team. This is a trusted-client check. It cannot independently prove NDIV membership against a modified client. If lobby messaging is unavailable or the network authority differs from the lobby host, joining fails closed. Direct, relayed and split-flight NDIV sessions still need live testing.
 
@@ -138,4 +141,4 @@ Choose **Connection report** and read the disclosure. Cancel leaves the preview 
 
 The report omits addresses, names, paths, tokens, player IDs, raw headers, response bodies and certificate contents. It cannot identify the exact certificate error. Closing clears the preview. Copying places text on the system clipboard, which may retain history. Sharing is manual.
 
-Use matching 0.200.0 builds for squadron statistics. The 25-sector preset enables [scenario rotation](CONFIGURATION.md#scenario-rotation). Finish flights before changing scenarios. Load the 25-sector preset in Setup for a separate multiplayer campaign with 90 two-hour days.
+Use matching 0.201.0 builds for squadron statistics. The 25-sector preset enables [scenario rotation](CONFIGURATION.md#scenario-rotation). Finish flights before changing scenarios. Load the 25-sector preset in Setup for a separate multiplayer campaign with 90 two-hour days.
