@@ -324,10 +324,13 @@ static class StrategicChecks {
         Check(w.outcome=="loss","unattended campaign loses");
         if(cfg.scenario=="Japan1998Front")Check(marches>0,"operations executed");
         Console.WriteLine($"PASS strategic {cfg.scenario} days {days} moves {marches} result {w.reason} held {w.held}");
-        // Mission ranks depend on the campaign ID. Replay a known winning
-        // intervention instead of requiring this strategy to win every roll.
+        // Replay the same mission ranks and supply network on every run.
+        // Live campaigns independently shuffle the three distribution hubs.
         var active=Fresh();
         active.campaign="intervention-1";
+        active.command!.hubs=active.nodes.Keys
+            .Where(k=>k!=s.@base&&Command.CanDispatch(active.nodes[k]))
+            .Order(StringComparer.Ordinal).Take(3).ToArray();
         var stockAi=new Director(s,false,cfg with{player_supply=s.days>7});
         for(int i=0;i<90&&active.outcome=="";i++){
             foreach(var p in generator.Orders(active).Values.OrderByDescending(p=>p.priority)){
