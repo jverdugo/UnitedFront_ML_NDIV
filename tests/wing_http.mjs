@@ -1,4 +1,4 @@
-// Run with a published Director DLL and the Godot console executable.
+// Run with a published Director DLL and the Godot console executable as godot on PATH.
 import assert from 'node:assert/strict'
 import {spawn,execFileSync} from 'node:child_process'
 import {randomBytes} from 'node:crypto'
@@ -8,7 +8,7 @@ import {join,resolve} from 'node:path'
 import {once} from 'node:events'
 import {createServer} from 'node:net'
 import {setTimeout as wait} from 'node:timers/promises'
-const dll=resolve(process.argv[2]),godot=process.env.GODOT||'godot'
+const dll=resolve(process.argv[2]),godot='godot'
 const dir=mkdtempSync(join(tmpdir(),'uf-wing-'))
 const file=n=>join(dir,n)
 const random=n=>randomBytes(n).toString('hex')
