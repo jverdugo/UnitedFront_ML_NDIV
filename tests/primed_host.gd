@@ -64,6 +64,9 @@ func run():
 	g.config={"url":OS.get_environment("UF_TEST_URL")}
 	assert(g.config.url.begins_with("http://127.0.0.1:"))
 	g.token=OS.get_environment("UF_TEST_PILOT")
+	assert(g.token.length()==64 and g.token.is_valid_hex_number(false))
+	OS.unset_environment("UF_TEST_PILOT")
+	OS.unset_environment("UF_TEST_URL")
 	g.online=true
 	g.enabled=true
 	g.paused_by_user=false
