@@ -176,5 +176,10 @@ jobs:
           (cd UnitedFront-Manager/mods/united_front && zip -qr "../../../UnitedFront_MM05_Companion_$GITHUB_REF_NAME.zip" mod.json data options)
           unzip -p "UnitedFront_MM05_Companion_$GITHUB_REF_NAME.zip" mod.json | cmp - UnitedFront-Manager/mods/united_front/mod.json
           sha256sum UnitedFront-Setup.exe > UnitedFront-Setup.exe.sha256
-          sha256sum *.zip UnitedFront-Setup.exe > SHA256SUMS.txt
-          gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease --title "UnitedFront $GITHUB_REF_NAME" --notes "Requires NDIV 0.8.x including 0.8.1. Use matching $GITHUB_REF_NAME player and director builds. Finish flights and back up state before upgrading. Players can use UnitedFront-Setup.exe or the Mod ZIP. Hosts and solo players also need a Server ZIP. Create and join squadrons in F9, or opt out of the war in F7 to fly generated missions with personal gear. This preview also updates resupply, mission recovery and extraction. Manager 0.5 users extract MM05_Scripts and import MM05_Companion. Manager 0.6 users import the Manager ZIP. [Installation](https://github.com/$GH_REPO/blob/$GITHUB_REF_NAME/docs/INSTALLATION.md) · [Changes](https://github.com/$GH_REPO/blob/$GITHUB_REF_NAME/CHANGELOG.md)." *.zip UnitedFront-Setup.exe UnitedFront-Setup.exe.sha256 SHA256SUMS.txt
+          mkdir source
+          gh api "repos/$GH_REPO/tarball/$GITHUB_SHA" > "$RUNNER_TEMP/source.tar.gz"
+          tar -xzf "$RUNNER_TEMP/source.tar.gz" --strip-components=1 -C source
+          cp source/RELEASE.md .
+          (cd source && zip -qr "../UnitedFront-$GITHUB_REF_NAME-Source.zip" .)
+          sha256sum *.zip UnitedFront-Setup.exe UnitedFront-Setup.exe.sha256 RELEASE.md > SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease --title "UnitedFront $GITHUB_REF_NAME" --notes-file RELEASE.md *.zip UnitedFront-Setup.exe UnitedFront-Setup.exe.sha256 RELEASE.md SHA256SUMS.txt
