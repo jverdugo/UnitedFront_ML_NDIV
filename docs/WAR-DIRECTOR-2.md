@@ -46,7 +46,7 @@ Fresh boards with at least two offers include multiple ranks. Five or more guara
 | A | 14 | 210 | 680 |
 | S | 15 | 240 | 800 |
 
-Native mission endings, optional extraction and objective-specific rules still apply. Below 50% control, eligible low-rank attacks use reconnaissance or raid objectives. Scout three waypoints and survive ten minutes on a recon run. On a raid, destroy the designated group and reach the flight quota. Supply assignments and installation defenses remain available.
+Native mission endings, optional extraction and objective-specific rules still apply. Below 50% control, eligible low-rank attacks use reconnaissance or raid objectives. Survive ten minutes on a recon run and complete any active rear defense. The three waypoints and extraction are optional for every generated mission. On a raid, destroy the designated group and reach the flight quota. Supply assignments and installation defenses remain available.
 
 A full S victory recovers up to four campaign ammunition units before costs, scaled by participation. Only supply victories extend convoy coverage. Check the accepted operation in F9 for the supporting depot, local ammunition and fuel committed, and any fuel drawn from HQ.
 
@@ -55,7 +55,7 @@ A full S victory recovers up to four campaign ammunition units before costs, sca
 To win, keep HQ alive, hold the required sectors and secure **at least one SUPPLY victory**. Check **F9 → Campaign** for convoy coverage and the victory objective. Rei marks eligible escorts and supply defenses with **SUPPLY**. A normal victory secures the route once per sortie, regardless of the wing size. Cargo and combat credit still scale with participation. A defeat or pyrrhic victory gives no extension.
 
 - You start with four days to secure a convoy. A victory adds seven days, up to fourteen days of remaining coverage including today. An overdue convoy starts a fresh seven days. For example, a win on day one covers the front through day eleven.
-- On an active front, keep coverage through the victory check. At three days remaining or less, or before the first success, the director provides a supply operation when an eligible sector is available. A last-day success counts.
+- On an active front, keep coverage through the victory check. Every active board with an available sector offers at least one **SUPPLY** operation, even at fourteen days of coverage. If only raids remain, one defense earns delivery credit. A last-day success counts.
 - When no non-raid sector has at least 1,000 BETA, the clock pauses. A quiet front still requires a prior supply victory. Secure a convoy before eliminating the last major contact.
 - Once overdue, routine deliveries target one day of stock. Automatic control gains stop. Permanent sectors lose at least one control point per day. From the fifth overdue day, sectors with fighting or no supply link lose an additional point. From the eleventh, every permanent sector loses another point. Larger combat losses still apply. A successful convoy stops this pressure without restoring lost territory.
 - An existing campaign gets the opening window once when upgraded. Previous successful escorts in its history count toward the first victory. Reloading cannot reset coverage.

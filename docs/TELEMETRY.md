@@ -8,6 +8,10 @@ On Windows choose **Start-singleplayer.bat** for full solo impact or **Start-mul
 
 Each interval adds one JSON object to `telemetry/<mode>-YYYY-MM-DD.jsonl` under UF_STATE. Windows defaults to `%LOCALAPPDATA%\UnitedFront`. The Linux guide uses `/var/lib/unitedfront`. Dates and timestamps are UTC. The director writes a partial interval on graceful shutdown. A crash can lose the unfinished interval. A failed write reports a warning and skips that sample. Archive or delete older logs manually. No automatic upload or retention policy is enabled.
 
+## Squadron visibility
+
+Each interval reports `counts.squadron_hides`, `counts.squadron_restores` and `counts.squadron_hiding_players`. A pilot who hides two squadrons and restores one in the same interval contributes two hides, one restore and one distinct pilot. A pilot can count again in a later interval. These best-effort reports measure actions, so subtracting restores from hides cannot tell you how many squadrons are currently hidden. The client sends no target squadron ID or name. The hide list stays on the player’s device.
+
 ## Interpretation
 
 - **seconds, day, shutdown** give actual sample duration, ending war day and partial shutdown flag. A sample may cross a war day or rotation.

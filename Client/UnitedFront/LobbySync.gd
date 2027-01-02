@@ -22,6 +22,106 @@ func setup(host):
 	game=host
 	if FileAccess.file_exists(PREF): automatic=FileAccess.get_file_as_string(PREF).strip_edges()!="0"
 
+# Independent of Director teams and auto-follow. Only the opt-out bit crosses
+# the lobby. Keep this handshake across F7 reconnects to the same NDIV wing.
+enum Wing { CLEAR, CHECKING, MIXED }
+var wing_state=Wing.CLEAR
+var wing_peer
+var wing_members=PackedInt32Array()
+var modes={}
+var opt_out_required=false
+var last_mode=null
+var next_mode=0
+var last_reply=0
+
+func wing_warning():
+	if wing_state==Wing.MIXED: return "mixedWing"
+	if wing_state==Wing.CHECKING: return "checkingWing"
+	return ""
+
+func set_wing_state(value):
+	if wing_state==value: return
+	wing_state=value
+	hide_tracking()
+	next_display=0
+	game.wing_changed(wing_warning())
+
+func resolve_modes(members):
+	var practice=game.practice
+	var war=not practice
+	var waiting=false
+	for id in members:
+		if not modes.has(id):
+			waiting=true
+		elif modes[id]: practice=true
+		else: war=true
+	if practice and war: opt_out_required=true
+	if not waiting and not war: opt_out_required=false
+	if opt_out_required: return Wing.MIXED
+	return Wing.CHECKING if waiting else Wing.CLEAR
+
+func publish_modes(force=false):
+	var state=resolve_modes(wing_members)
+	if force or state!=wing_state:
+		set_wing_state(state)
+		wing_status.rpc(state,game.practice)
+
+@rpc("any_peer","call_remote","reliable")
+func pilot_mode(opted_out:bool):
+	var id=multiplayer.get_remote_sender_id()
+	if not multiplayer.is_server() or not multiplayer.get_peers().has(id): return
+	if wing_peer!=multiplayer.multiplayer_peer or not wing_members.has(id): return
+	var changed=modes.get(id)!=opted_out
+	modes[id]=opted_out
+	if changed: publish_modes(true)
+	else: wing_status.rpc_id(id,wing_state,game.practice)
+
+@rpc("authority","call_remote","reliable")
+func wing_status(state:int,host_practice:bool):
+	if multiplayer.get_remote_sender_id()!=1 or wing_peer!=multiplayer.multiplayer_peer: return
+	if state not in [Wing.CLEAR,Wing.CHECKING,Wing.MIXED]: return
+	last_reply=Time.get_ticks_msec()
+	if state==Wing.CLEAR and host_practice!=game.practice: state=Wing.CHECKING
+	set_wing_state(state)
+
+func check_wing():
+	var live=PackedInt32Array()
+	var current=null
+	if multiplayer.has_multiplayer_peer() and multiplayer.multiplayer_peer.get_connection_status()==MultiplayerPeer.CONNECTION_CONNECTED:
+		current=multiplayer.multiplayer_peer
+		live=multiplayer.get_peers()
+		live.sort()
+	if current!=wing_peer or live.is_empty():
+		modes.clear()
+		opt_out_required=false
+		last_mode=null
+		wing_peer=current
+	if live.is_empty():
+		wing_members=live
+		set_wing_state(Wing.CLEAR)
+		return
+	var changed=live!=wing_members or last_mode!=game.practice
+	last_mode=game.practice
+	wing_members=live
+	var now=Time.get_ticks_msec()
+	if multiplayer.is_server():
+		for id in modes.keys():
+			if not live.has(id):
+				modes.erase(id)
+				opt_out_required=false
+		publish_modes(changed)
+	elif live.has(1):
+		# A synchronous map load can exceed the lobby heartbeat timeout.
+		# Keep the last verified decision on entry for the same peers and mode.
+		# A new peer, changed mode or already blocked wing still requires a reply.
+		var scene=get_tree().current_scene
+		var entering=is_instance_valid(scene) and scene.has_method("my_tsf")
+		if changed or (not entering and now-last_reply>6000):
+			if wing_state!=Wing.MIXED: set_wing_state(Wing.CHECKING)
+		if changed or now>=next_mode:
+			next_mode=now+1500
+			pilot_mode.rpc_id(1,game.practice)
+
 func set_auto(value):
 	automatic=value
 	var file=FileAccess.open(PREF,FileAccess.WRITE)
@@ -37,7 +137,7 @@ func hide_tracking():
 func show_tracking(now):
 	if now<next_display: return
 	next_display=now+250
-	if not leader or not game.online or game.world.get("mode")!="multiplayer" or game.accepted_title()=="":
+	if wing_state==Wing.CLEAR and (game.practice or not leader or not game.online or game.world.get("mode")!="multiplayer" or game.accepted_title()==""):
 		hide_tracking()
 		return
 	if not is_instance_valid(badge):
@@ -59,6 +159,13 @@ func show_tracking(now):
 		bg.content_margin_top=6
 		bg.content_margin_bottom=6
 		badge.add_theme_stylebox_override("normal",bg)
+	if wing_state!=Wing.CLEAR:
+		badge.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		badge.text=game.catalog.text(wing_warning())
+		badge.reset_size()
+		badge.add_theme_color_override("font_color",Color("ffcd78"))
+		badge.show()
+		return
 	var live=multiplayer.get_peers()
 	var total=live.size()+1
 	var count=1
@@ -108,7 +215,7 @@ func connected():
 	return true
 
 func ready_at_base():
-	return connected() and game.online and game.connections.multiplayer_base() and (game.connections.allowed() or
+	return wing_state==Wing.CLEAR and not game.practice and connected() and game.online and game.connections.multiplayer_base() and (game.connections.allowed() or
 		(leader and game.primed_at_base() and game.queue.is_empty()))
 
 func clear_team():
@@ -187,7 +294,10 @@ func update():
 		reset_session()
 	var now=Time.get_ticks_msec()
 	show_tracking(now)
-	if not game.online or not game.queue.is_empty(): return
+	if game.practice or not game.online or not game.queue.is_empty(): return
+	if wing_state!=Wing.CLEAR:
+		if wing_state==Wing.MIXED and not game.team.is_empty() and game.action=="": clear_team()
+		return
 	if not game.team.is_empty():
 		if peer==null or accepted!=game.team.code or leader!=game.team.leader:
 			clear_team()

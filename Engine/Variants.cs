@@ -31,11 +31,11 @@ sealed partial class Generator {
     }
     // Predict composition from the very same settings used for dispatch.
     // This copy is for projection only. It never goes to the operations folder.
-    internal object Preview(Theater picture,Plan plan,int step,string pilotKey){
+    internal object Preview(Theater picture,Plan plan,int step,string pilotKey,bool practice=false){
         var op=JsonNode.Parse(plan.body)!.AsObject();
-        if(maps[plan.map_id].@base=="black_marrow")return picture.Intel(plan);
+        if(maps[plan.map_id].@base=="black_marrow")return picture.Intel(plan,practice);
         ConfigureForces(op,plan,step,pilotKey);
-        return picture.Intel(plan with{body=op.ToJsonString()});
+        return picture.Intel(plan with{body=op.ToJsonString()},practice);
     }
     (int cycle,Pattern pattern) ConfigureForces(JsonObject op,Plan plan,int step,string pilotKey){
         var settings=op["changes"]!.AsObject();

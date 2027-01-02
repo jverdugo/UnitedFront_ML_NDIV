@@ -14,13 +14,16 @@ var world={}
 var supply_enabled=false
 # Only a connected Director can activate the temporary Xinba account.
 func read_supply_rule(board):
-	supply_enabled=board.get("player_supply",false)==true and board.get("supply") is Dictionary
+	supply_enabled=not practice and board.get("player_supply",false)==true and board.get("supply") is Dictionary
 	if not supply_enabled and draft_model!="":
 		forget_loadout()
 
 var stock_bridge
 var release_after_battle=false
 var bridge_checked=false
+
+func stock_rewards_allowed():
+	return supply_enabled and not practice and not wing_blocked and not blocked_sortie
 
 func supply_adapter():
 	if stock_bridge!=null and is_instance_valid(stock_bridge.host): return stock_bridge
@@ -34,6 +37,7 @@ func supply_adapter():
 	var bridge=load(DIR+"SupplyBridge.gd")
 	if view==null or bridge==null or not view.can_instantiate() or not bridge.can_instantiate(): return null
 	var instance=bridge.new()
+	instance.reward_policy=stock_rewards_allowed
 	if instance.attach(pilot,view): stock_bridge=instance
 	return stock_bridge
 
@@ -324,11 +328,11 @@ var unit_message=""
 
 func receive_units(value):
 	squadrons={}
-	if not value is Dictionary or not value.get("units") is Array or value.units.size()!=8: return
+	if not value is Dictionary or not value.get("units") is Array or value.units.size()<8 or value.units.size()>512: return
 	if not value.get("nickname") is String or not value.has_all(["revision","squadron"]) or typeof(value.squadron) not in [TYPE_FLOAT,TYPE_INT] or typeof(value.revision) not in [TYPE_FLOAT,TYPE_INT]: return
-	if value.squadron < -1 or value.squadron >= 8: return
+	if value.squadron < -1 or value.squadron >= value.units.size(): return
 	if not value.get("squadronless",[]) is Array: return
-	for i in 8:
+	for i in value.units.size():
 		var unit=value.units[i]
 		if not unit is Dictionary or not unit.get("members") is Array or not unit.get("stats") is Dictionary or not unit.get("name") is String: return
 		if typeof(unit.get("id")) not in [TYPE_FLOAT,TYPE_INT] or unit.id!=i or not unit.get("last_crew") is Array: return
@@ -345,7 +349,7 @@ func receive_units(value):
 	squadrons=value
 
 func edit_units(change):
-	if not online or squadrons.is_empty() or not connections.allowed() or world.get("phase")!="active": return
+	if practice or not online or squadrons.is_empty() or not connections.allowed() or world.get("phase")!="active": return
 	change.war=world.campaign
 	unit_message="unitSaving"
 	enqueue("squadron","/v1/squadron",HTTPClient.METHOD_POST,change)
@@ -416,6 +420,11 @@ func pause_connection():
 	connections.show_status("disconnected")
 var extensions=[]
 var config={}
+var practice=false
+const PRACTICE_BOARD="/v1/practice/board"
+
+func board_path():
+	return PRACTICE_BOARD if practice else "/v1/board"
 var pulse:HTTPRequest
 var next_pulse=0
 var failures=0
@@ -628,6 +637,7 @@ func connect_service():
 		config.erase("invite")
 		if entry is Dictionary and entry.get("url","")==config.url and entry.get("token_file","") is String:
 			config.token_file=entry.get("token_file","")
+	practice=config.get("practice",false)==true
 	var url=config.get("url","")
 	if not valid_url(url,config.get("lan",false)) or (config.get("lan",false) and (config.get("token_file","")!="" or not str(config.get("invite","")).begins_with("lan."))):
 		config={"url":"http://127.0.0.1:5088"}
@@ -704,7 +714,7 @@ func board_node_added(node):
 		start_stock_draft()
 		if stock_bridge!=null and stock_bridge.active():
 			stock_bridge.check_launch()
-	if stock_bounties!=null and (supply_enabled or not team.is_empty()) and node.get_script()!=null:
+	if stock_bounties!=null and stock_rewards_allowed() and node.get_script()!=null:
 		stock_bounties.watch(node)
 	if node is Node3D and node.get_script()!=null:
 		var actor=node.get_script().resource_path.get_file().get_basename()
@@ -727,7 +737,7 @@ func current_board():
 	return scene.get("board") if is_instance_valid(scene) and scene.scene_file_path=="res://scenes/chibi_lobby.tscn" else null
 
 func accepted_title():
-	if not online or plans.is_empty() or Time.get_ticks_msec()>=board_limit: return ""
+	if wing_blocked or not online or plans.is_empty() or Time.get_ticks_msec()>=board_limit: return ""
 	return plans.values().front().title
 
 func open_front_orders():
@@ -877,6 +887,7 @@ func switch_host(profile,credential,data):
 	action=""
 	paused_by_user=false
 	config=profile
+	practice=profile.get("practice",false)==true
 	token=credential
 	rev=""
 	world={}
@@ -996,10 +1007,13 @@ func valid_action(a):
 		if not a.get(k) is bool: return false
 	return a.has("order") and (a.order==null or a.order is String)
 
-func valid_board(data):
+func valid_board(data,expect_practice=practice):
+	if data.get("practice",false)!=expect_practice: return false
+	if expect_practice and (data.get("squadrons")!=null or data.get("team")!=null or data.get("mine",[])!=[]): return false
 	if not data.get("server_id") is String or data.server_id.length()!=32 or typeof(data.get("offer_seconds")) not in [TYPE_FLOAT,TYPE_INT]: return false
 	if not data.has_all(["world","plans","spec","maps","rev","remaining","forecasts","busy"]): return false
 	if not data.world is Dictionary or not data.spec is Dictionary or not data.maps is Dictionary or not data.plans is Dictionary: return false
+	if expect_practice and (data.world.get("player_supply")!=false or data.world.get("supply")!=null): return false
 	if not data.forecasts is Array or not data.busy is Array or not data.rev is String or typeof(data.remaining) not in [TYPE_INT,TYPE_FLOAT]: return false
 	if not data.world.has_all(["nodes","campaign","day","turn","stock","front","calendar","player_node","reports","history","held","totals","outcome","played","discarded"]): return false
 	if not data.world.nodes is Dictionary or data.world.nodes.size()<2 or data.world.nodes.size()>40: return false
@@ -1015,6 +1029,7 @@ func valid_board(data):
 	for k in data.briefings:
 		var intel=data.briefings[k]
 		if not intel is Dictionary or not intel.has_all(["node","mission_id","priority","rank","kind","enemy","confidence","npc","mbt"]): return false
+		if expect_practice and (intel.get("metal_available",false) or intel.get("metal_cloud",false)): return false
 		if not intel.rank is String or not intel.kind is String: return false
 		if intel.get("task","") not in ["","reconRun","strikeRaid"]: return false
 		if intel.has("seconds") and not whole_number(intel.seconds): return false
@@ -1048,6 +1063,8 @@ func valid_board(data):
 		if p.day!=data.get("offer_day",data.world.day) or p.deadline!=data.get("offer_deadline"): return false
 		var op=decode_board(p.body.to_utf8_buffer())
 		if not op.get("_uf") is Dictionary or not whole_number(op.get("seed")) or not op.get("grade") is String: return false
+		if op._uf.get("practice",false)!=expect_practice: return false
+		if expect_practice and (op._uf.get("metal_cloud",false) or p.get("issue")!=null or p.get("cost")!=0): return false
 		if not whole_number(op._uf.get("day")) or not whole_number(op._uf.get("expires_at")): return false
 		if op.get("title")!=p.title or op._uf.get("mission")!=p.mission_id or op._uf.get("campaign")!=data.world.campaign: return false
 		if op._uf.get("issuer")!="united-front-service" or op._uf.get("server_id")!=data.server_id or op._uf.get("war_id")!=data.war_id: return false
@@ -1083,7 +1100,36 @@ func valid_board(data):
 		p.op=op
 	return true
 
+var wing_blocked=false
+var blocked_sortie=false
+
+func provision_job(job):
+	return job[0]=="accept" or (job[0]=="team" and decode_board(job[3].to_utf8_buffer()).get("action")!="leave")
+
+func wing_changed(warning):
+	wing_blocked=warning!=""
+	if in_battle or pending!="": return
+	rev=""
+	timer=0
+	dispatch_note=catalog.text(warning) if wing_blocked else ""
+	if wing_blocked:
+		if atlas!=null: atlas.metal_request=""
+		# Preserve the job already on the wire so response() pops the right one.
+		for i in range(queue.size()-1,-1,-1):
+			if i==0 and action!="" and action!="board": continue
+			var job=queue[i]
+			if provision_job(job):
+				queue.remove_at(i)
+		if warning=="mixedWing":
+			if primed_at_base(): trace.reset()
+			if not plans.is_empty(): sync_files({})
+	if is_instance_valid(panel): panel.queue_redraw()
+
 func accept_operation(k,metal_cloud=false):
+	if is_instance_valid(lobby) and lobby.is_inside_tree(): lobby.check_wing()
+	if wing_blocked:
+		dispatch_note=catalog.text(lobby.wing_warning())
+		return
 	if not online or not briefings.has(k) or Time.get_ticks_msec()>=board_limit: return
 	if action=="accept": return
 	if in_battle or pending!="" or own_flight!="":
@@ -1093,6 +1139,10 @@ func accept_operation(k,metal_cloud=false):
 		dispatch_note=catalog.text("reiPending")
 		return
 	dispatch_note=catalog.text("reiRequest")
+	if practice:
+		var id=Crypto.new().generate_random_bytes(16).hex_encode()
+		enqueue("accept",PRACTICE_BOARD+"?mission="+briefings[k].mission_id.uri_encode()+"&request="+id,HTTPClient.METHOD_GET,null)
+		return
 	enqueue("accept","/v1/accept",HTTPClient.METHOD_POST,{"mission_id":briefings[k].mission_id,"metal_cloud":metal_cloud,"request_id":Crypto.new().generate_random_bytes(16).hex_encode()})
 
 func disconnected():
@@ -1126,7 +1176,13 @@ func disconnected():
 
 func send(kind,path,method,payload=""):
 	action=kind
-	if http.request(config.url+path,[connections.VERSION_HEADER,"Authorization: Bearer "+token,"Content-Type: application/json"],method,payload)!=OK:
+	var headers=[connections.VERSION_HEADER,"Authorization: Bearer "+token,"Content-Type: application/json"]
+	if practice:
+		if method!=HTTPClient.METHOD_GET or path.get_slice("?",0)!=PRACTICE_BOARD or payload!="":
+			action=""
+			return
+		headers.append("X-UF-Mode: practice")
+	if http.request(config.url+path,headers,method,payload)!=OK:
 		action=""
 		disconnected()
 
@@ -1168,12 +1224,27 @@ func response(result,code,_headers,body):
 	if kind=="squadron":
 		if code==200:
 			receive_units(decode_board(body))
+			var edit=decode_board(completed[3].to_utf8_buffer())
+			if atlas!=null and not squadrons.is_empty() and edit.has("patch_for") and atlas.editing_patch==edit.patch_for:
+				atlas.end_patch_edit()
+			if atlas!=null and not squadrons.is_empty() and edit.has("create"):
+				atlas.unit_name.clear()
+				atlas.clear_patch()
+				atlas.show_membership()
 			unit_feedback("unitSaved" if not squadrons.is_empty() else "unitFailed")
 			timer=poll_delay()
 			connections.availability_changed()
 			return
-		var reason=decode_board(body).get("error","")
-		unit_feedback(reason if reason in ["nickname_invalid","nickname_taken","flight_active","war_closed","roster_full"] else "unitFailed")
+		var conflict=decode_board(body)
+		var reason=conflict.get("error","")
+		if code==409 and reason=="squadron_full":
+			if conflict.has("squadrons"): receive_units(conflict.squadrons)
+			if not squadrons.is_empty(): squadrons.can_create=false
+			unit_feedback("squadron_full")
+			timer=0
+			connections.availability_changed()
+			return
+		unit_feedback(reason if reason in ["patch_owner","patch_invalid","squadron_invalid","squadron_taken","squadron_full","nickname_invalid","nickname_taken","flight_active","war_closed","roster_full"] else "unitFailed")
 	if code<200 or code>=300:
 		if kind=="supply":
 			fit_status="holdRetry"
@@ -1239,7 +1310,7 @@ func response(result,code,_headers,body):
 		online=true
 		if not unchanged:
 			apply_board(data)
-			if kind=="accept":
+			if kind=="accept" and not wing_blocked:
 				dispatch_note=catalog.text("reiConflict")
 				if not plans.is_empty():
 					dispatch_note=catalog.text("reiBoard")
@@ -1267,11 +1338,11 @@ func response(result,code,_headers,body):
 	connections.availability_changed()
 
 func apply_board(data):
-	read_health(data.get("specialHp"))
+	read_health(null if practice else data.get("specialHp"))
 	receive_units(data.get("squadrons"))
 	var mine=data.get("mine",[])
 	own_flight=mine[0] if mine is Array and mine.size()==1 and mine[0] is String and mine[0].length()==32 and mine[0].is_valid_hex_number(false) else ""
-	var offers=data.plans.duplicate()
+	var offers={} if wing_blocked else data.plans.duplicate()
 	timeout_seconds=clampi(int(data.get("timeout_seconds",5400)),60,86400)
 	board_limit=Time.get_ticks_msec()+int(data.offer_seconds*1000)
 	if data.offer_seconds<=0: offers.clear()
@@ -1320,6 +1391,8 @@ func apply_board(data):
 		if atlas!=null:
 			panel.draw.disconnect(atlas.render)
 			atlas.sheet.queue_free()
+			atlas.unit_name.queue_free()
+			atlas.unit_search.queue_free()
 		else: panel=probe.attach()
 		catalog.update_calendar(self)
 		atlas=load("res://UnitedFront/Atlas.gd").new()
@@ -1420,13 +1493,14 @@ func receipt_path():
 	return "user://uf_result_"+(director.server_id+"|"+director.campaign).sha256_text()+".json"
 
 func restore_receipt():
-	if own_flight=="" or not queue.is_empty() or in_battle: return
+	if practice or own_flight=="" or not queue.is_empty() or in_battle: return
 	var saved=read_json(receipt_path())
 	if saved.get("sortie_id")!=own_flight or not saved.has_all(["mission_id","file_hash","win","flight_kills"]): return
 	enqueue("result","/v1/result",HTTPClient.METHOD_POST,saved)
 	print("UnitedFront resuming pending debrief")
 
 func enqueue(kind,path,method,data):
+	if practice and (kind!="accept" or method!=HTTPClient.METHOD_GET): return
 	if kind=="result" and data!=null and director!=null and director.server_id!="":
 		var file=FileAccess.open(receipt_path(),FileAccess.WRITE)
 		if file:
@@ -1446,7 +1520,11 @@ func _process(dt):
 	if release_after_battle and stock_bridge!=null and is_instance_valid(stock_bridge.host) and not stock_bridge.host.combat:
 		release_after_battle=false
 		stock_bridge.uf_supply_clear()
-	if not enabled or paused_by_user: return
+	if not enabled: return
+	if not in_battle:
+		lobby.check_wing()
+		if paused_by_user and wing_blocked: lobby.show_tracking(Time.get_ticks_msec())
+	if paused_by_user: return
 	if online and supply_enabled and world.get("supply") is Dictionary and supply_adapter()!=null and not in_battle and pending=="" and (trace.report.is_empty() or primed_at_base()):
 		var current_scene=get_tree().current_scene
 		update_stock_editor(is_instance_valid(current_scene) and current_scene.scene_file_path=="res://menu.tscn")
@@ -1457,7 +1535,7 @@ func _process(dt):
 				loadout_changed()
 			sync_loadout()
 	timer-=dt
-	trace.drain(plans)
+	trace.drain(plans,practice and multiplayer.has_multiplayer_peer() and not multiplayer.is_server())
 	# A stock-only reply did not update the mission board. Require a full board afterward.
 	if stock_revision_only and trace.report.is_empty():
 		stock_revision_only=false
@@ -1485,17 +1563,18 @@ func _process(dt):
 		lobby.update()
 	if combat:
 		lobby.hide_tracking()
+		if not in_battle: blocked_sortie=wing_blocked
 		if not in_battle and hosted(): next_pulse=now+traffic_rng.randi_range(60000,75000)
 		in_battle=true
 		var deployed=(pending!="" and pending!=rejected) or (not team.is_empty() and not team.leader)
-		if deployed and (online or auto_connect) and now>=retry_at and now>=next_pulse and token!="" and world.get("mode","")=="multiplayer":
+		if not practice and not blocked_sortie and deployed and (online or auto_connect) and now>=retry_at and now>=next_pulse and token!="" and world.get("mode","")=="multiplayer":
 			next_pulse=now+(traffic_rng.randi_range(60000,75000) if hosted() else 30000)
 			pulse.request(config.url+"/v1/presence",[connections.VERSION_HEADER,"Authorization: Bearer "+token],HTTPClient.METHOD_POST)
 		var net=get_node_or_null("/root/Net")
 		var remote=net!=null and net.has_method("online") and net.online()
 		balance_spawns(sc,r,remote,net)
-		if stock_bounties!=null: stock_bounties.update(sc,r)
-		var can_claim=team.get("leader",true) and (not remote or (net.has_method("is_host") and net.is_host()))
+		if stock_bounties!=null and stock_rewards_allowed(): stock_bounties.update(sc,r)
+		var can_claim=not practice and not blocked_sortie and team.get("leader",true) and (not remote or (net.has_method("is_host") and net.is_host()))
 		if not r.is_empty() and not r.watch and pending=="" and can_claim:
 			claim_limit=now+timeout_seconds*1000
 			pending=r.sortie_id
@@ -1535,6 +1614,7 @@ func _process(dt):
 		try_debrief(r,now)
 	elif in_battle and is_instance_valid(sc) and sc.scene_file_path in ["res://menu.tscn","res://scenes/chibi_lobby.tscn"]:
 		in_battle=false
+		blocked_sortie=false
 		if supply_enabled:
 			forget_loadout()
 			release_after_battle=true
@@ -1576,10 +1656,13 @@ func _process(dt):
 			return
 	if not queue.is_empty():
 		var job=queue[0]
+		if wing_blocked and provision_job(job):
+			queue.pop_front()
+			return
 		send(job[0],job[1],job[2],job[3])
 	elif not in_battle and (trace.report.is_empty() or ((supply_enabled or team.get("leader",false)) and primed_at_base())):
 		timer=poll_delay()
-		send("board","/v1/board?known="+rev+"&roster="+str(int(squadrons.get("revision",-1))),HTTPClient.METHOD_GET)
+		send("board",board_path()+"?known="+rev+("" if practice else "&roster="+str(int(squadrons.get("revision",-1)))),HTTPClient.METHOD_GET)
 
 
 # Send while the host is still reading results. Allow late HUD rows to settle.

@@ -336,6 +336,8 @@ func setup(host):
 	sheet.size=MAP.size
 	panel.add_child(sheet)
 	sheet.draw.connect(draw_sheet)
+	setup_unit_controls()
+	load_visibility()
 	font.font_names=PackedStringArray(["Bahnschrift","Yu Gothic","MS Gothic"])
 	pilot_font.font_names=font.font_names
 	pilot_font.font_weight=700
@@ -433,10 +435,324 @@ var roster_open=false
 var unit_index=0
 const SWITCH=Rect2(31,29,292,40)
 const FREE_PILOTS=Rect2(510,89,320,38)
-const GO_NODE=Rect2(1260,153,292,40)
+const GO_NODE=Rect2(1196,153,175,44)
+const VISIBILITY_BOX=Rect2(1380,153,191,44)
+var hidden_units={}
+var visibility_file=""
+var visibility_pending=0
+
+func load_visibility():
+	var scope=(g.director.server_id+"|"+g.token).sha256_text()
+	visibility_file="user://uf_squadron_visibility_"+scope+".json"
+	hidden_units.clear()
+	var saved=g.read_json(visibility_file)
+	if saved.get("war")!=g.world.campaign or not saved.get("ids") is Array: return
+	for id in saved.ids:
+		if typeof(id) in [TYPE_FLOAT,TYPE_INT] and id>=0 and id<512: hidden_units[int(id)]=true
+
+func unit_title(unit):
+	return "■■■■■■" if hidden_units.has(int(unit.id)) else unit.name
+
+func report_visibility(hidden):
+	if not g.squadrons.get("visibility_metrics",false) or not g.online or g.practice or g.token=="" or visibility_pending>=4: return
+	# Best-effort analytics have no effect on the gameplay request queue.
+	var report=HTTPRequest.new()
+	report.max_redirects=0
+	report.body_size_limit=1024
+	report.timeout=5
+	unit_search.add_child(report)
+	visibility_pending+=1
+	report.request_completed.connect(func(_result,_code,_headers,_body):
+		visibility_pending-=1
+		report.queue_free())
+	var url=g.config.url+"/v1/squadron/visibility?hidden="+("true" if hidden else "false")
+	if report.request(url,[g.connections.VERSION_HEADER,"Authorization: Bearer "+g.token],HTTPClient.METHOD_POST)!=OK:
+		visibility_pending-=1
+		report.queue_free()
+
+func toggle_visibility(id):
+	if id<0 or id>=g.squadrons.units.size(): return
+	var hide=not hidden_units.has(id)
+	if hide:
+		hidden_units[id]=true
+		if editing_patch==id: end_patch_edit()
+		patch_cache.erase(id)
+	else:
+		hidden_units.erase(id)
+		patch_retry=0
+	g.unit_message="unitHidden" if hide else "unitShown"
+	var file=FileAccess.open(visibility_file,FileAccess.WRITE)
+	if file:
+		file.store_string(JSON.stringify({"war":g.world.campaign,"ids":hidden_units.keys()}))
+		file.close()
+	else: g.unit_message="unitHideTemporary"
+	report_visibility(hide)
+	first_unit_row=0 if not unit_search.text.is_empty() else first_unit_row
+	build_rows()
+	panel.queue_redraw()
+
+const NAME_BOX=Rect2(40,840,592,60)
+const REVIEW_BOX=Rect2(1248,840,312,60)
+const CONFIRM_BOX=Rect2(960,840,264,60)
+const UNIT_ROWS=4
+const UNIT_TRACK=Rect2(1162,165,18,560)
+var unit_name=LineEdit.new()
+var proposed=""
+var first_unit_row=0
+var scrolling_units=false
+
+const SEARCH_BOX=Rect2(844,86,312,43)
+const PATCH_BOX=Rect2(654,840,206,60)
+const CLEAR_PATCH=Rect2(1172,844,52,52)
+const PATCH_BYTES=96*96*4
+const LEGACY_PATCH_BYTES=48*48*4
+var unit_search=LineEdit.new()
+var unit_matches=[]
+var patch_dialog:FileDialog
+var patch_request:HTTPRequest
+var patch_retry=0
+var patch_cache={}
+var patch_versions={}
+var editing_patch=-1
+var creation_draft=[]
+const CANCEL_PATCH=Rect2(40,840,264,60)
+var patch_size=0
+var patch_error=""
+var patch_pixels=PackedByteArray()
+var patch_preview:Texture2D
+
+func setup_unit_controls():
+	for field in [unit_name,unit_search]:
+		field.hide()
+		field.max_length=28
+		field.add_theme_font_override("font",font)
+		field.add_theme_font_size_override("font_size",21)
+		field.add_theme_color_override("font_color",IVORY)
+		field.add_theme_color_override("caret_color",BRIGHT[1])
+		panel.add_child(field)
+	unit_name.size=NAME_BOX.size
+	unit_search.size=SEARCH_BOX.size
+	unit_search.clear_button_enabled=true
+	unit_search.text_changed.connect(search_units)
+	patch_dialog=FileDialog.new()
+	patch_dialog.access=FileDialog.ACCESS_FILESYSTEM
+	patch_dialog.file_mode=FileDialog.FILE_MODE_OPEN_FILE
+	patch_dialog.filters=PackedStringArray(["*.png ; PNG"])
+	patch_dialog.use_native_dialog=true
+	unit_search.add_child(patch_dialog)
+	patch_dialog.file_selected.connect(select_patch)
+	patch_request=HTTPRequest.new()
+	patch_request.max_redirects=0
+	patch_request.timeout=8
+	patch_request.body_size_limit=6*49152+1024
+	unit_search.add_child(patch_request)
+	patch_request.request_completed.connect(patches_received)
+
+func search_units(_query=""):
+	first_unit_row=0
+	refresh_matches()
+	panel.queue_redraw()
+
+func refresh_matches():
+	unit_matches.clear()
+	var query=unit_search.text.strip_edges()
+	var number=query.trim_prefix("#")
+	for unit in g.squadrons.get("units",[]):
+		var id=int(unit.id)
+		if number.is_valid_int() and int(number)==id+1:
+			unit_matches.push_front(id)
+		elif query=="" or unit_title(unit).findn(query)>=0:
+			unit_matches.append(id)
+
+func clear_patch():
+	patch_preview=null
+	patch_error=""
+	patch_size=0
+	patch_pixels=PackedByteArray()
+	panel.queue_redraw()
+
+func patch_limit_kb():
+	var limit=g.squadrons.get("max_png_kb",64)
+	return clampi(int(limit),1,1024) if typeof(limit) in [TYPE_INT,TYPE_FLOAT] else 64
+
+func patch_edge():
+	match int(g.squadrons.get("patch_bytes",0)):
+		PATCH_BYTES: return 96
+		LEGACY_PATCH_BYTES: return 48
+	return 0
+
+func patch_size_label():
+	return "%.2f / %d KB"%[ceilf(patch_size*100.0/1024.0)/100.0,patch_limit_kb()]
+
+func select_patch(path):
+	clear_patch()
+	patch_error="patch_invalid"
+	g.unit_message=patch_error
+	var file=FileAccess.open(path,FileAccess.READ)
+	if not file: return
+	patch_size=file.get_length()
+	if patch_size>patch_limit_kb()*1024:
+		patch_error="patchLarge"
+		g.unit_message=patch_error
+		return
+	if patch_size<33: return
+	var data=file.get_buffer(patch_size)
+	if data.size()!=patch_size or data.slice(0,16).hex_encode()!="89504e470d0a1a0a0000000d49484452": return
+	# Bound dimensions before asking the PNG decoder to allocate pixels.
+	for offset in [16,20]:
+		var dimension=data[offset]*16777216+data[offset+1]*65536+data[offset+2]*256+data[offset+3]
+		if dimension<1 or dimension>1024: return
+	var source=Image.new()
+	if source.load_png_from_buffer(data)!=OK: return
+	source.convert(Image.FORMAT_RGBA8)
+	var edge=patch_edge()
+	if edge==0: return
+	var ratio=float(edge)/maxi(source.get_width(),source.get_height())
+	source.resize(maxi(1,roundi(source.get_width()*ratio)),maxi(1,roundi(source.get_height()*ratio)),Image.INTERPOLATE_LANCZOS)
+	var square=Image.create(edge,edge,false,Image.FORMAT_RGBA8)
+	square.fill(Color.TRANSPARENT)
+	square.blit_rect(source,Rect2i(Vector2i.ZERO,source.get_size()),(square.get_size()-source.get_size())/2)
+	patch_pixels=square.get_data()
+	patch_preview=ImageTexture.create_from_image(square)
+	patch_error=""
+	g.unit_message=""
+
+func can_edit_patch(id):
+	return id>=0 and not hidden_units.has(id) and id<g.squadrons.units.size() and g.squadrons.units[id].get("can_edit_patch",false)==true
+
+func edit_patch_box(id):
+	return Rect2(unit_card(id).position+Vector2(373,89),Vector2(161,36))
+
+func begin_patch_edit(id):
+	if not can_edit_patch(id): return
+	if editing_patch<0:
+		creation_draft=[patch_preview,patch_pixels,patch_size,patch_error]
+	editing_patch=id
+	proposed=""
+	unit_name.release_focus()
+	clear_patch()
+	g.unit_message=""
+
+func end_patch_edit():
+	if editing_patch<0: return
+	editing_patch=-1
+	patch_preview=creation_draft[0]
+	patch_pixels=creation_draft[1]
+	patch_size=creation_draft[2]
+	patch_error=creation_draft[3]
+	creation_draft=[]
+	g.unit_message=""
+	panel.queue_redraw()
+
+func refresh_patch_versions():
+	for unit in g.squadrons.units:
+		var id=int(unit.id)
+		var version=unit.get("patch_revision",0)
+		if patch_versions.get(id,0)!=version:
+			patch_versions[id]=version
+			patch_cache.erase(id)
+			# An earlier download may still contain the old image.
+			if patch_request!=null: patch_request.cancel_request()
+			patch_retry=0
+	if editing_patch>=0 and not can_edit_patch(editing_patch): end_patch_edit()
+
+func fetch_patches():
+	if patch_request==null or Time.get_ticks_msec()<patch_retry or patch_request.get_http_client_status()!=HTTPClient.STATUS_DISCONNECTED: return
+	var query=""
+	var count=0
+	for id in visible_units():
+		if not hidden_units.has(id) and g.squadrons.units[id].get("has_patch",false) and not patch_cache.has(id):
+			query+="&ids="+str(id)
+			count+=1
+			if count==6: break # Remaining visible patches load on the next redraw.
+	if query=="" or g.practice or not g.online or g.token=="": return
+	var url=g.config.url+"/v1/squadron/patches?war="+g.world.campaign.uri_encode()+query
+	patch_retry=Time.get_ticks_msec()+10000
+	patch_request.request(url,[g.connections.VERSION_HEADER,"Authorization: Bearer "+g.token])
+
+func patches_received(result,code,_headers,body):
+	if result!=HTTPRequest.RESULT_SUCCESS or code!=200: return
+	var received=g.decode_board(body)
+	var added=false
+	for key in received:
+		if not key.is_valid_int() or not received[key] is String or received[key].length() not in [12288,49152]: continue
+		if hidden_units.has(int(key)): continue
+		var pixels=Marshalls.base64_to_raw(received[key])
+		if pixels.size() not in [LEGACY_PATCH_BYTES,PATCH_BYTES]: continue
+		var edge=96 if pixels.size()==PATCH_BYTES else 48
+		var picture=Image.create_from_data(edge,edge,false,Image.FORMAT_RGBA8,pixels)
+		patch_cache[int(key)]=ImageTexture.create_from_image(picture)
+		added=true
+	if added:
+		patch_retry=0
+		panel.queue_redraw()
+
+func form_button(rect,caption,color,ink=SEA):
+	panel.draw_rect(rect,color)
+	label(rect.position.x+6,rect.position.y+rect.size.y/2+8,caption,22,ink,rect.size.x-12,1)
+
+func creation_available():
+	var board=g.squadrons
+	return board.get("can_create",false)==true and board.units.size()<int(board.get("max_squadrons",513))
+
+func draw_unit_form():
+	var board=g.squadrons
+	box(16,750,1568,194,Color("14172d"))
+	box(16,750,1568,44,INK)
+	rule(16,750,1584,750)
+	rule(16,794,1584,794)
+	label(40,825,t("unitWarEnd"),21,BRIGHT[2],1520)
+	label(40,931,t("patch_owner"),19,BRIGHT[1],1520,1)
+	if editing_patch>=0:
+		var target=board.units[editing_patch]
+		label(40,780,t("patchChange" if target.has_patch else "patchAdd")+"   ·   %02d  "%[editing_patch+1]+unit_title(target),24,IVORY,1520)
+		draw_patch_controls()
+		form_button(CANCEL_PATCH,t("patchCancel"),SUB)
+		form_button(REVIEW_BOX,t("patchSave"),GREEN if patch_preview!=null else SUB)
+		return
+	if not creation_available():
+		label(40,780,t("tsfUnits"),24,IVORY,500)
+		label(40,878,t("squadron_full" if board.has("can_create") else "unitUpgrade"),23,IVORY,1520,1)
+		return
+	label(40,780,t("unitCreate"),24,IVORY,500)
+	label(550,779,t("unitPermanent"),20,IVORY,1010,2)
+	draw_patch_controls()
+	if proposed=="":
+		unit_name.position=origin+NAME_BOX.position*scale_ui
+		unit_name.scale=Vector2.ONE*scale_ui
+		unit_name.placeholder_text=t("unitPlaceholder")
+	else:
+		label(NAME_BOX.position.x,878,proposed,24,IVORY,NAME_BOX.size.x)
+		form_button(CONFIRM_BOX,t("unitConfirm"),GREEN)
+	form_button(REVIEW_BOX,t("unitReview" if proposed=="" else "unitCancel"),BRIGHT[1] if proposed=="" else SUB)
+
+func draw_patch_controls():
+	if patch_edge()==0: return
+	if proposed=="":
+		form_button(PATCH_BOX,t("patchChoose"),Color("30354b"),IVORY)
+	if patch_preview:
+		panel.draw_texture_rect(patch_preview,Rect2(880 if proposed=="" else 654,842,56,56),false)
+	var invalid=patch_error!=""
+	label(950 if proposed=="" else 720,878,patch_size_label(),20,BRIGHT[3] if invalid else SUB,210,1)
+	if proposed=="" and (invalid or patch_preview!=null):
+		form_button(CLEAR_PATCH,"×",Color("30354b"),IVORY)
+
+func last_unit_row():
+	return maxi(0,ceili(unit_matches.size()/2.0)-UNIT_ROWS)
+
+func visible_units():
+	return unit_matches.slice(first_unit_row*2,(first_unit_row+UNIT_ROWS)*2)
+
+func show_membership():
+	unit_search.clear()
+	refresh_matches()
+	unit_index=int(g.squadrons.squadron) if g.squadrons.has("squadronless") else maxi(0,int(g.squadrons.squadron))
+	first_unit_row=clampi(floori(unit_index/2.0)-1,0,last_unit_row())
+	page=0
 
 func unit_card(i):
-	return Rect2(36+568*(i%2),165+143*floori(i/2.0),552,131)
+	var slot=unit_matches.find(i)-first_unit_row*2
+	return Rect2(36+568*(slot%2),165+143*floori(slot/2.0),552,131)
 
 func unit_join(i):
 	return Rect2(unit_card(i).position+Vector2(476,15),Vector2(60,54))
@@ -466,7 +782,7 @@ func roster_rows():
 	else:
 		var unit=g.squadrons.units[unit_index]
 		members=unit.members
-		rows.append([unit.name,null,IVORY])
+		rows.append([unit_title(unit),null,IVORY])
 		row("engagements",int(unit.stats.engagements))
 		row("won",int(unit.stats.wins),GREEN)
 		row("lost",int(unit.stats.engagements-unit.stats.wins),BRIGHT[3])
@@ -486,7 +802,10 @@ func roster_rows():
 
 var roster_refresh_at=0
 func toggle_roster():
+	end_patch_edit()
+	scrolling_units=false
 	roster_open=not roster_open
+	proposed=""
 	choice=false
 	dragging=false
 	page=0
@@ -494,40 +813,120 @@ func toggle_roster():
 		if Time.get_ticks_msec()>=roster_refresh_at:
 			g.timer=0
 			roster_refresh_at=Time.get_ticks_msec()+15000
-		unit_index=int(g.squadrons.squadron) if g.squadrons.has("squadronless") else maxi(0,int(g.squadrons.squadron))
+		show_membership()
 		g.unit_message=""
 	build_rows()
 	panel.queue_redraw()
 
+func unit_form_input(cursor):
+	if editing_patch<0:
+		if not creation_available(): return false
+		if proposed=="" and NAME_BOX.has_point(cursor): return false
+	elif CANCEL_PATCH.has_point(cursor):
+		end_patch_edit()
+		return true
+	unit_name.release_focus()
+	if proposed=="" and patch_edge()>0 and PATCH_BOX.has_point(cursor):
+		patch_dialog.title=t("patchChoose")
+		patch_dialog.popup_centered_ratio(0.7)
+	elif proposed=="" and CLEAR_PATCH.has_point(cursor) and (patch_error!="" or patch_preview!=null):
+		clear_patch()
+		g.unit_message=""
+	elif proposed!="" and REVIEW_BOX.has_point(cursor):
+		proposed=""
+		g.unit_message=""
+	elif (proposed=="" and REVIEW_BOX.has_point(cursor)) or (proposed!="" and CONFIRM_BOX.has_point(cursor)):
+		if g.squadrons.nickname=="": g.unit_message="setNickname"
+		elif g.own_flight!="": g.unit_message="flight_active"
+		elif g.world.phase!="active": g.unit_message="war_closed"
+		elif patch_size>patch_limit_kb()*1024: g.unit_message="patchLarge"
+		elif patch_error!="": g.unit_message=patch_error
+		elif editing_patch>=0:
+			if not can_edit_patch(editing_patch): g.unit_message="patch_owner"
+			elif patch_preview==null: g.unit_message="patchSelect"
+			elif not g.connections.allowed(): g.unit_message="unitBusy"
+			else:
+				g.edit_units({"patch_for":editing_patch,"patch":Marshalls.raw_to_base64(patch_pixels),"png_bytes":patch_size})
+		elif proposed=="":
+			proposed=unit_name.text.strip_edges()
+			if proposed.length()<2:
+				proposed=""
+				g.unit_message="squadron_invalid"
+			else: g.unit_message=""
+		elif not g.connections.allowed(): g.unit_message="unitBusy"
+		else:
+			var request={"create":proposed,"confirmed":true}
+			if patch_preview!=null:
+				request.patch=Marshalls.raw_to_base64(patch_pixels)
+				if patch_edge()==96: request.png_bytes=patch_size
+			g.edit_units(request)
+			proposed=""
+	else: return false
+	panel.queue_redraw()
+	return true
+
 func roster_input(e,cursor):
+	if e is InputEventMouseMotion and scrolling_units:
+		scrolling_units=(e.button_mask & MOUSE_BUTTON_MASK_LEFT)!=0
+		if scrolling_units:
+			first_unit_row=clampi(roundi((cursor.y-UNIT_TRACK.position.y)/UNIT_TRACK.size.y*last_unit_row()),0,last_unit_row())
+			panel.queue_redraw()
+			return true
+	if e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT:
+		scrolling_units=e.pressed and UNIT_TRACK.has_point(cursor)
+		if SEARCH_BOX.has_point(cursor) or (unit_name.visible and NAME_BOX.has_point(cursor)): return false
+		if e.pressed: unit_search.release_focus()
+		if e.pressed and unit_form_input(cursor): return true
+	if e is InputEventKey and e.pressed and e.keycode==KEY_ESCAPE and editing_patch>=0:
+		end_patch_edit()
+		return true
+	if e is InputEventKey and e.pressed and e.keycode==KEY_ESCAPE and (proposed!="" or unit_name.has_focus() or unit_search.has_focus()):
+		unit_search.release_focus()
+		unit_name.release_focus()
+		proposed=""
+		panel.queue_redraw()
+		return true
 	if e is InputEventKey and e.pressed:
 		match e.keycode:
 			KEY_ESCAPE: toggle_roster()
-			KEY_PAGEUP: page-=COUNT-1
-			KEY_PAGEDOWN: page+=COUNT-1
+			KEY_PAGEUP: first_unit_row-=UNIT_ROWS
+			KEY_PAGEDOWN: first_unit_row+=UNIT_ROWS
 			_: return false
 	elif e is InputEventMouseButton and e.pressed:
-		if e.button_index==MOUSE_BUTTON_WHEEL_UP: page-=2
-		elif e.button_index==MOUSE_BUTTON_WHEEL_DOWN: page+=2
+		if e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+			var step=1 if e.button_index==MOUSE_BUTTON_WHEEL_DOWN else -1
+			if cursor.y>=750: return true
+			if cursor.x<1184: first_unit_row+=step
+			else: page+=2*step
 		elif e.button_index==MOUSE_BUTTON_LEFT:
 			var board=g.squadrons
+			if UNIT_TRACK.has_point(cursor):
+				first_unit_row=roundi((cursor.y-UNIT_TRACK.position.y)/UNIT_TRACK.size.y*last_unit_row())
 			if board.has("squadronless") and FREE_PILOTS.has_point(cursor):
+				end_patch_edit()
 				unit_index=-1
 				page=0
 				build_rows()
 			var node=board.units[unit_index].stats.node if unit_index>=0 else ""
+			if unit_index>=0 and VISIBILITY_BOX.has_point(cursor):
+				toggle_visibility(unit_index)
+				return true
 			if GO_NODE.has_point(cursor) and city.has(node):
 				selected=node
+				end_patch_edit()
 				roster_open=false
 				pan=MAP.get_center()-MAP.position-(city[node]-MAP.position)*zoom
 				clamp_pan()
 				show_view(1)
 				return true
-			if cursor.x>=1550 and cursor.y>=226: page=roundi((cursor.y-226)/507*maxi(0,rows.size()-COUNT))
-			for i in 8:
+			if cursor.x>=1550 and cursor.y>=226 and cursor.y<750: page=roundi((cursor.y-226)/507*maxi(0,rows.size()-COUNT))
+			for i in visible_units():
 				if not unit_card(i).has_point(cursor): continue
 				unit_index=i
 				page=0
+				if can_edit_patch(i) and edit_patch_box(i).has_point(cursor):
+					if editing_patch!=i: begin_patch_edit(i)
+				elif editing_patch>=0 and editing_patch!=i: end_patch_edit()
 				if unit_join(i).has_point(cursor):
 					if board.nickname=="":
 						g.connections.open_connection()
@@ -538,6 +937,7 @@ func roster_input(e,cursor):
 				build_rows()
 				break
 	else: return false
+	first_unit_row=clampi(first_unit_row,0,last_unit_row())
 	page=clampi(page,0,maxi(0,rows.size()-COUNT))
 	panel.queue_redraw()
 	return true
@@ -545,14 +945,27 @@ func roster_input(e,cursor):
 func draw_roster():
 	var board=g.squadrons
 	box(16,80,1168,670,SEA)
-	label(40,119,t("tsfUnits"),27,IVORY,510)
+	label(40,119,t("tsfUnits"),27,IVORY,325)
+	if board.has("max_squadrons"):
+		label(370,117,"%d / %d"%[board.units.size(),board.max_squadrons],19,SUB,120,2)
 	if board.has("squadronless"):
 		panel.draw_rect(FREE_PILOTS,GREEN if unit_index==-1 else Color("322431"))
 		label(515,115,t("squadronless")+"  ·  "+str(board.squadronless.size()),19,SEA if unit_index==-1 else IVORY,310,1)
-	label(835,117,board.nickname if board.nickname!="" else t("callSign")+"  —",22,GREEN,325,2)
+	unit_search.position=origin+SEARCH_BOX.position*scale_ui
+	unit_search.scale=Vector2.ONE*scale_ui
+	unit_search.placeholder_text=t("unitSearch")
+	label(850,149,board.nickname,18,GREEN,306,2)
+	if unit_matches.is_empty(): label(36,370,t("unitNoMatch"),24,SUB,1120,1)
+	fetch_patches()
 	var hint="setNickname" if board.nickname=="" else "unitHint"
-	label(40,148,t(g.unit_message if g.unit_message!="" else hint),18,BRIGHT[2] if g.unit_message!="" else SUB,1118)
-	for i in 8:
+	var message=t(g.unit_message if g.unit_message!="" else hint)
+	if g.unit_message=="patchLarge": message=message%patch_limit_kb()
+	label(40,148,message,18,BRIGHT[2] if g.unit_message!="" else SUB,790)
+	var limit=last_unit_row()
+	panel.draw_rect(UNIT_TRACK,Color("24253a"))
+	var thumb=maxf(24,UNIT_TRACK.size.y*UNIT_ROWS/(limit+UNIT_ROWS))
+	box(1166,UNIT_TRACK.position.y+(UNIT_TRACK.size.y-thumb)*first_unit_row/maxi(1,limit),10,thumb,BRIGHT[1])
+	for i in visible_units():
 		var unit=board.units[i]
 		var own=i==board.squadron
 		var rect=unit_card(i)
@@ -562,12 +975,20 @@ func draw_roster():
 		panel.draw_rect(rect,Color("0c282b") if own else Color("14172d"))
 		panel.draw_rect(rect,accent if unit_index==i else Color("42425a"),false,2)
 		box(x,y,5,131,accent)
-		label(x+18,y+36,"%02d"%[i+1],22,accent)
-		label(x+65,y+36,unit.name,25,IVORY,395)
-		label(x+19,y+69,"%s %d    ·    %s %d    ·    %s %s"%[t("pilotsShort").capitalize(),unit.members.size(),t("opsShort").capitalize(),unit.stats.engagements,t("winRate").capitalize(),unit_rate(unit.stats)],19,SUB,445)
+		label(x+18,y+36,"%02d"%[i+1],22,accent,43)
+		var inset=0
+		if not hidden_units.has(i) and patch_cache.has(i):
+			panel.draw_texture_rect(patch_cache[i],Rect2(x+62,y+15,54,54),false)
+			inset=66
+		label(x+65+inset,y+36,unit_title(unit),25,IVORY,395-inset)
+		label(x+(131 if inset else 19),y+69,"%s %d    ·    %s %d    ·    %s %s"%[t("pilotsShort").capitalize(),unit.members.size(),t("opsShort").capitalize(),unit.stats.engagements,t("winRate").capitalize(),unit_rate(unit.stats)],19,SUB,333 if inset else 445)
 		rule(x+18,y+84,x+534,y+84,Color("414259"))
-		label(x+19,y+113,t("lastSector")+"   "+last_node(unit.stats),19,accent,385)
-		if own: label(x+409,y+113,t("myUnit"),17,GREEN,125,2)
+		var editable=can_edit_patch(i)
+		label(x+19,y+113,t("lastSector")+"   "+last_node(unit.stats),19,accent,345 if editable else 385)
+		if editable:
+			panel.draw_rect(edit_patch_box(i),BRIGHT[1])
+			label(x+373,y+113,t("patchChange" if unit.has_patch else "patchAdd"),17,SEA,161,1)
+		elif own: label(x+409,y+113,t("myUnit"),17,GREEN,125,2)
 		var btn=unit_join(i)
 		panel.draw_rect(btn,accent)
 		label(btn.position.x,btn.position.y+38,"−" if own else "+",34,SEA,60,1)
@@ -575,7 +996,7 @@ func draw_roster():
 func unit_activity(k):
 	for unit in g.squadrons.get("units",[]):
 		if unit.stats.node!=k: continue
-		row("TSF %02d"%int(unit.id+1),unit.name,GREEN)
+		row("TSF %02d"%int(unit.id+1),unit_title(unit),GREEN)
 		for pilot in unit.last_crew: rows.append([pilot,t("lastEngagement"),SUB])
 
 
@@ -841,7 +1262,7 @@ func metal_stock():
 	return int(supply.get("global_stock",{}).get("metal_cloud",0)) if supply is Dictionary else 0
 
 func metal_option(p):
-	return p.get("metal_available")==true and g.team.is_empty() and metal_stock()>0
+	return not g.wing_blocked and not g.practice and p.get("metal_available")==true and g.team.is_empty() and metal_stock()>0
 
 func ranked_nodes():
 	var result=[]
@@ -1185,6 +1606,10 @@ func draw_orders():
 	if p.get("seconds",0)>0: title+="  ·  %d min"%int(p.seconds/60)
 	if p.rank=="S": title+="  ·  "+t("rankBonus")
 	label(488,577,title,21,BRIGHT[2],660)
+	if g.wing_blocked:
+		box(488,604,660,45,INK)
+		label(488,634,t("wingLocked"),20,BRIGHT[2],660,1)
+		return
 	var ready=g.plans.has(dispatch_node)
 	var option=not ready and metal_option(p)
 	var enabled=option and metal_request==p.mission_id
@@ -1642,7 +2067,7 @@ func handle(e):
 						metal_request=""
 						dispatch_node=keys[idx]
 						g.dispatch_note=""
-				elif ACCEPT_BOX.has_point(cursor) and keys.has(dispatch_node) and not g.plans.has(dispatch_node):
+				elif not g.wing_blocked and ACCEPT_BOX.has_point(cursor) and keys.has(dispatch_node) and not g.plans.has(dispatch_node):
 					var order=g.briefings[dispatch_node]
 					if METAL_BOX.has_point(cursor) and metal_option(order):
 						metal_request="" if metal_request==order.mission_id else order.mission_id
@@ -1763,6 +2188,13 @@ func build_rows():
 	rows.clear()
 	if g.squadrons.is_empty(): roster_open=false
 	if roster_open:
+		if not creation_available():
+			proposed=""
+			unit_name.hide()
+		refresh_patch_versions()
+		refresh_matches()
+		if unit_index>=g.squadrons.units.size(): show_membership()
+		first_unit_row=clampi(first_unit_row,0,last_unit_row())
 		roster_rows()
 		return
 	forecasts=[]
@@ -2054,7 +2486,11 @@ func report_panel():
 	if roster_open:
 		var k=g.squadrons.units[unit_index].stats.node if unit_index>=0 else ""
 		panel.draw_rect(GO_NODE,BRIGHT[1] if city.has(k) else Color("322431"))
-		label(1266,180,t("locateUnit") if city.has(k) else t("squadronless" if unit_index==-1 else "noEngagements"),18,SEA if city.has(k) else SUB,280,1)
+		label(1201,182,t("locateUnit") if city.has(k) else t("squadronless" if unit_index==-1 else "noEngagements"),17,SEA if city.has(k) else SUB,165,1)
+		if unit_index>=0:
+			var hidden=hidden_units.has(unit_index)
+			panel.draw_rect(VISIBILITY_BOX,BRIGHT[1] if hidden else Color("493042"))
+			label(1385,182,t("unitShow" if hidden else "unitHide"),17,SEA if hidden else IVORY,181,1)
 	for i in VIEWS.size():
 		if roster_open: break
 		var rect=tab_box(i)
@@ -2278,7 +2714,8 @@ func render():
 	panel.draw_set_transform(origin,0,Vector2.ONE*scale_ui)
 	box(16,16,1568,960,INK)
 	box(16,16,322,64,IVORY)
-	if g.squadrons.is_empty(): label(26,62,"UnitedFront",40,INK,302,1)
+	if g.practice: label(26,62,t("practiceTitle"),28,INK,302,1)
+	elif g.squadrons.is_empty(): label(26,62,"UnitedFront",40,INK,302,1)
 	else:
 		panel.draw_rect(SWITCH,INK)
 		label(34,57,("‹   "+t("tacMap") if roster_open else t("tsfUnits")+"   ›"),21,IVORY,286,1)
@@ -2301,14 +2738,16 @@ func render():
 	label(1372,57,t("day")+"  %03d"%(g.catalog.day+int(g.world.day)-1),23,BRIGHT[2],194,1)
 	box(16,80,1168,670,SEA)
 	sheet.visible=not roster_open and officer<0
+	unit_search.visible=roster_open
+	unit_name.visible=roster_open and editing_patch<0 and proposed=="" and creation_available()
 	if roster_open: draw_roster()
 	sheet.position=origin+MAP.position*scale_ui
 	sheet.scale=Vector2.ONE*scale_ui
 	sheet.queue_redraw()
-	var r={} if g.world.reports.is_empty() else g.world.reports.back()
 	if officer<0 or roster_open:
 		report_panel()
-		insets(r)
+		if roster_open: draw_unit_form()
+		else: insets({} if g.world.reports.is_empty() else g.world.reports.back())
 	rule(16,80,1584,80)
 	rule(1184,80,1184,750)
 	rule(16,944,1584,944)

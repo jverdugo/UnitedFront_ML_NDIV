@@ -7,6 +7,7 @@ var gun_stock={}
 var director_guns={}
 var upgrade_keys=[]
 var personal
+var reward_policy=Callable()
 var final_hits=[0,0,0,0,0,0,0,0,0]
 
 func assign(original,available,arms,retrofits):
@@ -94,7 +95,12 @@ func settle(rows:Array,slot:int,token:String,counts:Array=[],success:bool=false,
 	var paid
 	# Use exactly one source. Native 4.2.0 reports also include hostile TSFs.
 	var hits=special if not special.is_empty() else final_hits
-	if allow_extra and hits.size()==9 and hits.any(func(n): return n is int and n>0):
+	# A reconnect can retire stock while the old ledger still has a debrief.
+	# Forward native seat counts unchanged. Never convert legacy UF hits to Xinba kills.
+	if not reward_policy.is_null() and (not reward_policy.is_valid() or not reward_policy.call()):
+		if not special.is_empty(): args.append(special)
+		paid=personal.callv("settle",args)
+	elif allow_extra and hits.size()==9 and hits.any(func(n): return n is int and n>0):
 		var settlement=load("res://UnitedFront/BountySettlement.gd").new()
 		paid=settlement.pay(personal,args,hits,not special.is_empty())
 	else:

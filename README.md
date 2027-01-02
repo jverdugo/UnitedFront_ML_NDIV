@@ -8,7 +8,7 @@ Every player needs NDIV 0.8.x. Update both player folders and the War Director.
 
 UnitedFront gives individual sorties a place in a persistent war. A separate C# director advances the front, assigns reinforcements and generates operations for the game's existing mission board. The Godot client displays the war on an F9 map and reports completed sorties back to the director.
 
-The server sets the [equipment rule](docs/CONFIGURATION.md#war-director-stock). On stock servers, choose a TSF and weapons in **Hangar → Loadout**. Equipment syncs automatically. **F9 → Nina** shows stock, wing readiness and research. Each lobby can use the full inventory. Only human losses reduce stock. Disconnect to use personal Xinba equipment.
+The server sets the [equipment rule](docs/CONFIGURATION.md#war-director-stock). On stock servers, choose a TSF and weapons in **Hangar → Loadout**. Equipment syncs automatically. **F9 → Nina** shows stock, wing readiness and research. Each lobby can use the full inventory. Only human losses reduce stock. To use personal Xinba equipment without joining the war, select **F7 → Campaign options → Opt out of the war → Test & connect**. Only the War Mission Generator is enabled.
 
 For [Metal Cloud artillery](docs/TSF-SUPPLY.md#metal-cloud-artillery), earn shared stock through Escort or Seawall deliveries. Check inventory with Nina, then request support from **F9 → Rei** before sharing the mission. One use covers the whole wing.
 
@@ -68,7 +68,7 @@ F9 shows supply direction, cut routes, and human reconnaissance. Select a sector
 
 Use the mod version recommended by your host. F7 reports compatibility after a successful handshake. You can preview and copy a local diagnostic report without sharing your address or credentials.
 
-Missions rotate through 11 terrain zones. F9 lists the launch method and three phase coordinates. Priority targets **10, 12 or 15 minutes** of combat. Rear-post recovery preserves a chance at pyrrhic victory through extraction. [Laserjagd](docs/TERRAIN.md#laserjagd) sends pilots after three guarded batteries and a Heavy Laser. Look for the Ultra Hard variant on P1 attacks.
+Missions rotate through 11 terrain zones. F9 lists the launch method and three phase coordinates. Priority targets **10, 12 or 15 minutes** of combat. Rear-post recovery preserves a chance at pyrrhic victory. [Laserjagd](docs/TERRAIN.md#laserjagd) sends pilots after three guarded batteries and a Heavy Laser. Look for the Ultra Hard variant on P1 attacks.
 
 On Seawall, hold the forward post. F9 shows the designated Laser group, its arrival time and the available support. Destroying the group calls reinforcements while the hold continues. A Fort-class may guard the target.
 
@@ -126,7 +126,7 @@ If someone is missing, check **F7 → Team** for sharing and follow settings. Th
 
 The default combat timers are 10 minutes for C, 12 for B and 15 for A or S. On eligible missions, clearing all BETA except Tunnelers after the last wave wins immediately. Their deployed groups still count. Once the wing reaches WP3 and the final wave has deployed, watch for an optional extraction marker on friendly ground. One surviving pilot can extract the whole wing by staying within 350 m for three seconds. Coordinate before entering the circle.
 
-If no safe point is available, continue the original objectives. The director's [mission settings](docs/CONFIGURATION.md) control early victory and extraction separately.
+Waypoints and EXFIL are optional on every generated mission. If no safe point is available, continue the original objectives. The director's [mission settings](docs/CONFIGURATION.md) control early victory and extraction separately.
 
 ### Mission timeout
 

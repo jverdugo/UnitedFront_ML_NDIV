@@ -43,15 +43,15 @@ Coast, Sakaigawa and Kitayama alternate scripted hunts with culling by map rotat
 
 Laserjagd uses the same [ranked roster](INSTALLATION.md#specialist-encounters) as other missions. The third site no longer forces an extra specialist roll.
 
-Destroy all three groups and the Heavy, then survive to extraction. If a target is missing, the flight can still qualify at extraction through 120, 180 or 240 kills respectively, or through rear-post recovery. The final grace window lasts 90 seconds before defeat.
+Destroy all three groups and the Heavy, then survive the timed hold. If a target is missing, the flight can still qualify at the end of the hold through 120, 180 or 240 kills respectively, or through rear-post recovery. The final grace window lasts 90 seconds before defeat.
 
 ## Launch and phase selection
 
 The generator rotates between the game's opening, a screened ground start and an orbital insertion. Multiplayer resolves orbital drops on the ground. A native carrier launch is available on Hive Beach. The generator does not reposition ships or create airfields.
 
-After deployment, follow WP 1/3, WP 2/3 and WP 3/3 through the surveyed screen, ridge and gate. The flight must enter each 400 m ring in sequence. Any flight member can trigger the next point. The wave clock advances independently. The current marker stays up until reached. Hive Beach keeps its native beach, trench and gate progression.
+After deployment, pilots can optionally follow WP 1/3, WP 2/3 and WP 3/3 through the surveyed screen, ridge and gate. Enter each 400 m ring in sequence to advance the optional route. Any flight member can trigger the next point. The wave clock advances independently. The current marker stays up until reached. Hive Beach keeps its native beach, trench and gate progression.
 
-The normal routes for attack extraction, Laserjagd, rear recovery, defense relief and both delivery outcomes require the last checkpoint as well as their existing combat conditions. WP3 confirms navigation only. Continue following HQ orders until the mission ends. Attack and defense normally allow 90 seconds after the target time. An active [rear-post recovery](CONFIGURATION.md) can extend that window. Escort recovery keeps its 75-second cutoff. On The Line and Seawall the director uses the native unlimited hold mode and supplies its own timed end events. Wide-area points do not certify vehicle paths. Armor movement stays restricted to measured local lanes.
+All generated missions can succeed without WP3 or an EXFIL ring. Recon and defense end after the timed hold and any active rear defense. Attacks with outstanding combat targets allow 90 additional seconds. An active [rear-post recovery](CONFIGURATION.md) can extend that window. Escort recovery keeps its 75-second cutoff. On The Line and Seawall the director uses the native unlimited hold mode and supplies its own timed end events. Wide-area points do not certify vehicle paths. Armor movement stays restricted to measured local lanes.
 
 ## Early victory
 
@@ -61,7 +61,7 @@ The native game awards the result to the wing. The Director still requires the h
 
 ### Escort deadlines
 
-For a normal delivery, complete WP 1–3 and meet the flight kill quota before the delivery countdown expires. Protecting the relay prevents a counterattack. It does not complete the route. If cargo is lost, finish any remaining waypoints and reach half the original quota before the 75-second extraction countdown expires. Earlier kills count. Even with the full quota, finishing the route during recovery earns salvage. When both endings qualify, the generator lists salvage first so the debrief records the recovery.
+For a normal delivery, meet the flight kill quota before the delivery countdown expires. Protecting the relay prevents a counterattack. If cargo is lost, reach half the original quota before the 75-second recovery countdown expires. Earlier kills count. When both endings qualify, the generator lists salvage first so the debrief records the recovery.
 
 ### Optional exfiltration
 
@@ -71,24 +71,13 @@ The same EXFIL waypoint appears on each pilot’s HUD and map. A single living h
 
 ## Mission completion checks
 
-If a wing reports a withdrawal after clearing the area, check whether the host registered the last wave and a clean sweep before fallback. Otherwise, check the route, combat target and timer separately. The extracted pilot count alone cannot identify which condition was missing.
+If a wing reports a withdrawal after clearing the area, check whether the host registered the last wave and a clean sweep before fallback. Otherwise, check the combat target and timer separately. The extracted pilot count alone cannot identify which condition was missing.
 
-On timed Attack and Defense routes, the hold timer completes `rotation`. Losing the forward post activates `rear_hold`. Both victory and withdrawal wait for the three one-minute checks to finish. If the withdrawal timer has already run out, the game checks for victory first when the last hold completes. The flight still needs WP3 at that point. An overrun ends the operation immediately.
+On timed Attack and Defense routes, the hold timer completes `rotation`. Losing the forward post activates `rear_hold`. Both victory and withdrawal wait for the three one-minute checks to finish. If the withdrawal timer has already run out, the game checks for victory first when the last hold completes. An overrun ends the operation immediately.
 
-### Regression record
+### Regression checks
 
-NDIV 0.8.1-alpha, build `cd698a6+`, English, Japan1998Front. The Director self-test and strategic tests passed. The Mission Kit accepted six generated operations covering Kunihara, The Line, Seawall, Asagiri, Sado and Ashfall.
-
-The following checks used shortened, headless Mission Kit flights with disposable copies of the generated operations. To reproduce, replace waypoint entry triggers with short sequential timers, shorten the hold and withdrawal timers, and vary WP3 relative to the deadlines. For recovery tests, trigger fallback on a timer and shorten each rear check equally. For overlapping Escort outcomes, make both kill checks immediately eligible after their prerequisites. These checks isolate event order. They do not replay the reported multiplayer sorties or verify live campaign payouts.
-
-| Test | Expected and observed result |
-| --- | --- |
-| Kunihara Defense, WP3 before relief | The wing wins when the hold ends. |
-| Kunihara Defense, fallback during the extension | The third rear check fires before relief, even after the withdrawal timer expires. |
-| The Line Defense, WP3 delayed past withdrawal | Withdrawal fires while WP3 is still pending. |
-| Asagiri Attack, quota condition removed for the timing check | Clearance fires after WP3 and the timed hold. |
-| Sado Escort, WP3 during recovery with both outcomes eligible | `salvaged` wins before `arrived` can fire. |
-| Ashfall Escort, WP3 delayed past recovery | `cutoff` ends the mission in defeat. |
+Run the Director with `--self-test` and `--strategic-test`. Check that generated win events do not depend on WP3, Recon has no withdrawal deadline, and escort recovery still takes priority when both quotas qualify.
 
 ## Friendly units and reinforcement capacity
 
@@ -106,7 +95,7 @@ On supported attacks, escorts and defenses, HQ offers an optional task after con
 
 The Mission Kit exposes named losses and has no proximity test for live Lasers. On bomber missions, the director replaces recurring Laser escorts with finite guarded positions, gives artillery escorts their own target IDs and turns off native Laser rolls on The Line and Seawall. Every named threat must be destroyed. This check covers the generated operation, not enemies injected by other mods.
 
-Three quarters into the combat clock, one scheduled final-sector wave enters as a named ground formation. Both the arrival and the clearance are required for the bomber call. The first bomb is requested five seconds after the call. Clearing late can leave no surviving target. MLRS support remains available independently after the sector bonus, provided the allocated battery survives. HQ announces the barrage.
+Three quarters into the combat clock, one scheduled final-sector wave enters as a named ground formation. Both the arrival and the clearance are required for the bomber call. One second after both conditions are met, HQ calls the bombers with a 20-second ETA. The HUD countdown starts with the call. Stay clear of the final push until the run ends. Clearing late can leave no surviving target. MLRS support remains available independently after the sector bonus, provided the allocated battery survives. HQ announces the barrage.
 
 ## Wave pacing and Laser screens
 

@@ -3,6 +3,7 @@ extends RefCounted
 # Loaded only after the optional Tech Tree pack mounts.
 var host
 var ledger
+var reward_policy=Callable()
 var personal
 var overlay
 var emergency=false
@@ -109,6 +110,7 @@ func uf_supply_set(model,available,upgrades,guns,loan=false):
 		upgrades=[]
 	var next=ledger.new()
 	next.assign(personal,available,guns,upgrades)
+	next.reward_policy=reward_policy
 	overlay=next
 	# The loadout adapter is temporary. The companion owns its research panel and personal ledger.
 	host.account=overlay

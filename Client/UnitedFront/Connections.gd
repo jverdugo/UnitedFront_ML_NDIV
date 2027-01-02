@@ -76,6 +76,7 @@ var address=LineEdit.new()
 var port=LineEdit.new()
 var invite=LineEdit.new()
 var auto_connect_option=CheckBox.new()
+var practice_option=CheckBox.new()
 var stock_option=Label.new()
 var stock_help=Label.new()
 var hp_toggle=CheckBox.new()
@@ -86,17 +87,17 @@ var joining_name=false
 
 func refresh_pilot():
 	var guest=mode.selected==2
-	var connected=game.online and not game.squadrons.is_empty()
+	var connected=not practice_option.button_pressed and game.online and not game.squadrons.is_empty()
 	var scheme="http://" if mode.selected in [0,3] else "https://"
 	var same_host=connected and game.config.url==scheme+address.text.strip_edges()+":"+port.text.strip_edges()
 	var same_pilot=same_host and guest==game.config.get("guest",false) and (mode.selected==3)==game.config.get("lan",false)
-	pilot_fields.visible=true
+	pilot_fields.visible=not practice_option.button_pressed
 	save_name.visible=same_pilot
 	if not nickname_edited:
 		var current=game.squadrons.get("nickname","") if same_pilot else ""
 		if nickname.text!=current: nickname.text=current
 	var title=words.guestHost
-	if guest and nickname.text.strip_edges()!="": title+=" · "+nickname.text.strip_edges()
+	if guest and not practice_option.button_pressed and nickname.text.strip_edges()!="": title+=" · "+nickname.text.strip_edges()
 	if mode.get_item_text(2)!=title: mode.set_item_text(2,title)
 var pilot_fields=VBoxContainer.new()
 var save_name=Button.new()
@@ -273,6 +274,11 @@ func setup(g):
 		game.set_auto_connect(on)
 		auto_connect_option.set_pressed_no_signal(game.auto_connect))
 	server.add_child(auto_connect_option)
+	practice_option.name="UFPractice"
+	practice_option.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	practice_option.custom_minimum_size=Vector2(280,40)
+	practice_option.toggled.connect(func(_on): update_stock_option())
+	campaign.add_child(practice_option)
 	campaign.add_child(stock_option)
 	campaign.add_child(stock_help)
 	campaign.add_child(HSeparator.new())
@@ -318,9 +324,18 @@ func update_health_help():
 
 func update_stock_option():
 	auto_connect_option.text=words.autoConnectDirector
+	practice_option.text=words.practiceMode
+	practice_option.tooltip_text=words.practiceHelp
+	hp_toggle.visible=not practice_option.button_pressed
+	hp_help.visible=not practice_option.button_pressed
+	team_button.visible=not practice_option.button_pressed
+	stock_option.visible=not practice_option.button_pressed
+	if practice_option.button_pressed:
+		stock_help.text=words.practiceHelp
+		return
 	stock_option.text=words.directorStock
 	stock_help.text=words.stockLocked
-	if game.online:
+	if game.online and not game.practice:
 		stock_help.text=(words.stockCredit+" "+words.stockFit) if game.supply_enabled else words.stockPersonal
 
 func refresh_language():
@@ -371,6 +386,7 @@ func _process(_dt):
 	refresh_pilot()
 	directors.disabled=not candidate.is_empty() or joining_name
 	mode.disabled=directors.selected>0 or not candidate.is_empty() or joining_name
+	practice_option.disabled=not candidate.is_empty() or not game.team.is_empty() or game.own_flight!="" or not allowed()
 	nickname.editable=candidate.is_empty() and not joining_name
 	save_name.disabled=not allowed() or not candidate.is_empty() or game.world.get("phase")!="active" or game.own_flight!=""
 	disconnect_button.visible=not game.paused_by_user
@@ -378,7 +394,10 @@ func _process(_dt):
 	disconnect_button.disabled=not allowed() or not candidate.is_empty()
 	recover_button.disabled=disconnect_button.disabled
 	var phase=game.director.phase_text(game.world,words) if game.online else ""
-	guidance.text=phase if phase!="" else words.lanHelp if mode.selected==3 else words.connectHelp
+	if game.wing_blocked:
+		guidance.text=words[game.lobby.wing_warning()]
+	else:
+		guidance.text=phase if phase!="" else words.lanHelp if mode.selected==3 else words.connectHelp
 
 func show_status(key):
 	status_key=key
@@ -431,6 +450,7 @@ func select_director(index):
 
 func open_connection():
 	if dialog.visible or not safe_scene(): return
+	practice_option.set_pressed_no_signal(game.practice)
 	update_health_help()
 	update_stock_option()
 	if squad.visible: squad.hide()
@@ -463,7 +483,7 @@ func open_connection():
 			select_director(index)
 	refresh_pilot()
 	var locked=not allowed()
-	team_button.disabled=locked or not game.online
+	team_button.disabled=locked or not game.online or game.practice
 	dialog.get_ok_button().disabled=locked
 	show_status("disconnected" if game.paused_by_user else "pendingSync" if locked else "savedLocally" if game.online else "directorOffline")
 	dialog.popup_centered_clamped(Vector2i(1180,556),0.94)
@@ -475,7 +495,7 @@ func availability_changed():
 	if squad.visible and not game.online: squad.hide()
 	if not dialog.visible or not candidate.is_empty(): return
 	var locked=not allowed()
-	team_button.disabled=locked or not game.online
+	team_button.disabled=locked or not game.online or game.practice
 	dialog.get_ok_button().disabled=locked
 	if game.paused_by_user or status_key=="connectionLost" and not game.online: return
 	if status_key in ["pendingSync","savedLocally","directorOffline","connectionLost","disconnected"]:
@@ -489,6 +509,7 @@ func connection_error(result,http_code,profile):
 		if result==HTTPRequest.RESULT_TIMEOUT: return "connectTimeout"
 		if result in [HTTPRequest.RESULT_CANT_CONNECT,HTTPRequest.RESULT_CONNECTION_ERROR]: return "unreachable"
 		return "badReply"
+	if http_code==404 and profile.get("practice",false): return "practiceUnsupported"
 	if http_code==429: return "slowDown"
 	if http_code in [401,403]:
 		if profile.get("lan",false): return "lanDenied"
@@ -499,7 +520,10 @@ func connection_error(result,http_code,profile):
 
 func test():
 	if not allowed() or dialog.get_ok_button().disabled: return
-	if nickname_edited and nickname.text.strip_edges().length()==1:
+	if practice_option.button_pressed and (not game.team.is_empty() or game.own_flight!=""):
+		show_status("flight_active")
+		return
+	if not practice_option.button_pressed and nickname_edited and nickname.text.strip_edges().length()==1:
 		show_status("nickname_invalid")
 		return
 	manual={}
@@ -519,7 +543,7 @@ func test():
 		if part.is_empty() or part.length()>63 or part.begins_with("-") or part.ends_with("-"):
 			show_status("addressError")
 			return
-	var profile={"url":url,"poll_seconds":game.config.get("poll_seconds",5)}
+	var profile={"practice":practice_option.button_pressed,"url":url,"poll_seconds":game.config.get("poll_seconds",5)}
 	if directors.selected>0:
 		var entry=presets[directors.selected-1]
 		if url!=entry.url:
@@ -554,7 +578,8 @@ func test():
 		return
 	var headers=[VERSION_HEADER,"Authorization: Bearer "+credential]
 	if profile.get("guest",false): headers.append("X-UF-Register: 2")
-	if request.request(url+"/v1/board",headers)!=OK:
+	if profile.practice: headers.append("X-UF-Mode: practice")
+	if request.request(url+(game.PRACTICE_BOARD if profile.practice else "/v1/board"),headers)!=OK:
 		show_status("addressError")
 		return
 	candidate=profile
@@ -577,7 +602,9 @@ func done(result,code,_headers,body):
 	if code==401 and profile.get("guest",false) and credential!="guest.register":
 		credential="guest.register"
 		profile.invite=credential
-		if request.request(profile.url+"/v1/board",[VERSION_HEADER,"X-UF-Register: 2","Authorization: Bearer "+credential])==OK:
+		var headers=[VERSION_HEADER,"X-UF-Register: 2","Authorization: Bearer "+credential]
+		if profile.practice: headers.append("X-UF-Mode: practice")
+		if request.request(profile.url+(game.PRACTICE_BOARD if profile.practice else "/v1/board"),headers)==OK:
 			candidate=profile
 			dialog.get_ok_button().disabled=true
 			return
@@ -585,7 +612,7 @@ func done(result,code,_headers,body):
 		show_status(connection_error(result,code,profile))
 		return
 	var data=game.decode_board(body)
-	if not game.valid_board(data):
+	if not game.valid_board(data,profile.practice):
 		manual.outcome="badReply"
 		show_status("badReply")
 		return
@@ -605,7 +632,7 @@ func done(result,code,_headers,body):
 			return
 		vault.store_string(JSON.stringify({"token":credential}))
 		vault.close()
-	var submit_name=nickname_edited
+	var submit_name=nickname_edited and not profile.practice
 	var desired=nickname.text.strip_edges()
 	if game.switch_host(profile,credential,data):
 		automatic=manual.duplicate()
@@ -630,7 +657,7 @@ func multiplayer_base():
 	return net!=null and net.has_method("online") and net.online() and game.probe.allowed()
 
 func open_team(_action):
-	if not game.online or not allowed(): return
+	if game.practice or not game.online or not allowed(): return
 	dialog.hide()
 	code.clear()
 	team_feedback.text=""

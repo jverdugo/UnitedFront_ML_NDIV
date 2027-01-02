@@ -2,7 +2,7 @@ using System.Net;
 using System.Text.RegularExpressions;
 using System.Security.Cryptography.X509Certificates;
 
-record Settings(Config director, Scenario? rules=null, bool hosted=false, string address="", int port=5443, int requestsPerMinute=120, bool allowGuests=false, bool telemetryEnabled=false, int telemetryMinutes=30, string minimumClientVersion=Setup.Release, bool lan=false, string lanAddress="", int lanPort=5089, string lanPeers="",string[]? squadrons=null,bool rotateScenarios=false,Dictionary<string,int>? specialHp=null);
+record Settings(Config director, Scenario? rules=null, bool hosted=false, string address="", int port=5443, int requestsPerMinute=120, bool allowGuests=false, bool telemetryEnabled=false, int telemetryMinutes=30, string minimumClientVersion=Setup.Release, bool lan=false, string lanAddress="", int lanPort=5089, string lanPeers="",string[]? squadrons=null,bool rotateScenarios=false,Dictionary<string,int>? specialHp=null,int maxSquadrons=SquadronBoard.DefaultLimit,int maxSquadronPngKb=SquadronBoard.DefaultPngKb);
 sealed class Setup(string root,string state){
     internal static Dictionary<string,int> Health(Dictionary<string,int>? overrides){
         var hp=new Dictionary<string,int>{
@@ -58,6 +58,8 @@ sealed class Setup(string root,string state){
     }
     public void Validate(Settings value,Dictionary<string,Terrain> maps,bool checkSave=true){
         SquadronBoard.Names(value.squadrons);
+        if(value.maxSquadrons is <8 or >512)throw new InvalidDataException("Choose 8–512 total squadrons.");
+        if(value.maxSquadronPngKb is <1 or >1024)throw new InvalidDataException("Choose a squadron PNG limit of 1–1024 KB.");
         Health(value.specialHp);
         if(value.minimumClientVersion!=Release)
             throw new InvalidDataException($"This director requires mod {Release}.");

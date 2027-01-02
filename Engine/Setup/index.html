@@ -33,12 +33,16 @@
 <p>Share the host address and port. Friends select Private LAN / VPN in F7. The host uses Local.</p></div>
 <label>Required mod version<input id="minimumMod" readonly value="0.201.0"></label>
 <h3>Server telemetry</h3><div class="grid"><label>Write aggregate logs<input type="checkbox" id="telemetry"></label><label>Minutes between samples<input type="number" id="interval" min="1" max="1440" step="1"></label></div>
-<p>Off by default. Saves daily JSON Lines files under the server state folder in telemetry. Includes resource use, traffic, occupied slots and mission impact. No player names or tokens. Restart the director after saving.</p>
+<p>Off by default. Saves daily JSON Lines files under the server state folder in telemetry. Includes resource use, traffic, occupied slots and mission impact. Squadron visibility counts include hides, restores and distinct pilots hiding a squadron per interval. No squadron targets, player names or tokens. Restart the director after saving.</p>
 <div id="remote"><label>Allow guests without individual invites<input type="checkbox" id="guests"></label><p>Off by default. Anyone who can reach the HTTPS endpoint can join and affect the war. Use only on a trusted network. Turn off to invalidate all guest access on restart.</p><div class="grid"><label>Public domain or IPv4<input id="address" placeholder="front.example.org"></label><label>HTTPS port<input id="port" type="number"></label></div>
 <p id="cert"></p><p>Place a matching certificate and private key in hosted.pfx under the director state folder. Set UF_PFX_PASSWORD on the host if needed. Allow only the HTTPS port through your firewall. Clients must trust the issuer.</p></div>
 <output id="endpoint"></output></section>
 <section hidden id="squadrons"><h2>TSF squadrons</h2>
-<p>Give each unit a unique name of 2–28 characters. Renaming a unit keeps its pilots and record in the same numbered slot. The next war starts with empty rosters.</p>
+<label>Maximum squadron PNG size (KB)<input id="maxSquadronPngKb" type="number" min="1" max="1024" step="1" required></label>
+<p>Choose 1–1024 KB for the original file. The default is 64 KB. Players see this limit before choosing a patch. The Director stores only a 96 × 96 thumbnail.</p>
+<label>Maximum total squadrons<input id="maxSquadrons" type="number" min="8" max="512" step="1" required></label>
+<p>The default of 50 includes the eight starting squadrons. Set 8 to disable creation. Lowering the limit keeps existing squadrons joinable. Player-created names last until the war ends.</p>
+<p>Give each starting unit a unique name of 2–28 characters. Renaming a unit keeps its pilots and record in the same numbered slot. The next war starts with empty rosters.</p>
 <div class="grid" id="unitNames"></div></section>
 <section hidden id="access"><h2>Player access</h2><p>Changes here are saved immediately. Each player needs an individual token. Solo stays local. Rotating a token invalidates the old one.</p>
 <div id="players"></div><label>New player ID<input id="pilot" maxlength="48" placeholder="pilot-01"></label><button id="create">Create invite</button>

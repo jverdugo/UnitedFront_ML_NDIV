@@ -1,6 +1,6 @@
 # War Director stock
 
-The server sets one equipment rule for every pilot. **F7 → Campaign options** shows the rule after connection. Disconnect to use your personal Xinba Research Tree. Campaign equipment and research stay on the server.
+The server sets one equipment rule for every pilot. **F7 → Campaign options** shows the rule after connection. For personal Xinba research with generated missions, select **F7 → Campaign options → Opt out of the war** and reconnect. Campaign equipment and research stay on the server.
 
 ## Metal Cloud artillery
 
@@ -27,7 +27,7 @@ The Director requires shared player supply and artillery support. This ammunitio
 
 When the server requires Director stock, Xinba settles eligible sorties against your personal Research Tree account at debrief. Silver Lions and Golden Eagles stay with your pilot. Borrowed aircraft, guns and upgrades stay with the campaign. Xinba still decides eligibility, including spectator and training exclusions.
 
-With War Director stock, each special BETA pays the pilot who lands the final hit. The bonus is included once at debrief, at the fixed rates below. The F7 special HP option does not affect rewards. Personal loadouts keep Xinba's own rules.
+With War Director stock, each special BETA pays the pilot who lands the final hit. The bonus is included once at debrief, at the fixed rates below. The F7 special HP option does not affect rewards. Personal loadouts keep Xinba's own rules. **Opt out of the war** preserves Xinba research earnings, including any native rewards, and disables all UnitedFront special-kill bonuses.
 
 | Special BETA | Personal bounty |
 | --- | --- |
@@ -39,6 +39,8 @@ With War Director stock, each special BETA pays the pilot who lands the final hi
 | Spitter | 2 GE |
 | Fort-Laser | 10 GE |
 | Superior | 10 GE |
+
+In two-pilot combat on NDIV 0.8.1 with Xinba 4.2.1, two Aberrant Alpha final hits paid the guest **20 SL total** with the wing opted out and **40 SL total** with War Director stock. The host received zero in both cases. Reversing the shooter reversed the payouts. These totals exclude ordinary kills and mission completion rewards. Xinba controls the native rates, so they may vary by version.
 
 Update the host and all pilots together. On NDIV 0.8.1 with Xinba 4.1.7, UnitedFront runs code on the host to observe fatal hits and sends credit to the pilot's seat. Kills without an identifiable pilot earn no bonus. On Xinba 4.2.0, the client uses Xinba's per-seat counts and replaces its special BETA rates.
 
@@ -86,9 +88,12 @@ Check **F9 → Nina → Research** for the active sector, minimum grade and prog
 
 Open **F9 → Nina**. Select a research or supply row to see its node, required grade and progress. Use the briefing link to select the mission. **TSF Supply** lists all active orders.
 
-| Allied nodes | 0–3 | 4 | 5 | 6 | 7 | 8 | 9 | 10+ |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Shared slots | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
+| Allied nodes | 0–3 | 4 | 5 | 6 | 7 | 8+ |
+| --- | --- | --- | --- | --- | --- | --- |
+| Total slots | 2 | 3 | 4 | 5 | 6 | 7 |
+| Slots after gun and aircraft resupply | 0 | 1 | 2 | 3 | 4 | 5 |
+
+Nina reserves one order for gun resupply and one for aircraft resupply, even with no allied sectors. Completed and failed orders are replaced on the next eligible board refresh. With only one available mission, guns take priority unless the fleet has no aircraft left. Active flights keep their tickets. Campaign convoy coverage does not affect these orders.
 
 A node counts at 50% allied control or higher. Research, upgrades and resupply share the same seven slots. Each order needs a distinct eligible mission node. Losing slots pauses excess orders without erasing progress. Territory changes the number of slots, not flight credit.
 
@@ -96,7 +101,7 @@ A node counts at 50% allied control or higher. Research, upgrades and resupply s
 
 The Director checks prerequisites and mission grade. Pilot rank does not limit fleet equipment. Each order has independent success and failure bars. The first to reach 100% settles the order. Success delivers the reward once. Failure gives no delivery. Depleted equipment stays unlocked.
 
-Gun orders deliver 6, 10, 15 or 20 guns for grades C, B, A or S. Mixed grades use a weighted average. At full credit, grades C, B, A and S add 50, 25, 15 and 10 points respectively to gun research or resupply. A higher grade does not increase the TSF batch. Fleet upgrades earn 25 points per full-credit flight.
+Gun resupply orders deliver **12, 20, 30 or 40 guns** for grades C, B, A or S. Initial research still delivers 6, 10, 15 or 20 guns respectively. Mixed grades use a weighted average rounded to the nearest gun before the resupply bonus doubles the batch. At full credit, grades C, B, A and S add 50, 25, 15 and 10 points respectively to gun research or resupply. A higher grade does not increase the TSF batch. Fleet upgrades earn 25 points per full-credit flight.
 
 | TSF class | Minimum grade | Points per full-credit operation | Wins from zero | Aircraft |
 |---|---|---:|---:|---:|
@@ -112,7 +117,7 @@ Gun orders deliver 6, 10, 15 or 20 guns for grades C, B, A or S. Mixed grades us
 
 Open **F9 → Nina → Research vote** during an active shared-supply campaign. Select a TSF, weapon or upgrade. Select another row to switch your vote, or click your highlighted row to withdraw. Each pilot has one vote per campaign at a time. The list shows projects whose prerequisites are met and the minimum mission grade.
 
-Existing and paused jobs keep their progress. For each new slot, the most popular project that fits an available mission goes first. Its votes clear when it starts. Other votes carry over, including votes waiting for a harder mission. Ties use the default aircraft preference and then catalog order.
+Existing and paused jobs keep their progress. For each new slot after the two inventory deliveries, the most popular project that fits an available mission goes first. Its votes clear when it starts. Other votes carry over, including votes waiting for a harder mission. Ties use the default aircraft preference and then catalog order.
 
 Without votes, the first aircraft choice favors the F-14 when a B or harder mission is free. B-grade aircraft get priority while their unlocked and pending model count is at or below the C-grade count. C-only missions still advance early models. Armor, turning, endurance and speed apply to all Director TSFs, including later unlocks. Emergency loans and personal loadouts keep their existing rules.
 

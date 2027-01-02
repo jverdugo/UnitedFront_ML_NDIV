@@ -1,5 +1,35 @@
 # Changelog
 
+## Unreleased
+
+### Player-created squadrons
+
+- Open **F9 → TSF Squadrons** to search by name or card ID, scroll the roster and join with **+**. Use the bottom panel to review a name and confirm creation. The creator joins immediately. Names stay fixed for the war.
+- Each new campaign clears player-created squadrons, membership and patches. Create the squadron again and have pilots rejoin. Restarting the same campaign preserves it.
+- Creators can add a PNG at creation or change it later. The preview shows the file size and server limit. The client sends a 96 × 96 thumbnail and keeps the original file on the player’s device.
+- Select **Hide name & patch** to replace a squadron’s name with squares and hide its image on your device for this pilot and war. Find it by ID and choose **Show name & patch** to reverse the change. Other players keep their own view. [Roster guide](docs/ATLAS.md)
+
+### Hosting and upgrades
+
+- Update the Director and clients together. [Server Setup](docs/CONFIGURATION.md) defaults to 50 squadrons including eight starters and 64 KB per source PNG. Set the squadron limit to eight to disable creation. Lowering it preserves existing squadrons.
+- Reviewing a name reserves no slot. The Director checks capacity in order as completed, authenticated requests arrive. Once full, the roster disables creation and keeps joining and creator patch edits available.
+- Optional [server telemetry](docs/TELEMETRY.md) counts hides, restores and distinct pilots who hid a squadron in each interval. Clients omit the target squadron. Hiding also works with telemetry off.
+
+### Campaign and player inventory
+
+- Rei keeps a [supply mission](docs/WAR-DIRECTOR-2.md) on active strategic boards with an eligible sector, even at 14 days of convoy coverage. When only raids remain, one defense earns delivery credit.
+- Nina reserves [two inventory orders](docs/TSF-SUPPLY.md#shared-order-slots) for gun and aircraft resupply, even with zero allied sectors. Finished and failed orders refill on the next eligible refresh. With one mission available, guns take priority unless the fleet is out of aircraft. Paused projects keep their progress.
+- Four allied sectors open a third order. Each additional sector opens one more, up to seven at eight sectors.
+- Gun resupply now delivers **12, 20, 30 or 40 guns** at grades C, B, A or S. Mixed grades double the rounded batch. Pending orders keep their progress. Initial research and aircraft quantities are unchanged.
+
+### Missions and multiplayer
+
+- Select **F7 → Campaign options → [Opt out of the war](docs/CONFIGURATION.md#opt-out-of-the-war)** and reconnect to use only the War Mission Generator. Pilots keep personal Xinba equipment and research. The Director issues an unprovisioned copy without registering a name, reserving stock or accepting war results. Squadrons and Rei Cloud Artillery are unavailable.
+- Mixed wings warn every pilot and block mission requests and war credit. Everyone must opt out and reconnect before requesting a fresh mission. Update the Director and all clients together.
+- [Special BETA rewards](docs/TSF-SUPPLY.md) go only to the pilot who lands the final hit. Opted-out pilots keep Xinba’s native rewards. War Director stock uses the UnitedFront rate instead. Fixed a slow map load that could leave a verified stock guest ineligible for the entire flight.
+- [Waypoints and extraction](docs/TERRAIN.md#optional-exfiltration) are optional. Follow the combat objectives and time limits when no safe extraction site is available.
+- Updated escort recovery and timed defenses. Any surviving human pilot can complete the three-second extraction hold for the wing.
+
 ## 0.201.0 — Shared inventory, wing tracking and mission support
 
 ### Hosted lobby tracking
