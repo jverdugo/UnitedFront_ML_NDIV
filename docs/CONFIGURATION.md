@@ -70,7 +70,7 @@ Choose one command. Multiplayer rules work on loopback for testing. Configure HT
 | Day boundary | Wait for claims | Advance on schedule. Carry active claims until returned, timed out or the war ends. |
 | Settlement | Full solo effect | Asymmetric War Delta applied to the current sector |
 
-Switching modes does not convert or overwrite the other save. Reuse the same mode and ID to resume. The scenario still sets the campaign duration and victory conditions. A region below 1,000 BETA stops offering large operations. Low stock can turn the next operation into a relief escort. With zero ammo the relief mission is free of campaign ammo cost, with no director-funded MLRS or TSF flight.
+Switching modes does not convert or overwrite the other save. Reuse the same mode and ID to resume. The scenario still sets the campaign duration and victory conditions. A region below 1,000 BETA stops offering large operations. Low stock can turn the next operation into a relief escort. With zero HQ ammo the relief mission is free of campaign ammo cost. Local or neighboring forces can still deploy from their own stocks.
 
 ### Asymmetric War Delta
 
@@ -86,11 +86,13 @@ The weight scales signed control, BETA kills, allied losses, ammo use and delive
 
 ## Understand the war
 
+Strategic victory requires a surviving HQ, enough held objectives and a secured convoy route. Win at least one SUPPLY operation and maintain coverage while major surface contacts remain. The opening four days provide time to act. Each successful non-pyrrhic escort or supply defense extends coverage by seven days up to fourteen. See [convoy deadlines and shortages](WAR-DIRECTOR-2.md#keeping-the-front-supplied).
+
 - **Japan1998** starts on 7 July 1998 with a breach at Moji and two storm days delaying supplies. Hold all five victory sectors, including Saga, at the close of day seven.
 - **Kyoto** starts on 31 July, war day 25. Defend Lake Biwa and hold at least seven sectors in total by the end of 90 campaign days. The new kyoto98 template has 25 sectors and 15 possible temporary sites. Start with a fresh campaign ID and reload the template if using saved rule overrides. Keep the old save and build together for the seven-sector campaign.
 - A sector counts as held at 50% allied control. Losing all held sectors at a day boundary ends the campaign. A confirmed sortie changes resources and control immediately. Only singleplayer limits each sector to one settlement per day.
-- The director sends BETA waves, moves neighboring units, deploys reserves and simulates fighting. Income requires the supply base to retain at least 40% control after the storm. Holding the beach at 65% or higher reduces incoming waves to a quarter.
-- The priority and cost arrays are ordered **Routine, Urgent, Critical**. The default control stakes are ±6, ±12 and ±23 respectively. Enemy attrition and allied armor losses modify this result. An escort delivery adds 22 ammo before expenses.
+- The director sends BETA waves, moves neighboring units, deploys reserves and simulates fighting. Scheduled HQ income requires the supply base to retain at least 40% control after the storm. Fuel and parts shipments require 50%. Active production sites run daily even during the storm. Holding the beach at 65% or higher reduces incoming waves to a quarter.
+- The priority and cost arrays are ordered **Routine, Urgent, Critical**. The default control stakes are ±6, ±12 and ±23 respectively. Enemy attrition and allied armor losses modify this result. An escort delivery adds 22 ammo before expenses. Strategic campaigns limit automatic depot replenishment to two combat days. A credited convoy can add up to three days of stock, up to four days total. Passive HQ ammunition replenishment pauses at twice the larger of daily ammunition income and the convoy award.
 
 ## Saving and restarting
 
@@ -133,13 +135,13 @@ Use matching client and director builds. Keep the current ID for an unchanged al
 
 The supplied scenarios use regional inventories. Their numbers are balance estimates based on squadron and battalion sizes and massed BETA assaults. For example, Moji starts with 27,000 BETA against 120 tanks, 18 rocket launchers and 24 TSFs. The director resolves daily combat across the whole region. Sectors below 1,000 BETA leave the board for the daily simulation.
 
-- Combat targets are 10 minutes at C, 12 at B and 15 at A or S. Each third introduces a different direction of attack and a new task. Launch, extraction, native mission endings, defeat and emergency recovery can change the total.
-- **Win when all BETA are eliminated after the final wave** (`early_clear`) defaults to on in Mission generation. On finite scripted maps, a complete sweep after the last wave is an alternate victory. The normal objectives and timers remain available. The host needs the updated client. Turn off both early finish options and restart the Director to restore the original wave schedule for new missions.
+- Combat targets are 10 minutes at C, 12 at B, 14 at A and 15 at S. Each third introduces a different direction of attack and a new task. Launch, extraction, native mission endings, defeat and emergency recovery can change the total.
+- **Win after the final wave when only optional Tunnelers remain or the field is clear** (`early_clear`) defaults to on in Mission generation. On finite scripted maps, a complete sweep after the last wave is an alternate victory. [Tunnelers](INSTALLATION.md#tunneler-retreats) and their unreleased reserves are optional. Deployed groups still count. The normal objectives and timers remain available. The host needs the updated client. Turn off both early finish options and restart the Director to restore the original wave schedule for new missions.
 - **Offer 10–15 km exfiltration after the last wave** (`exfiltration`) defaults to on. After WP3 and the final wave, the host selects a surveyed friendly-side waypoint 10–15 km from the host. Any living human pilot can finish the operation for the wing by staying inside the 350 m ring for three seconds. A pilot who leaves must restart the hold. The timed objectives stay available if nobody extracts.
-- Defense rotates through Seawall, The Line and scripted sectors. On Seawall, a supply order becomes a timed defense with delivery credit.
-- Escort screens an off-map route. Score 120 / 180 / 240 flight kills and survive until the final delivery window. At the deadline, half the quota earns pyrrhic extraction with a 75-second last chance. No truck or player proximity check gates the delivery.
+- Defense rotates through Seawall, The Line and scripted sectors. Complete WP 1–3 in order and hold until relief. The wing normally has another 90 seconds to finish the route. On Seawall, a supply order becomes a timed defense with delivery credit.
+- Escort screens an off-map route. For normal delivery, fly through WP 1–3 in order, score 120 / 180 / 210 / 240 flight kills at C / B / A / S and survive until the final delivery window. After cargo loss, finish the same route and reach half the quota within the 75-second recovery window. A successful recovery earns a pyrrhic result. No truck needs to reach the destination.
 - Hive Beach retains native objectives and can finish independently of the phase schedule. Scripted attacks use culling or [Laserjagd](TERRAIN.md#laserjagd) with timed extraction and a 90-second extension.
-- Native grades scale from C to S where supported. Scripted maps use the kit's fixed B grade. Pressure, wave sizes, support, timing and the active cap of 440 to 800 BETA still scale with the war.
+- Native grades scale from C to S where supported. Scripted maps use the kit's fixed B grade. Use the signed UnitedFront rank on the briefing for tactical difficulty. The rank sets the enemy roster, wave composition, timers and active cap of 440 to 800 BETA. The available allied forces and their stores determine support. See [the rank table](WAR-DIRECTOR-2.md#threat-and-mission-rank).
 - The director credits the flight's observed kills up to the sector total. A win changes control without erasing unobserved enemies. MBT and MLRS losses cover UnitedFront detachments. The game does not expose a complete allied casualty ledger.
 
 ### Seawall defense
@@ -167,7 +169,7 @@ F9 lists the opportunity and threat separately with world coordinates. Watch HQ 
 
 A successful scout or hunt calls a supply drop, available reserve tanks and a 30-second barrage if the deployed MLRS can fire. The opportunity and threat can both resolve in one sortie. The escort fallback can use kills already earned.
 
-**Attack and Culling defense fallback.** Keep the rear command post alive through extraction. The first three minutes earn recovery eligibility and supplies. They no longer end the sortie. HQ gives coordinates by radio. The flight leader retains native navigation and pilots can intercept anywhere. Losing the rear post ends the defense. Completing the checks grants a quarter of normal base control credit rounded down (minimum one), before kills and losses, with one modeled support TSF loss if deployed and no escort delivery. Native mission endings still take precedence if they happen first. The mod cannot reopen a finished mission.
+**Attack and Culling defense fallback.** Keep the rear command post alive through extraction. HQ gives coordinates by radio. Complete three one-minute holds and the marked route. On timed routes, both relief and withdrawal wait for an active rear hold to finish. If the withdrawal countdown has already expired, the flight must have completed WP3 by the last hold check. Losing the rear post ends the mission immediately. Successful recovery grants a quarter of normal base control credit rounded down (minimum one), before kills and losses, with one modeled support TSF loss if deployed and no escort delivery. Native mission endings still take precedence if they happen first.
 
 Each starting map in `Engine/maps` names a scripted defense, attack alternatives, optional defense alternatives, coordinates and a stage identifier from the installed Mission Kit. Use a nonempty `attacks` list on a node's starting map. Check generated samples with the installed kit before enabling a new base. Asagiri, Dustbowl, Takane, Kunihara and all three Laser Raid profiles use `open_` terrain with scripted objectives. See [terrain and rotation](TERRAIN.md).
 
@@ -217,9 +219,11 @@ Choose **Interface language** in **F7**, even while disconnected. The **F9** map
 
 ## Expanded supply front
 
-**0.200.0 preview scenario, simulation tested.** For a new campaign, select Japan1998Front and use a new campaign ID. To continue a compatible save, follow the [upgrade steps](WAR-DIRECTOR-2.md#upgrade-from-01020). The multiplayer shortcut loads Front93 with 90 two-hour days. The older online preset still selects Japan1998. Setup does not convert a running war.
+**0.201.0 preview scenario, simulation tested.** For a new campaign, select Japan1998Front and use a new campaign ID. To continue a compatible save, follow the [upgrade steps](WAR-DIRECTOR-2.md#upgrade-from-01020). The multiplayer shortcut loads Front93 with 90 two-hour days. The older online preset still selects Japan1998. Setup does not convert a running war.
 
-The director derives a supply tree from Saga. The base must retain 40 control. Each node uses the shortest reachable path, with alphabetical tie breaks. Positive-control locations can receive stock. Only sectors meeting relay_control can supply further nodes. A broken route blocks normal reserve assignments, ammunition support, artillery and NPC flights. Existing local ground forces can fight at reduced strength. Isolated contested sectors prioritize relief, with delayed mission supply drops. Winning restores reconnaissance and can improve control. The route reopens when the graph permits it.
+Strategic campaigns start with HQ and up to three randomly selected allied distribution hubs. The director saves these locations and assigns them once on the first load of an older campaign. HQ needs 40% control and at least 50% integrity if it has a facility. A hub can draw on the shared reserve even across a break in the road network, provided HQ remains operational. Hubs and production sites require 50% control. Facilities also require 50% integrity and transport. Recapture restores a site in place.
+
+The director chooses the shortest open route, breaking ties by sector ID. Positive-control terminals can receive stock. Only eligible relays meeting relay_control can pass it on. Deliveries share a daily capacity at every stop, reduced by damage. If a corridor fills, the director searches again for an open path for the remaining cargo. See [the F9 logistics guide](WAR-DIRECTOR-2.md#reading-the-supply-map) for production, local deployment and relief.
 
 ### Reconnaissance rules
 
@@ -246,7 +250,7 @@ Massed forces can push along two links. Large concentrations suppress air suppor
 
 Start a fresh Japan1998Front campaign for the new inventories. The 25 permanent sectors have eight field positions and seven possible installation battles. Existing saves keep their own rules.
 
-* Configure infantry, logistics and aircraft as counts in nodes, stock and income. Set facility to base, post, outpost or airfield and integrity to 100. Enable intelligence for routing. Connected sectors receive reserve replacements. Threatened sectors and installations can also draw up to two spare trucks from their upstream neighbor per day. Unscreened losses reduce local inventories. A sector without transport loses firepower, receives late supply drops and cannot call regional rocket support.
+* Configure infantry, logistics and aircraft as counts in nodes, stock and income. Set facility to base, post, outpost or airfield and integrity to 100. Enable intelligence for routing. Connected sectors receive reserve replacements. Threatened sectors and installations can also draw up to two spare trucks from their upstream neighbor per day. Unscreened losses reduce local inventories. A sector without transport loses firepower, receives late supply drops and can still deploy stocked local launchers.
 * Set raid to true on a detachment with an installation source and adjacent link. At most one new raid opens per day. The stronger local BETA concentration supplies the attack. The source detaches its own defenders. The included rules split 30% at 4,000 BETA and use a two-day window. Deployed missions pin the position. Remaining opposition above 500 on closure damages the installation by 25 points, or 50 below half control. Surviving units return to the installation. Secure, supplied sites repair 10 points daily.
 * Below 50 integrity a site cannot relay supplies or launch aircraft. Three aircraft at a connected operational airfield provide reconnaissance locally and one link away below 10,000 BETA. Eligible attack, escort and defense missions reserve three ammunition for [optional bomber support](TERRAIN.md#optional-air-support) after ground and TSF allocations. A hundred infantry add a pillbox on defensive and corridor missions. Raids generate P1 defenses using the terrain's command post or wall. The installation is a strategic objective represented by existing map features. Transport movements are simulated on the campaign board.
 
@@ -302,9 +306,22 @@ In **Setup → Campaign → Reaver encounters and culling**, set the campaign ch
 
 Failed sorties earn no reduction. Each generated mission keeps its own orders and contact radius. [Encounter rules and objectives](INSTALLATION.md#reaver-culling)
 
-## Mission generation and officer warnings
+## Mission generation and stock
 
 Under **Campaign → Mission generation**, switch `airstrikes` and `artillery_support` on or off. Both default to enabled. Availability still depends on allied forces, supplies and eligible objectives.
+
+### Metal Cloud settings
+
+In **Campaign → Mission generation**, set the following whole numbers. The same fields live under `director` in server settings. Save and restart the Director. Existing configurations use the defaults when these fields are absent.
+
+| Field | Default | Range | Effect |
+| --- | ---: | ---: | --- |
+| `metal_earn_percent` | 10 | 1–100 | Percentage of one use earned per full-credit Escort or Seawall delivery victory |
+| `metal_capacity` | 999 | 1–9,999 | Shared storage limit in uses |
+
+Enable `player_supply` and `artillery_support` to issue [Metal Cloud orders](TSF-SUPPLY.md#metal-cloud-artillery). Each qualifying wing victory earns the configured amount once. Lowering capacity preserves existing stock.
+
+### Special BETA selection
 
 Set `a_types` and `s_types` to 1–4 distinct types. The defaults are 3 and 4. Each rank draws without replacement. Reavers roll separately. Give at least as many types positive weights as the rank needs. Whole-number weights range from 0 to 100 and zero excludes that type.
 
@@ -317,9 +334,14 @@ Set `a_types` and `s_types` to 1–4 distinct types. The defaults are 3 and 4. E
 | Artillery | `a_artillery` | 40 | `s_artillery` | 50 |
 | Fort-Laser | `a_fort_laser` | 10 | `s_fort_laser` | 20 |
 
-Under **Rei and Nina campaign warnings**, `credit_window` sets the number of tracked wins reviewed (1–100, default 10). The officers flag reduced progress once both `credit_minimum` (default 3 wins, at most the window size) and `credit_share` (1–100%, default 50%) are met. Nina uses only order-eligible wins in that window.
+### War Director stock
 
-Current flight warnings always appear for reduced credit. The contribution rules are fixed at 1% for solo personal, 5% for any multiplayer wing with a personal pilot, and 100% for fully confirmed stock flights.
+In **Server Setup → Mission generation**, set **Require War Director stock for all pilots** and restart the Director. The bundled `director.json` enables `player_supply`. Existing profiles retain their setting. Omitting the key enables shared inventory. Set it explicitly to `false` to use personal equipment.
+
+- **On** checks TSFs and guns for the human pilots in each lobby at launch. NPCs are ignored. Other lobbies can use the same stock. Only losses reduce inventory. Nina manages shared research and supply.
+- **Off** uses personal Xinba equipment and disables shared stock and orders.
+
+F7 displays the server rule. Disconnecting restores the personal account. Loadout credit is always 100%. Upgrade the Director and clients together.
 
 ## Optional surface missions
 

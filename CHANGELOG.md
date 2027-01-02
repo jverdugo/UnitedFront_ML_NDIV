@@ -1,5 +1,47 @@
 # Changelog
 
+## 0.201.0 — Shared inventory, wing tracking and mission support
+
+### Hosted lobby tracking
+
+- Accepting a mission with Rei now shares it automatically in a multiplayer lobby. **Auto-share accepted order as host** defaults to on. Hosts can turn it off in Mods, and guests can opt out of following in F7.
+- The host sees **Tracked pilots** before launch. Wait for the count to match everyone flying, up to eight pilots. [Team flight instructions](docs/HOSTING.md#team-flights)
+- On the updated Director, a registered guest in a verified human seat at launch keeps the engagement and mission outcome even if their score row goes missing. Only matched rows earn personal kills. Missing scores appear as a dash. Each represented squadron receives the outcome once.
+- Update the Director and clients together. Older Directors report team size and still require a matched row for guest credit. Previous flight records stay unchanged.
+
+### Server stock and wing loadouts
+
+- Hosts set [Require War Director stock for all pilots](docs/CONFIGURATION.md#war-director-stock) in Server Setup → Mission generation. F7 displays the server rule. Disconnecting restores personal Xinba equipment.
+- Hangar changes sync automatically. The hangar and Nina show the same counts and warn when the wing needs more aircraft or guns. There is no confirmation, reservation or renewal step.
+- The Director checks each lobby independently at launch. Two wings of four can both fly with four matching TSFs if each wing has enough weapons. NPCs do not count. Confirmed human losses reduce stock once, down to zero. [Stock at launch](docs/TSF-SUPPLY.md#stock-at-launch)
+- War effort and eligible Nina orders receive 100% loadout credit. The old 1% and 5% penalties and slowdown alerts are gone. Sector, mission grade, active order and normal participation rules still apply.
+
+### War Director logistics and missions
+
+- Request [Metal Cloud artillery](docs/TSF-SUPPLY.md#metal-cloud-artillery) from Rei before sharing an eligible mission. Acceptance spends one shared use for three salvos at 01:30, 01:40 and 01:50 elapsed. Guests and retries of the same request incur no extra charge.
+- [Server Setup](docs/CONFIGURATION.md#metal-cloud-settings) controls earning and storage. Defaults are 10% per qualifying victory and 999 uses. Nina shows inventory and fractional progress. Each qualifying victory earns the full configured amount once per wing.
+- Isolated garrisons can deploy TSFs, tanks and MLRS while local ammunition and fuel last. Connected sectors draw from HQ after using local stores. An operational neighbor can send relief when a sector cannot field its own support. Rei explains the allocation and its costs.
+- Allied production sites replenish ammunition, fuel and parts daily. Up to three randomly chosen warehouses distribute HQ reserves. Shipments can split across alternate routes when a relay fills.
+- SUPPLY victories sustain the front. Campaigns start with four days of cover. Each qualifying win adds seven days, capped at fourteen. Overdue convoys restrict deliveries and gradually cost territory. Victory requires a successful supply mission and current coverage while the front remains active.
+- Strategic threat accounts for combined forces, ammunition, fuel, parts and readiness. Tactical ranks vary across fresh offers. Boards of five or more include C, B and A, with S capped at 30% rounded down. Rank affects enemy composition, objectives, time and rewards. Lower-ranked raids and reconnaissance can take place behind enemy lines.
+- F9 shows production, warehouses and HQ with separate badges. The English and Spanish Guide explains inactive roles and lists the campaign’s warehouses. [Map key](docs/ATLAS.md#supply-and-reconnaissance) · [Campaign rules](docs/WAR-DIRECTOR-2.md)
+
+### Laser threats at launch
+
+- The Director now checks the actual launch point when placing Laser groups and choosing alternate drop sites. Regular Laser groups within 3 km wait at least 60 seconds after combat starts. On standard maps, generated Heavy Lasers wait at least 90 seconds, including those guarding Fort-Lasers. Native mission threats and radio warnings can still occur. See [guarded Laser positions](docs/TERRAIN.md#guarded-laser-positions).
+
+### Mission completion
+
+- Escort now shows the waypoint route and both deadlines. If the wing finishes WP3 after cargo loss with enough kills for either outcome, the Director credits recovery instead of rejecting the result.
+- Timed Defense and Attack missions wait for all three rear-post checks after a fallback. A late fallback can extend the normal 90-second withdrawal window. Losing the rear post still ends the mission immediately.
+- WP3 and intermediate Laser kills no longer tell pilots to return to base. Follow the remaining orders and HUD countdowns. See [mission completion rules and checks](docs/TERRAIN.md#mission-completion-checks).
+- Tunnelers are optional even during early field clearance. The host limits their deployed BETA to 40 at a time. Background waves leave space for later sector pushes.
+- Reaver Pincer and Sweep now end as soon as the host confirms all four Reaver deaths. HQ distinguishes checking the four sites from winning the mission and explains the timed fallback.
+
+### Upgrade
+
+Finish active sorties and back up the campaign. Update the Director and all clients together. The bundled configuration enables `player_supply`. Explicit settings retain their value. A missing key defaults to true. Check the setting before restarting. Existing campaigns receive the convoy window once. Active sorties retain their assigned rank.
+
 ## 0.200.0 — War Director 2.0
 
 ### War Director 2.0

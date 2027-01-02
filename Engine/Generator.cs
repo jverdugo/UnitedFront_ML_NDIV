@@ -16,9 +16,17 @@ sealed partial class Generator(Scenario s, Dictionary<string,Terrain> catalog, D
         }
         return result;
     }
-    static int[] NativeStart(Terrain m)=>m.@base switch{
+    // Mission Kit flight_start in NDIV 0.8.1. The friendly formation center
+    // can be several kilometres from the pilot's native launch.
+    internal static int[] NativeStart(Terrain m)=>m.@base switch{
+        "open_asagiri"=>[-7600,1600],"ashfall_city"=>[0,3000],
+        "line_cull" or "open_sakaigawa"=>[2700,-900],"open_coast"=>[-5600,3100],
+        "open_dustbowl"=>[-400,9200],"open_kunihara"=>[-1120,8700],
+        "hive_landing_horde"=>[0,11700],"sado_island"=>[-35,3350],
+        "seawall"=>[7140,-13125],"open_takane"=>[-1200,8000],"open_kitayama"=>[-250,3900],
         "open_city_lab"=>[0,5000],"open_hive"=>[0,9000],_=>m.allies
     };
+    const int LaserBuffer=3000,ScreenDelay=60,HeavyDelay=90;
     readonly Config missions=settings??new Config("",10);
     internal static bool ReaverWave(decimal pressure,decimal roll)=>roll<pressure;
     public string ServerId=>Sign("UnitedFront/issuer/v1")[..32];
@@ -29,7 +37,7 @@ sealed partial class Generator(Scenario s, Dictionary<string,Terrain> catalog, D
         return str;
     }
     // Finalize the variant before hashing the file shared by the lobby.
-    internal Plan Dispatch(Plan offer,string campaign,string pilotKey,int serial,int step,SurveyUse[]? history=null){
+    internal Plan Dispatch(Plan offer,string campaign,string pilotKey,int serial,int step,SurveyUse[]? history=null,bool metalCloud=false){
         const int space=90_000_000;
         if(serial<1||serial>space)throw new InvalidOperationException("Mission seed space exhausted");
         // A permutation of the eight-digit range. The stride is coprime to 90M.
@@ -43,44 +51,80 @@ sealed partial class Generator(Scenario s, Dictionary<string,Terrain> catalog, D
         op["seed"]=seed;
         op["title"]=title;
         op["_uf"]!["mission"]=id;
+        if(metalCloud&&maps[offer.map_id].@base=="black_marrow")throw new InvalidOperationException("No surface artillery");
         if(maps[offer.map_id].@base=="black_marrow"){
             op["changes"]!["time_of_day"]=new[]{"dawn","day","dusk","night"}[seed%4];
             op["changes"]!["weather"]=new[]{"clear","overcast","rain","fog"}[seed/4%4];
         }else{
             ApplyVariant(op,offer,seed,step,pilotKey,history??[]);
+            if(metalCloud){
+                if(!missions.artillery_support||!MetalEligible(offer,Json.Parse<System.Text.Json.JsonElement>(op["changes"]!.ToJsonString())))
+                    throw new InvalidOperationException("Metal Cloud requires allied artillery and a Laser screen");
+                // Native story cues are host-only. Operation events carry the
+                // shared radio announcement without unsupported kit actions.
+                op["_uf"]!["metal_cloud"]=true;
+                var events=op["changes"]!["events"]!.AsArray();
+                events.Add(System.Text.Json.JsonSerializer.SerializeToNode(new{id="uf_metal_notice",when=new{t=80},
+                    @do=new object[][]{["packsay","Rei",T("metalNotice")]}}));
+            }
             MissionCapacity.CheckDispatch(op,offer);
         }
         var body=op.ToJsonString();
         return offer with{seed=seed,title=title,mission_id=id,body=body,file_hash=Json.Digest(body)};
     }
+    internal static bool MetalEligible(Plan p,System.Text.Json.JsonElement changes)=>
+        p.guns>0&&changes.TryGetProperty("place",out var place)&&place.TryGetProperty("add",out var add)&&
+        add.EnumerateObject().Any(x=>x.Value.GetProperty("kind").GetString() is "laser" or "heavy"||
+            x.Value.TryGetProperty("beta",out var beta)&&beta.GetString()=="fort_laser");
+
     public Dictionary<string,Plan> Orders(World w,string? stream=null){
         Dictionary<string,Plan> offers=[];
         if(w.phase!="active")return offers;
         var picture=new Theater(s,w);
         var last=stream!=null && w.nodes.Values.All(n=>n.beta<1000) ? w.nodes.OrderByDescending(pair=>pair.Value.beta).First().Key : null;
-        foreach(var (id,n) in w.nodes){
-            // Multiplayer keeps one sweep available when only remnants remain.
-            if(n.beta<10||n.beta<1000&&id!=last||stream==null&&(w.discarded.Contains(id)||w.played.Contains(id)))continue;
+        var eligible=w.nodes.Where(x=>x.Value.beta>=10&&(x.Value.beta>=1000||x.Key==last)&&
+            (stream!=null||!w.discarded.Contains(x.Key)&&!w.played.Contains(x.Key))).ToArray();
+        var ranks=w.command==null?null:Ranks(w,picture,eligible.Select(x=>x.Key));
+        foreach(var (id,n) in eligible){
+            int threat=picture.Threat(id);
+            int level=ranks?[id]??n.level;
             // Strategic urgency uses the location and control, never the combat grade.
             int p=n.defending!=null||n.control<=20||n.weight==3&&n.control<55?2:n.control<40||n.weight>=2?1:0;
-            bool counterattack=n.control<=0||n.level==3&&n.control>=50;
-            bool resupply=n.level==2||w.stock.ammo<2*s.costs[p]||n.level==1&&w.day%3==0;
-            string kind=stream!=null&&w.stock.ammo<s.costs[p]?"Escort":counterattack?"Attack":resupply?"Escort":n.level>=3?"Defense":"Attack";
+            bool counterattack=n.control<=0||threat==3&&n.control>=50;
+            bool resupply=threat==2||w.stock.ammo<2*s.costs[p]||threat==1&&w.day%3==0;
+            string kind=stream!=null&&w.stock.ammo<s.costs[p]?"Escort":counterattack?"Attack":resupply?"Escort":threat>=3?"Defense":"Attack";
             kind=w.command?.Mission(id,n)??kind;
             if(!picture.Supplied(id)&&n.control>0)kind="Escort";
             int cost=kind=="Escort"?Math.Min(4,s.costs[p]):s.costs[p];
             if(w.stock.ammo<cost&&stream==null){
-                if(s.intelligence==null)continue;
+                if(s.intelligence==null&&w.command==null)continue;
                 kind="Escort";cost=Math.Min(4,cost);
+            }
+            if(ranks!=null&&n.control<50&&level<=2&&n.defending==null&&w.stock.ammo>=Math.Min(4,s.costs[p])){
+                kind="Attack";cost=Math.Min(4,s.costs[p]);
             }
             if(n.defending!=null)kind="Defense";
             cost=Math.Min(w.stock.ammo,cost);
-            offers[id]=Build(w,id,n,maps[n.map_id],kind,p,cost,stream,picture);
+            offers[id]=Build(w,id,n,maps[n.map_id],kind,p,cost,stream,picture,level);
+        }
+        // Preserve the ordinary board unless it lacks a way to renew coverage.
+        if(w.command is {} logistics&&(logistics.convoys==0||logistics.Remaining(w.day)<=3)&&
+           !offers.Values.Any(p=>p.kind=="Escort"||p.wall_delivery)){
+            var target=offers.Values.Where(p=>w.nodes[p.node].defending==null)
+                .OrderByDescending(p=>w.nodes[p.node].control>=50||p.level>=3)
+                .ThenByDescending(p=>w.nodes[p.node].control>0).ThenBy(p=>logistics.sectors[p.node].Ready(w.nodes[p.node]))
+                .FirstOrDefault();
+            if(target!=null){
+                var node=w.nodes[target.node];
+                offers[target.node]=Build(w,target.node,node,maps[node.map_id],"Escort",target.priority,
+                    Math.Min(w.stock.ammo,Math.Min(4,s.costs[target.priority])),stream,picture,target.level);
+            }
         }
         return offers;
     }
-    internal Plan Build(World w,string id,Node n,Terrain m,string kind,int priority,int cost,string? stream=null,Theater? picture=null){
+    internal Plan Build(World w,string id,Node n,Terrain m,string kind,int priority,int cost,string? stream=null,Theater? picture=null,int? tactical=null){
         picture??=new Theater(s,w);
+        int level=tactical??(w.command==null?n.level:Ranks(w,picture,[id])[id]);
         bool connected=picture.Supplied(id);
         int confidence=s.intelligence==null?2:picture[id].confidence;
         int seed=82000000+w.day*(s.intelligence==null?32:64)+w.nodes.Keys.ToList().IndexOf(id);
@@ -95,29 +139,44 @@ sealed partial class Generator(Scenario s, Dictionary<string,Terrain> catalog, D
         if(attack)m=maps[m.attacks[rotation%m.attacks.Length]];
         else if(m.defenses.Length>0&&rotation%(m.defenses.Length+1)>0)
             m=maps[m.defenses[rotation%(m.defenses.Length+1)-1]];
-        if(m.@base=="black_marrow")return Marrow(w,id,n,m,priority,cost,seed,cycle,stream);
+        bool behind=w.command!=null&&attack&&n.control<50&&level<=2;
+        if(behind&&m.beat!="deploy"){
+            var alternative=maps[n.map_id].attacks.Select(k=>maps[k]).FirstOrDefault(x=>x.beat=="deploy"&&x.@base!="black_marrow");
+            if(alternative!=null)m=alternative;
+        }
+        if(m.@base=="black_marrow")return Marrow(w,id,n,m,priority,cost,seed,cycle,stream,level);
         bool wall=m.@base=="seawall";
         bool wallDelivery=wall && escort;
         if(wall){kind="Defense";escort=false;}
         var chart=GroundSurvey.For(m);
-        var rank=new[]{"C","B","A","S"}[n.level-1];
-        int intensity=Math.Min(2,n.level-1);
+        var rank=new[]{"C","B","A","S"}[level-1];
+        int intensity=Math.Min(2,level-1);
         var depot=w.command?.sectors[id];
-        int tanks=depot?.fuel==0?0:Math.Min(n.mbt,Math.Min(4,8-intensity*2));
         bool freight=s.nodes[s.@base].facility==null||n.logistics>0;
-        int guns=(depot==null||n.ammo>=2)&&missions.artillery_support&&connected&&freight?Math.Min(n.mlrs,Math.Clamp((w.stock.ammo-cost)/3,0,2)):0;
-        cost+=3*guns;
-        int npc=(depot==null||depot.fuel>=2)&&connected&&s.npc_flights&&n.tsf>=2&&w.stock.ammo>=cost+s.flight?Math.Min(s.flight,n.tsf):0;
-        cost+=npc;
+        int tanks,guns,npc;
+        SupportIssue? issue=null;
+        if(depot!=null){
+            int reserveAmmo;
+            (tanks,guns,npc,issue,reserveAmmo)=Support(w,id,picture,cost);
+            cost+=reserveAmmo;
+        }else{
+            tanks=Math.Min(4,n.mbt);
+            guns=missions.artillery_support&&connected&&freight?Math.Min(n.mlrs,Math.Clamp((w.stock.ammo-cost)/3,0,2)):0;
+            cost+=3*guns;
+            npc=connected&&s.npc_flights&&n.tsf>=2&&w.stock.ammo>=cost+s.flight?Math.Min(s.flight,n.tsf):0;
+            cost+=npc;
+        }
         bool defense=!attack&&!escort;
-        int seconds=intensity switch { 0=>600, 1=>720, 2=>900, _=>throw new ArgumentOutOfRangeException(nameof(intensity)) };
+        int seconds=w.command!=null&&level==3?840:intensity switch { 0=>600, 1=>720, 2=>900, _=>throw new ArgumentOutOfRangeException(nameof(intensity)) };
         bool scripted=m.beat=="deploy";
-        bool laserRaid=attack&&scripted&&(cycle%2==0||depot?.enemy.GetValueOrDefault("laser")>=8)&&m.zone is "sakaigawa" or "coast" or "kitayama";
+        bool reconRun=behind&&scripted&&level==1&&chart?.axes is {Length:>0};
+        bool raid=behind&&scripted&&!reconRun;
+        bool laserRaid=!behind&&attack&&scripted&&(cycle%2==0||depot?.enemy.GetValueOrDefault("laser")>=8)&&m.zone is "sakaigawa" or "coast" or "kitayama";
 
         if(scripted&&chart==null)throw new InvalidDataException("Missing battle area "+m.zone);
-        int quota=120+60*intensity;
+        int quota=w.command!=null&&level==3?210:120+60*intensity;
         // Only deploy templates have every wave controlled by this operation.
-        bool early_clear=missions.early_clear&&scripted;
+        bool early_clear=missions.early_clear&&scripted&&!reconRun;
         int[][]? exfil=missions.exfiltration&&scripted&&chart?.exfil is {Length:>0}?chart.exfil:null;
         var grade=scripted?"B":rank;
         var a=m.allies;
@@ -149,6 +208,8 @@ sealed partial class Generator(Scenario s, Dictionary<string,Terrain> catalog, D
             events.Add(new{id,after=new[]{parent},when,@do=actions});
         // Hive Beach already gates the carrier flight on its native beach, trench and gate.
         bool advance=axis!=null&&m.@base!="hive_landing_horde";
+        bool rearHold=advance&&!wall&&!escort&&(defense||scripted);
+        bool es=locale=="es";
         string[] Finish(params string[] parents)=>advance?[..parents,"wp3"]:parents;
         if(advance){
             int[][] path=[axis!.screen,axis.ridge,axis.gate];
@@ -156,8 +217,11 @@ sealed partial class Generator(Scenario s, Dictionary<string,Terrain> catalog, D
             After("route","contact",new{t=1},Mark(0),["say","cp_op_move_objective"]);
             for(int i=0;i<3;i++){
                 object[] next=i==2?["unmark"]:Mark(i+1);
-                After("wp"+(i+1),i==0?"route":"wp"+i,new{enter=new{who="flight",at=path[i],r=400}},
-                    next,["say",i==2?"cp_op_success":"cp_op_move_objective"]);
+                // cp_op_success orders an immediate return to base. WP3 only
+                // completes navigation and may precede the combat objectives.
+                object[] cue=i==2?["packsay","HQ",es?"WP 3/3. Sigue la misión hasta la extracción.":"WP 3/3 reached. Continue until extraction."]:
+                    ["say","cp_op_move_objective"];
+                After("wp"+(i+1),i==0?"route":"wp"+i,new{enter=new{who="flight",at=path[i],r=400}},next,cue);
             }
         }
         void Complete(string label,string parent,int kills,params object[][] actions)=>
@@ -174,14 +238,24 @@ sealed partial class Generator(Scenario s, Dictionary<string,Terrain> catalog, D
         if(!escort)place["front"]=new{kind="fcp",at=front,face};
         // Ground supply paths inform drop coordinates only. No truck movement gates success.
         if(escort){
-            Event("guide",Time(2),["objective",T("corridor",quota,seconds/60)]);
+            string route=advance?"WP 1-3 / ":"";
+            Event("guide",Time(2),["objective",route+T("corridor",quota,seconds/60)]);
             int side=rotation%2==0?1:-1;
             place["raiders"]=new{kind="herd",count=65+30*intensity,at=Offset(side*1250,-850),
                 mix="light",orders="advance",route=new[]{drop},reserve=true};
             After("intercept","guide",new{t=8},["release","op_raiders"],["urgent","cp_op_flank"]);
             // Keep the existing telemetry event for a completed delivery.
             After("delivery_window","guide",new{t=seconds-10},["say","cp_op_supply_inbound"]);
+            // NDIV takes the first ending. Once cargo is lost, a late WP3 can
+            // satisfy both quotas. Resolve recovery first so telemetry sees salvaged.
+            events.Add(new{id="fallback",after=new[]{"guide"},when=new{t=seconds},
+                show=locale=="es"?"ENTREGA":"DELIVERY",
+                @do=new[]{new[]{"objective",route+T("salvageRoute",quota/2)}}});
+            After("regroup","fallback",new{t=0},["supply_drop"]);
+            Complete("salvaged","regroup",quota/2,["win"]);
             Complete("arrived","delivery_window",quota,["supply_drop",drop,3],["say","cp_op_supply_inbound"],["win"]);
+            events.Add(new{id="cutoff",after=new[]{"regroup"},when=new{t=75},
+                show=locale=="es"?"RETIRADA":"EXTRACTION",@do=new[]{new[]{"lose"}}});
         }
         int[]? wallNest=null;
         if(wall){
@@ -243,15 +317,12 @@ sealed partial class Generator(Scenario s, Dictionary<string,Terrain> catalog, D
             ["release","op_counter"],["packsay","HQ",T("counter")]);
 
         // Recovery credit must never terminate the operation on its own.
-        if(!wall && escort){
-            // Allow the delivery to resolve before starting emergency extraction.
-            After("fallback","guide",new{t=seconds},["objective",T("salvageRoute",quota/2)]);
-            After("regroup","fallback",new{t=0},["supply_drop"]);
-            Complete("salvaged","regroup",quota/2,["win"]);
-            After("cutoff","regroup",new{t=75},["lose"]);
-        }else if(!wall){
+        if(!wall&&!escort){
             Event("primary",Time(3),["packsay","HQ",Radio("postHold",front)]);
-            After("fallback","contact",Loss("post:op_front",100),
+            if(rearHold)
+                After("fallback","contact",Loss("post:op_front",100),
+                    ["obj_add","rear_hold"],["packsay","HQ",Radio("secure",rear)],["urgent","cp_op_objective_lost"]);
+            else After("fallback","contact",Loss("post:op_front",100),
                 ["objective",Radio("secure",rear)],["urgent","cp_op_objective_lost"]);
             place["pursuit"]=new{kind="herd",count=45+30*intensity,at=Offset(1150,-400),
                 mix="light",orders="advance",route=new[]{rear},reserve=true};
@@ -262,7 +333,11 @@ sealed partial class Generator(Scenario s, Dictionary<string,Terrain> catalog, D
             for(int leg=1;leg<=3;leg++){
                 string check=leg==3?"salvaged":"hold"+leg;
                 object[] action=["supply_drop",rear,1];
-                After(check,previous,new{t=60},["packsay","HQ",$"{T("rear")} {leg}/3  [{rear[0]}, {rear[1]}]"],action);
+                object[] call=["packsay","HQ",$"{T("rear")} {leg}/3  [{rear[0]}, {rear[1]}]"];
+                if(rearHold){
+                    object[][] steps=leg==3?[call,action,["obj_done","rear_hold"]]:[call,action];
+                    events.Add(new{id=check,after=new[]{previous},when=new{t=60},show=$"{T("rear")} {leg}/3",@do=steps});
+                }else After(check,previous,new{t=60},call,action);
                 previous=check;
             }
         }
@@ -270,7 +345,7 @@ sealed partial class Generator(Scenario s, Dictionary<string,Terrain> catalog, D
         for(int i=1;i<=tanks;i++)Event("kya"+i,Loss("ally:op_armor",100*i/tanks),["packsay","HQ",$"MBT  -{i}/{tanks}"]);
         for(int i=1;i<=guns;i++)Event("ufgun"+i,Loss("ally:op_rockets",100*i/guns),["packsay","HQ",$"MLRS  -{i}/{guns}"]);
         if(npc>0)place["support"]=new{kind="flight",at=Site("support",-185,-105),count=npc,face,orders=attack||escort?"escort":"hold"};
-        int cap=320+120*n.level;
+        int cap=320+120*level;
         var pattern=SHA256.HashData(Encoding.UTF8.GetBytes(Json.Encode(new{seed,m.zone,kind,rank})));
         int[] flankGate=axis?.screen??Site("cluster",1100,800);
         int[] bastion=axis?.gate??front;
@@ -286,17 +361,21 @@ sealed partial class Generator(Scenario s, Dictionary<string,Terrain> catalog, D
         // Independent of the encounter roll and the rank draw. Preserve the original
         // even/odd split at 50% so default campaigns keep their existing routes.
         var routes=new Random(System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(pattern.AsSpan(16)));
-        bool cull=hunters && scripted && attack && !laserRaid && routes.Next(10000)<missions.reaver_cull_percent*100;
+        bool cull=hunters && !behind && scripted && attack && !laserRaid && routes.Next(10000)<missions.reaver_cull_percent*100;
         bool split=cull && (pattern[0]%2*5000+routes.Next(5000))<missions.reaver_pincer_percent*100;
         int contactRadius=missions.reaver_radius;
-        string template=split?"Reaver Pincer":cull?"Reaver Sweep":laserRaid?"Laserjagd":kind;
+        string task=reconRun?"reconRun":raid?"strikeRaid":"";
+        string template=reconRun?"Recon":raid?"Raid":split?"Reaver Pincer":cull?"Reaver Sweep":laserRaid?"Laserjagd":kind;
         // Select separated contact sites outside the initial wake radius.
         int[] insertion=launch==0?NativeStart(m):axis!.start;
         static double Distance(int[] x,int[] y)=>Math.Pow(x[0]-y[0],2)+Math.Pow(x[1]-y[1],2);
+        bool NearLaunch(int[] at)=>Distance(at,insertion)<LaserBuffer*LaserBuffer;
         int[][] candidates=[..objectives,flankGate,bastion,relay,target,front,Site("scout",760,-100),Site("cluster",1100,800),Site("garrison",210,180)];
         var contacts=new List<int[]>();
         int[] Contact(int[] preferred,int dx,int dz){
-            var choices=candidates.Prepend(preferred).Select(p=>new[]{p[0]+dx,p[1]+dz});
+            // On Seawall the outer ridges reach the shoreline. Keep offset
+            // contacts inland of the surveyed -9500 gate before testing spacing.
+            var choices=candidates.Prepend(preferred).Select(p=>new[]{p[0]+dx,wall?Math.Max(-9500,p[1]+dz):p[1]+dz});
             double Clearance(int[] p)=>contacts.Append(insertion).Min(q=>Distance(p,q));
             return choices.FirstOrDefault(p=>Clearance(p)>=1500*1500)??choices.MaxBy(Clearance)!;
         }
@@ -320,7 +399,7 @@ sealed partial class Generator(Scenario s, Dictionary<string,Terrain> catalog, D
         bool hive=m.@base=="hive_landing_horde";
         bool top=rank=="S";
         // Only sign a strike where all anti-air groups can be named and counted.
-        bool strike=(depot==null||depot.fuel>=3)&&missions.airstrikes&&!cull&&(scripted||m.@base is "seawall" or "line_cull")&&picture.AirCover(id)&&w.stock.ammo>=cost+3;
+        bool strike=(depot==null||depot.fuel-(issue?.source==id?issue.fuel:0)>=3)&&missions.airstrikes&&!cull&&(scripted||m.@base is "seawall" or "line_cull")&&picture.AirCover(id)&&w.stock.ammo>=cost+3;
         if(strike)cost+=3;
         int nativeHeavies=hive?2:0;
         int heavyBudget=top?2+pattern[6]%2:0;
@@ -346,8 +425,13 @@ sealed partial class Generator(Scenario s, Dictionary<string,Terrain> catalog, D
                 int lateral=(2*i-groupsOfGuns+1)*160;
                 int[] pos=Big("artillery",anchor,(int)(x*420-z*lateral),(int)(z*420+x*lateral),true);
                 sites.Reserve(pos);
-                place["gun_guard"+i]=new{kind="herd",at=pos,count=32,lasers=strike?0:2,mix="heavy",orders="hold"};
-                if(strike)place["gun_screen"+i]=new{kind="laser",at=pos,count=2};
+                bool delay=NearLaunch(pos);
+                place["gun_guard"+i]=new{kind="herd",at=pos,count=32,lasers=strike?0:2,mix="heavy",orders="hold",reserve=delay&&!strike};
+                if(strike)place["gun_screen"+i]=new{kind="laser",at=pos,count=2,asleep=delay};
+                if(delay){
+                    string screenName=(strike?"gun_screen":"gun_guard")+i;
+                    Event(screenName+"_in",Time(ScreenDelay),[strike?"wake":"release","op_"+screenName]);
+                }
             }
         }
         string LaserCall(int[] at,bool heavy){
@@ -356,15 +440,16 @@ sealed partial class Generator(Scenario s, Dictionary<string,Terrain> catalog, D
         }
         int fortHeavies=0;
         if(roster.Contains("fort_laser")){
-            var pos=Big("fort_laser",sites.Flank(bastion)??bastion,0,0,true);
+            var pos=Big("fort_laser",sites.Flank(bastion,LaserBuffer)??sites.Flank(bastion)??bastion,0,0,true);
             place["fort_guard"]=new{kind="herd",at=pos,count=60,mix="light",orders="hold"};
-            place["fort_screen"]=new{kind="laser",at=pos,count=8};
+            place["fort_screen"]=new{kind="laser",at=pos,count=8,asleep=NearLaunch(pos)};
+            if(NearLaunch(pos))Event("fort_screen_in",Time(ScreenDelay),["wake","op_fort_screen"]);
             // Hive Beach already fields two mandatory Heavy Lasers.
             fortHeavies=top&&hive?1:2;
             for(int i=0;i<fortHeavies;i++){
                 string name="fort_heavy"+i;
-                place[name]=new{kind="heavy",at=new[]{pos[0]+(2*i-1)*110,pos[1]},reserve=top};
-                if(top)Event(name+"_in",hive?new{reached="hh_heavy_done",t=15}:Time(seconds*(i+1)/4+30),
+                place[name]=new{kind="heavy",at=new[]{pos[0]+(2*i-1)*110,pos[1]},reserve=true};
+                Event(name+"_in",top&&hive?new{reached="hh_heavy_done",t=15}:Time(top?seconds*(i+1)/4+30:HeavyDelay+45*i),
                     ["raise","op_"+name],["packsay","HQ",LaserCall(pos,true)]);
             }
         }
@@ -379,7 +464,7 @@ sealed partial class Generator(Scenario s, Dictionary<string,Terrain> catalog, D
                 After("contact"+i,"track"+i,new{enter=new{who="flight",at=pos,r=contactRadius}},["say","cp_op_move_objective"]);
             }
             if(cull)events.Add(new{id="intercepted",after=new[]{"contact0","contact1","contact2","contact3"},
-                when=new{t=0},@do=new object[][]{["packsay","HQ",T("cullContact")]}});
+                when=new{t=0},@do=new object[][]{["packsay","HQ",T("cullContact",quota,seconds/60)]}});
         }
         string[] strains=["spitter","aberrant_alpha","aberrant_brute"];
         int slot=0;
@@ -401,6 +486,13 @@ sealed partial class Generator(Scenario s, Dictionary<string,Terrain> catalog, D
         // NDIV checks max_total BEFORE adding a wave, including native awake herds.
         // Keep 100 BETA slots for close combat near pilots. Scripted reserve releases are independent.
         int Threshold(int size)=>Math.Max(1,cap-100-big-size);
+        int SectorSize(int leg)=>defense
+            ?(wall?72:92)+intensity*22+(leg==1?-16:leg==2?24:0)
+            :(scripted||m.@base is "ashfall_city" or "sado_island"?110:85)+intensity*24+leg*12;
+        // Background sets yield to the largest sector wave and two Tunneler
+        // batches. Never pause or restart the sector clocks for an optional foe.
+        int reserve=roster.Contains("tunneler")?SectorSize(2)+40:0;
+        int BackgroundThreshold(int size)=>Math.Max(1,Threshold(size)-reserve);
         int screenSize=100+30*intensity, flankSize=80+25*intensity;
         int flankAt=60+rotation%3*10;
         if(s.intelligence is {} intel){
@@ -410,7 +502,7 @@ sealed partial class Generator(Scenario s, Dictionary<string,Terrain> catalog, D
                 Event("recon_warning",Time(Math.Max(4,flankAt-warning)),["say","cp_op_flank"]);
             }
             // A reserve herd emerging behind the line represents a tunnel breakout.
-            if(n.beta>=10000||n.opened_day>0){
+            if((w.command==null||level>=3)&&(n.beta>=10000||n.opened_day>0)){
                 int[] breach=Offset(rotation%2==0?950:-950,-680);
                 place["tunnel"]=new{kind="herd",count=35+20*intensity,at=breach,mix="light",
                     orders="advance",route=new[]{a},reserve=true};
@@ -428,11 +520,11 @@ sealed partial class Generator(Scenario s, Dictionary<string,Terrain> catalog, D
         int groups=1+(span+maxGap-1)/maxGap;
         int interval=span/(groups-1);
         var screen=new{label="VANGUARD",start=false,size=screenSize,mix="heavy",
-            first=0,every=interval,waves=groups,max_alive=320,max_total=Threshold(screenSize),toward="flight",speed=28};
+            first=0,every=interval,waves=groups,max_alive=320,max_total=BackgroundThreshold(screenSize),toward="flight",speed=28};
         int parity=pattern[0]%2;
         int flankLasers=cull||strike?0:2+intensity;
         var flank=new{label=flankLasers==0?"FLANK":"LASER ESCORT",start=false,size=flankSize,mix="mixed",lasers=flankLasers,
-            first=8+parity*interval,every=2*interval,waves=(groups+1-parity)/2,max_alive=300,max_total=Threshold(flankSize+flankLasers),toward="flight",speed=24};
+            first=Math.Max(8+parity*interval,flankLasers>0?ScreenDelay-flankAt:0),every=2*interval,waves=(groups+1-parity)/2,max_alive=300,max_total=BackgroundThreshold(flankSize+flankLasers),toward="flight",speed=24};
         Event("flank_on",Time(flankAt),["waves","vanguard","on"],["waves","flank","on"],["urgent","cp_op_flank"]);
         Event("supply",Time((escort?120:330)+(connected&&freight?0:90)+Math.Min(60,(line?.supply.metres??0)/40)),["supply_drop",drop,1],["say","cp_op_supply_inbound"]);
         // Three changing fronts. Never take control of a native flight's navigation.
@@ -442,7 +534,7 @@ sealed partial class Generator(Scenario s, Dictionary<string,Terrain> catalog, D
                 var pos=objectives[i];
                 string suffix=i==1?"":(i+1).ToString();
                 string battery="battery"+suffix, guard="bodyguard"+suffix;
-                int wake=10+i*seconds/3;
+                int wake=i==0&&NearLaunch(pos)?ScreenDelay:10+i*seconds/3;
                 place[guard]=new{kind="herd",count=60+30*intensity,at=pos,mix="heavy",orders="hold",reserve=true};
                 place[battery]=new{kind="laser",count=intensity+2,at=pos,asleep=true};
                 Event("guard"+suffix+"_in",Time(wake-8),["release","op_"+guard]);
@@ -453,7 +545,7 @@ sealed partial class Generator(Scenario s, Dictionary<string,Terrain> catalog, D
             var gate=objectives[2];
             place["heavy"]=new{kind="heavy",at=new[]{gate[0]+110*outward,gate[1]},reserve=true};
             Event("heavy_in",Time(10+2*seconds/3),["raise","op_heavy"],["packsay","HQ",T("huntHeavy")]);
-            After("heavy_down","heavy_in",Loss("heavy:op_heavy",100),["say","cp_op_success"]);
+            After("heavy_down","heavy_in",Loss("heavy:op_heavy",100),["say","cp_op_obj_done"]);
         }else if(!wall && !cull){
             // Track only this operation's battery, never roaming Lasers or a native nest.
             Guard(nest,seconds/3+10);
@@ -471,7 +563,7 @@ sealed partial class Generator(Scenario s, Dictionary<string,Terrain> catalog, D
                 bool existing=laserRaid||leg==1&&!cull;
                 bool reinforce=top&&extra>0&&!(laserRaid&&leg==2)&&(!hive||leg==2);
                 if(!existing&&!reinforce&&(leg==1||intensity==0||leg==0&&intensity<2))continue;
-                int wake=laserRaid?10+leg*seconds/3:leg==1?(wall?seconds/4:seconds/3+10):leg*seconds/3+55;
+                int wake=laserRaid?10+leg*seconds/3:leg==1?(wall?seconds/4:seconds/3+10):leg==0?ScreenDelay:leg*seconds/3+55;
                 int[]? pos=existing?(laserRaid?legs[leg]:wallNest??nest):sites.Flank(legs[leg]);
                 if(pos==null)continue;
                 if(!existing){
@@ -484,7 +576,7 @@ sealed partial class Generator(Scenario s, Dictionary<string,Terrain> catalog, D
                 if(!reinforce)continue;
                 string name="sentinel"+leg;
                 place[name]=new{kind="heavy",at=new[]{pos[0]+(pos[0]<insertion[0]?-110:110),pos[1]},reserve=true};
-                Event(name+"_in",Time(wake+18),["raise","op_"+name],["packsay","HQ",LaserCall(pos,true)]);
+                Event(name+"_in",Time(Math.Max(HeavyDelay,wake+18)),["raise","op_"+name],["packsay","HQ",LaserCall(pos,true)]);
                 extra--;
             }
         }
@@ -501,13 +593,12 @@ sealed partial class Generator(Scenario s, Dictionary<string,Terrain> catalog, D
             if(origin.SequenceEqual(point))origin=Site("cluster",1050,600);
             place[name]=new{kind="spawn",at=origin,pace=name};
             int gap=new[]{30,22,17}[intensity]-2*leg;
-            int size=(scripted||m.@base is "ashfall_city" or "sado_island"?110:85)+intensity*24+leg*12;
+            int size=SectorSize(leg);
             // Opening screen, lighter centre while the pilot hunts, then a short heavy push.
             // The wall has its own waves and a land-side release, so send smaller groups.
             if(defense){
                 int[] cadence=[24,30,19];
                 gap=cadence[leg]-intensity*4;
-                size=(wall?72:92)+intensity*22+(leg==1?-16:leg==2?24:0);
             }
             // Leave time to destroy the last push before the original timer expires.
             int phaseWindow=seconds/3-(leg==2?12:1)-((early_clear||exfil!=null)&&leg==2?75:0);
@@ -525,30 +616,53 @@ sealed partial class Generator(Scenario s, Dictionary<string,Terrain> catalog, D
             if(leg>0)Event("retire"+leg,Time(11+leg*seconds/3),["waves","sector"+(leg-1),"off"]);
             if(scripted){
 
-                if(cull)actions.Add(["objective",T("cullOrder").Replace("900",contactRadius.ToString())]);
-                else if(laserRaid)actions.Add(["objective",leg==2?T("huntExit",intensity+2):T("huntTarget",leg+1,intensity+2)]);
-                else if(!escort)actions.Add(["objective",attack?T("sweep",quota,seconds/60):T("sectorHold",seconds/60)]);
+                // A native objective list hides single objective text. Keep phase orders on radio.
+                object[] Order(string words)=>rearHold?["packsay","HQ",words]:["objective",words];
+                if(cull)actions.Add(Order(T("cullOrder").Replace("900",contactRadius.ToString())));
+                else if(laserRaid)actions.Add(Order(leg==2?T("huntExit",intensity+2):T("huntTarget",leg+1,intensity+2)));
+                else if(reconRun)actions.Add(Order(locale=="es"?
+                    "Reconoce los tres puntos y sobrevive 10 min":"Scout all three waypoints and survive 10 min"));
+                else if(raid)actions.Add(Order(locale=="es"?
+                    $"Destruye el grupo marcado por HQ y elimina {quota} BETA en {seconds/60} min":
+                    $"Destroy the HQ target group and kill {quota} BETA in {seconds/60} min"));
+                else if(attack)actions.Add(Order(T("sweep",quota,seconds/60)));
+                else if(defense&&!rearHold)actions.Add(Order(T("sectorHold",seconds/60)));
             }
             Event("phase"+leg,Time(12+leg*seconds/3),actions.ToArray());
             if(leg>0)Event("cache"+leg,Time(20+leg*seconds/3),["supply_drop",point,1]);
         }
+        // A late post loss must suspend both relief and forced withdrawal until
+        // the three checks finish. WP3 stays outside this gate so a missed
+        // waypoint can never prevent withdrawal. Overrun remains immediate.
+        object ready=rearHold?new{objectives="done"}:new{t=0};
+        void EndClock(string id){
+            object[][] actions=rearHold?[["say","cp_op_hold_line"],["obj_done","rotation"]]:[["say","cp_op_hold_line"]];
+            string label=(advance?"WP 1-3 / ":"")+(es?"RESISTE":"HOLD");
+            events.Add(new{id,when=Time(seconds),show=label,@do=actions});
+        }
         if(scripted&&attack){
-            Event("extract",Time(seconds),["say","cp_op_hold_line"]);
+            EndClock("extract");
             if(laserRaid){
                 Event("hunt_brief",Time(4),["packsay","HQ",T("huntStart",seconds/60,quota)]);
                 events.Add(new{id="hunt_complete",after=new[]{"battery1_down","battery_down","battery3_down","heavy_down","phase2"},
-                    when=new{t=0},@do=new object[][]{["objective",T("huntClear")],["say","cp_op_hold_line"]}});
-                events.Add(new{id="hunt_extract",after=Finish("hunt_complete","extract"),when=new{t=0},@do=new[]{new[]{"win"}}});
-                After("hunt_fallback","extract",new{t=1},["objective",T("huntFallback",quota)]);
+                    when=new{t=0},@do=new object[][]{["packsay","HQ",T("huntClear")],["say","cp_op_hold_line"]}});
+                events.Add(new{id="hunt_extract",after=Finish("hunt_complete","extract"),when=ready,@do=new[]{new[]{"win"}}});
+                After("hunt_fallback","extract",new{t=1},["packsay","HQ",T("huntFallback",quota)]);
             }
             events.Add(new{id="rear_extract",after=Finish("salvaged","extract"),when=new{t=0},@do=new[]{new[]{"win"}}});
-            Complete("clearance","extract",quota,["win"]);
-            Event("withdraw",Time(seconds+90),["lose"]);
+            if(reconRun)events.Add(new{id="recon_complete",after=Finish("extract"),when=ready,@do=new[]{new[]{"win"}}});
+            else if(rearHold)events.Add(new{id="clearance",after=raid?Finish("bonus","extract"):Finish("extract"),
+                when=new{kills=quota,objectives="done"},show=es?"BAJAS DEL VUELO":"FLIGHT KILLS",@do=new[]{new[]{"win"}}});
+            else Complete("clearance","extract",quota,["win"]);
         }
         if(defense&&advance){
-            Event("rotation_end",Time(seconds),["say","cp_op_hold_line"]);
-            events.Add(new{id="relieved",after=Finish("rotation_end"),when=new{t=0},@do=new[]{new[]{"win"}}});
-            Event("withdraw",Time(seconds+90),["lose"]);
+            EndClock("rotation_end");
+            events.Add(new{id="relieved",after=Finish("rotation_end"),when=ready,@do=new[]{new[]{"win"}}});
+        }
+        if(scripted&&attack||defense&&advance){
+            object timeout=rearHold?new{t=90,objectives="done"}:new{t=90};
+            events.Add(new{id="withdraw",after=new[]{attack?"extract":"rotation_end"},when=timeout,
+                show=(advance?"WP 1-3 / ":"")+(es?"RETIRADA":"WITHDRAWAL"),@do=new[]{new[]{"lose"}}});
         }
         if(guns>0)After("arty_call","bonus",new{t=0},["say","cp_op_artillery"]);
         if(strike)AirObjective(place,events,locale=="es");
@@ -571,14 +685,23 @@ sealed partial class Generator(Scenario s, Dictionary<string,Terrain> catalog, D
         var changes=new Dictionary<string,object>{
             ["place"]=new{add=place},["events"]=events,["director"]=new{sets},
             ["active_cap"]=cap,["weather"]=new[]{"overcast","rain","clear","dusk","fog"}[rotation%5],
-            ["wave_size"]=Math.Round(.6+.2*n.level,2),["wave_gap"]=Math.Round(1.3-.15*n.level,2)
+            ["wave_size"]=Math.Round(.6+.2*level,2),["wave_gap"]=Math.Round(1.3-.15*level,2)
         };
+        if(rearHold){
+            // Mark only the timed hold done at the bell. The route marker and
+            // combat conditions are independent and can still be outstanding.
+            string hold=defense?T("sectorHold",seconds/60):(es?"SOBREVIVE ":"SURVIVE ")+seconds/60+" MIN";
+            changes["objectives"]=new{win="events",list=new object[]{
+                new{id="rotation",words=hold},
+                new{id="rear_hold",words=es?"PROTEGE EL PUESTO TRASERO 3 MIN":"HOLD REAR POST FOR 3 MIN",start=false}
+            }};
+        }
         if(launch==2)changes["insertion"]="orbital";
         if(!scripted){
             foreach(var (unit,share) in s.mix)changes["wave_"+unit]=share;
             if(s.intelligence!=null){
                 // Keep the four supported wave shares normalized. Specialists use native switches.
-                var heavy=n.beta>=10000;
+                var heavy=w.command!=null?level>=3:n.beta>=10000;
                 string strain=heavy?"destroyer":"warrior";
                 double shift=Math.Min(s.mix["tank"],Math.Min(.6-s.mix[strain],heavy ? .08 : .04));
                 changes["wave_tank"]=s.mix["tank"]-shift;
@@ -597,7 +720,7 @@ sealed partial class Generator(Scenario s, Dictionary<string,Terrain> catalog, D
                 }
                 if(m.@base is "line_cull" or "seawall"){
                     changes["lasers"]=!strike;
-                    changes["heavy_lasers"]=!strike&&!top&&s.intelligence!=null&&n.beta>=10000;
+                    changes["heavy_lasers"]=!strike&&!top&&s.intelligence!=null&&(w.command!=null?level>=3:n.beta>=10000);
                     changes["forts"]=intensity==2;
                 }
             }
@@ -607,11 +730,12 @@ sealed partial class Generator(Scenario s, Dictionary<string,Terrain> catalog, D
         }
 
         var signature=Json.Encode(new{w.campaign,w.deadline,w.day,id,priority,cost,seed,kind,m,changes});
+        if(issue!=null)signature+=Json.Encode(issue);
         var uid=Sign(stream==null?signature:stream+"|"+signature)[..32];
         var title=$"UnitedFront P{3-priority} {n.name} {template} {uid[..12]}";
         if(cull&&title.Length>60)title=$"UnitedFront P{3-priority} {id} {template} {uid[..12]}";
         var body=Json.Encode(new{format="ndiv.variant.1",title,seed,m.@base,m.zone,grade,changes,
-            _uf=new{rank,quota,early_clear,exfil,server_id=ServerId,war_id=w.campaign,expires_at=w.deadline.ToUnixTimeMilliseconds(),campaign=w.campaign,mission=uid,issuer="united-front-service",node=id,day=w.day}});
-        return new(id,kind,n.level,priority,cost,guns,npc,tanks,n.beta,groups,seconds,seed,w.turn,title,uid,Json.Digest(body),body,m.id,w.day,w.deadline.ToUnixTimeMilliseconds(),cap,wallDelivery,cull);
+            _uf=new{rank,task,quota,early_clear,exfil,server_id=ServerId,war_id=w.campaign,expires_at=w.deadline.ToUnixTimeMilliseconds(),campaign=w.campaign,mission=uid,issuer="united-front-service",node=id,day=w.day}});
+        return new(id,kind,level,priority,cost,guns,npc,tanks,n.beta,groups,seconds,seed,w.turn,title,uid,Json.Digest(body),body,m.id,w.day,w.deadline.ToUnixTimeMilliseconds(),cap,wallDelivery,cull,issue);
     }
 }

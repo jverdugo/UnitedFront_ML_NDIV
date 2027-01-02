@@ -55,17 +55,47 @@ func draw_network():
 		var d=direction*(8 if bright else 6)/sqrt(zoom)
 		panel.draw_colored_polygon(PackedVector2Array([mid+d,mid-d+d.orthogonal()*0.72,mid-d-d.orthogonal()*0.72]),tone)
 
+# Keep these identifiers independent of tactical priority and recon visibility.
+const ROLE_KEYS={"P":"ufPlant","W":"ufHub","HQ":"ufHeadquarters"}
+const ROLE_COLORS={"P":GREEN,"W":Color("50ddff"),"HQ":Color("ffdb66")}
+func supply_roles(k):
+	var info=hq_data()
+	var d=info.get("sectors",{}).get(k,{})
+	var connected=g.world.nodes[k].get("recon",{}).get("connected",true)
+	var roles={}
+	if info.get("hq")==k: roles["HQ"]=connected
+	if d.get("hub",false): roles["W"]=d.get("online",false) and connected
+	if d.get("production",false): roles["P"]=d.get("online",false)
+	return roles
+
+func role_rect(k,roles):
+	var width=22*roles.size()+(10 if roles.has("HQ") else 0)
+	var anchor=city[k]-Vector2(8,14)/sqrt(zoom)
+	return Rect2(anchor-Vector2(width,10)/zoom,Vector2(width,20)/zoom)
+
+func draw_roles(k,roles):
+	var q=(role_rect(k,roles).position-MAP.position)*zoom+pan
+	for code in roles:
+		var width=30 if code=="HQ" else 20
+		var tone=ROLE_COLORS[code] if roles[code] else BRIGHT[3]
+		box(q.x-1,q.y-1,width+2,22,SEA)
+		panel.draw_rect(Rect2(q,Vector2(width,20)),tone,false,1)
+		label(q.x,q.y+16,code,16,tone,width,1)
+		if not roles[code]: rule(q.x+1,q.y+19,q.x+width-1,q.y+1,tone,2)
+		q.x+=width+2
+
 func badges(k,p,r):
 	var n=g.world.nodes[k]
-	if not n.has("recon"): return
+	var depot=hq_data().get("sectors",{}).get(k,{})
 	var u=1.0/sqrt(zoom)
+	if not n.has("recon"): return
 	var center=p+Vector2(1,-1).normalized()*(r+7*u)
 	panel.draw_circle(center,8*u,SEA)
 	if not n.recon.connected:
 		for side in [-1,1]:
 			var v=Vector2(4,4*side)*u
 			panel.draw_line(center-v,center+v,BRIGHT[3],2*u,true)
-	elif k==g.director.spec.base:
+	elif k==g.director.spec.base or depot.get("hub",false) and n.recon.upstream=="":
 		panel.draw_rect(Rect2(center-Vector2.ONE*5*u,Vector2.ONE*10*u),logistics,false,2*u)
 		panel.draw_line(center-Vector2.RIGHT*5*u,center+Vector2.RIGHT*5*u,logistics,2*u)
 	else:
@@ -559,6 +589,11 @@ func show_view(index):
 func tab_box(index):
 	return Rect2(1190+130*(index%3),148+36*floori(index/3.0),126,33)
 
+func convoy_status(cmd):
+	if not cmd.convoy_active: return t("convoyPause")
+	if cmd.convoy_days==0: return t("convoyOverdue")
+	return t("convoyDays")%int(cmd.convoy_days)
+
 func campaign_rows(w,spec):
 	var base_control=int(w.nodes[spec.base].control)
 	var held=int(w.held)
@@ -569,7 +604,11 @@ func campaign_rows(w,spec):
 	row("sectorCount","%d / %d"%[held,spec.hold],GREEN if held>=spec.hold else BRIGHT[3])
 	row("base",name_of(spec.base))
 	row("baseStatus","%d%%"%base_control,GREEN if base_control>=50 else (BRIGHT[3] if base_control>0 else BRIGHT[4]))
-	row("positionNow",t("onTarget" if held>=spec.hold and base_control>0 else "atRisk"),GREEN if held>=spec.hold and base_control>0 else BRIGHT[3])
+	var cmd=hq_data()
+	if cmd.has("convoy_days"):
+		row("convoyGoal",t("convoyDone" if cmd.convoy_ready else "convoyNeed"),GREEN if cmd.convoy_ready else BRIGHT[3])
+	var secured=held>=spec.hold and base_control>0 and cmd.get("convoy_ready",true)
+	row("positionNow",t("onTarget" if secured else "atRisk"),GREEN if secured else BRIGHT[3])
 	row("halfRule")
 	if spec.days>0: row("holdDeadline")
 	if spec.days==0: row("clearGoal")
@@ -614,9 +653,18 @@ func depot_rows(k):
 		var days=float(item[1])/item[2]
 		var tone=BRIGHT[4] if days<1 else BRIGHT[3] if days<2 else GREEN
 		rows.append(["%s  ·  %d"%[item[0],item[1]],t("cmd_days")%days,tone,minf(100,days*25),"gauge"])
+	var status=t("ufRunning") if d.get("online",false) else t("ufOffline")
+	var roles=supply_roles(k)
+	if roles.has("HQ"): row("ufHeadquarters",t("ufRunning") if roles.HQ else t("ufOffline"),ROLE_COLORS.HQ)
+	if roles.has("W"): row("ufHub",t("ufRunning") if roles.W else t("ufOffline"),ROLE_COLORS.W)
+	if d.get("production",false):
+		row(t("ufPlant"),t("ufPlantControl") if g.world.nodes[k].control<50 else status)
+		if d.get("online",false): row(t("ufDaily"),"%d / %d / %d"%info.get("output",[3,2,1]),GREEN)
+	for path in d.get("routes",[]):
+		if path.size()>1: row(t("ufLast"),name_of(path[1]),BRIGHT[1])
 	var route_data=g.world.nodes[k].get("recon",{})
 	var upstream=route_data.get("upstream","")
-	row(t("cmd_via"),name_of(upstream) if upstream!="" else ("HQ" if route_data.get("connected",true) else t("cmd_cut")),BRIGHT[2] if route_data.get("connected",true) else BRIGHT[4])
+	row(t("cmd_via"),name_of(upstream) if upstream!="" else (("HQ" if k==info.hq else t("ufHub")) if route_data.get("connected",true) else t("cmd_cut")),BRIGHT[2] if route_data.get("connected",true) else BRIGHT[4])
 	row(t("cmd_delivery"),"%d / %d"%( [d.received,d.demand] ) if d.demand else t("cmd_none"))
 	row(t("cmd_fatigue"),"%d / %d"%[d.fatigue,d.damage])
 	for job in info.orders:
@@ -662,6 +710,23 @@ func sector_rows(k,n):
 
 func guide_rows(w,spec):
 	if not hq_data().is_empty():
+		section("ufSupplyKey")
+		row("ufPlant",t("ufLocal"),GREEN)
+		row("ufYield")
+		row("ufHub",t("ufDistribution"),ROLE_COLORS.W)
+		row("ufWarehouseRule")
+		row("ufHeadquarters",name_of(w.command.hq),ROLE_COLORS.HQ)
+		row("ufHqRule")
+		row("ufCombined")
+		row("ufSlashed",t("ufOffline"),BRIGHT[3])
+		row("ufControlRule")
+		row("ufFacilityRule")
+		row("ufRouteRule")
+		row("ufSelectRule")
+		section("ufWarehouses")
+		for k in w.command.sectors:
+			var roles=supply_roles(k)
+			if roles.has("W"): row(name_of(k),t("ufRunning") if roles.W else t("ufOffline"),ROLE_COLORS.W if roles.W else BRIGHT[3])
 		section("WAR DIRECTOR 2.0")
 		row(t("cmd_white"),t("cmd_hq"))
 		row(t("cmd_amber"),t("cmd_low"))
@@ -701,9 +766,6 @@ func guide_rows(w,spec):
 		section("directorStock")
 		row("stockMenu")
 		row("stockConfirm")
-		row("stockWhy")
-		row("stockMinimum")
-		row("stockMixed")
 		row("stockFull")
 		row("stockRewards")
 		section("deskControl")
@@ -771,6 +833,15 @@ const DESKS=[Rect2(242,948,310,25),Rect2(562,948,345,25)]
 
 var dispatch_node=""
 const ACCEPT_BOX=Rect2(488,604,660,45)
+const METAL_BOX=Rect2(864,604,284,45)
+var metal_request=""
+
+func metal_stock():
+	var supply=g.world.get("supply")
+	return int(supply.get("global_stock",{}).get("metal_cloud",0)) if supply is Dictionary else 0
+
+func metal_option(p):
+	return p.get("metal_available")==true and g.team.is_empty() and metal_stock()>0
 
 func ranked_nodes():
 	var result=[]
@@ -785,13 +856,19 @@ func order_available(job):
 	var required=grades.find(job.get("grade","C"))
 	return offer is Dictionary and required>=0 and grades.find(offer.rank)>=required
 
+func mission_name(plan):
+	if plan.has("tunnel_start"): return "BLACK MARROW"
+	if plan.get("task","")!="": return t(plan.task)
+	return t("reiCull" if plan.get("cull",false) else plan.kind)
+
 func briefing():
 	var lines=[]
 	if officer==0:
 		for k in ranked_nodes():
 			var plan=g.briefings[k]
 			var tag="✓ " if g.plans.has(k) else ""
-			lines.append(t("reiRow")%[tag,3-plan.priority,name_of(k),"BLACK MARROW" if plan.has("tunnel_start") else t("reiCull" if plan.get("cull",false) else plan.kind),plan.rank])
+			if plan.kind=="Escort" or plan.get("wall_delivery",false): tag+=t("convoyTag")+" "
+			lines.append(t("reiRow")%[tag,3-plan.priority,name_of(k),mission_name(plan),plan.rank])
 		if lines.is_empty(): lines.append(t("recoverHint" if g.own_flight!="" else "nooffers"))
 	return lines
 
@@ -884,7 +961,7 @@ func response_line():
 				dispatch_node=g.plans.keys().front() if not g.plans.is_empty() and orders.has(g.plans.keys().front()) else orders.front()
 				first_line=maxi(0,orders.find(dispatch_node)-PAGE_ROWS+1)
 			var selected=g.briefings[dispatch_node]
-			var intro=t("reiClear")%name_of(dispatch_node) if g.plans.has(dispatch_node) else t("reiSelected")%[name_of(dispatch_node),3-selected.priority,t(selected.kind),selected.rank]
+			var intro=t("reiClear")%name_of(dispatch_node) if g.plans.has(dispatch_node) else t("reiSelected")%[name_of(dispatch_node),3-selected.priority,mission_name(selected),selected.rank]
 			var lines=rei_report(selected)
 			if selected.get("early_clear",false): lines.append(t("reiClearField"))
 			if selected.get("exfiltration",false): lines.append(t("reiExfil"))
@@ -905,6 +982,9 @@ func response_line():
 				lines.push_front(conditions+".")
 			var sitrep=tactical_note(dispatch_node)
 			if sitrep!="": lines.push_front(sitrep)
+			if selected.get("task","")!="": lines.push_front(t(selected.task+"Goal"))
+			if selected.rank=="S": lines.push_front(t("rankSalvage"))
+			if selected.get("metal_cloud",false): lines.push_front(t("metalWindow"))
 			var tasks=rei_support(selected)
 			if not tasks.is_empty(): return [selected.priority==2,intro,lines,tasks]
 			return [selected.priority==2,intro,lines]
@@ -1096,11 +1176,30 @@ func draw_orders():
 	if keys.size()>PAGE_ROWS: label(488,482,t("deskScroll")%[first_line+1,first_line+PAGE_ROWS,keys.size()],16,IVORY)
 	var p=g.briefings[dispatch_node]
 	draw_projection(p)
-	label(488,577,t("reiRank")%[name_of(dispatch_node),t(p.kind),p.rank],21,BRIGHT[2],660)
+	var cmd=hq_data()
+	if cmd.has("convoy_days"):
+		var cargo=p.kind=="Escort" or p.get("wall_delivery",false)
+		var hint=t("convoyReward" if cargo else "convoyHint")
+		label(488,550,convoy_status(cmd)+"  ·  "+hint,18,GREEN if cargo else BRIGHT[2],655)
+	var title=t("reiRank")%[name_of(dispatch_node),mission_name(p),p.rank]
+	if p.get("seconds",0)>0: title+="  ·  %d min"%int(p.seconds/60)
+	if p.rank=="S": title+="  ·  "+t("rankBonus")
+	label(488,577,title,21,BRIGHT[2],660)
 	var ready=g.plans.has(dispatch_node)
-	box(488,604,660,45,GREEN if ready else BRIGHT[2])
-	label(488,634,t("reiAccepted") if ready else t("reiAccept")+name_of(dispatch_node),21,SEA,660,1)
-	label(488,676,g.dispatch_note if g.dispatch_note!="" else t("reiHelp"),18,IVORY,664)
+	var option=not ready and metal_option(p)
+	var enabled=option and metal_request==p.mission_id
+	var width=366 if option else 660
+	box(488,604,width,45,GREEN if ready else BRIGHT[2])
+	label(488,634,t("reiAccepted") if ready else t("reiAccept")+name_of(dispatch_node),20,SEA,width,1)
+	if option:
+		box(864,604,284,45,GREEN if enabled else INK)
+		label(864,634,("[X] " if enabled else "[ ] ")+t("metalToggle")%metal_stock(),18,SEA if enabled else IVORY,284,1)
+	var hint=t("metalWindow") if p.get("metal_cloud",false) or enabled else t("reiHelp")
+	if not ready and p.get("metal_available") and metal_stock()==0 and g.world.get("supply") is Dictionary:
+		var inventory=g.world.supply.get("global_stock",{})
+		var rate=inventory.get("metal_earn_percent",100.0/max(1,int(inventory.get("metal_deliveries",1))))
+		hint=t("metalEarn")%int(rate)
+	label(488,676,g.dispatch_note if g.dispatch_note!="" and not p.get("metal_cloud",false) else hint,17,IVORY,664)
 
 func draw_beta_counts(counts,y,regular):
 	var ids=["tank","warrior","grappler","destroyer"] if regular else counts.keys()
@@ -1154,34 +1253,20 @@ func draw_projection(p):
 		label(1206,308,t("reiNoReport"),21,IVORY,353)
 		label(1206,351,t("reiUnknown"),18,IVORY,350)
 	rule(1206,514,1558,514,IVORY)
-	label(1206,552,t("reiSupport"),20,GREEN)
+	label(1206,540,t("reiSupport"),20,GREEN)
+	var reason=p.get("support_reason")
+	if reason:
+		var detail=t("ufAid_"+reason)
+		if reason=="relief": detail=detail%name_of(p.support_from)
+		label(1206,562,detail,16,BRIGHT[2],352)
 	var reserve=int(p.get("reserve_tanks",0))
 	var support=[[t("deskTSF"),p.npc],[t("reiTanks"),int(p.mbt)-reserve],[t("reiRockets"),p.get("guns",0)]]
 	if reserve>0:
 		support.append([t("reiReserveTanks"),reserve])
 	for i in support.size():
-		var y=579+i*25
+		var y=587+i*23
 		label(1206,y,support[i][0],19,IVORY,220)
 		label(1430,y,str(int(support[i][1])),20,IVORY,120,2)
-
-func credit_warning():
-	var stock=g.world.get("supply")
-	if not stock is Dictionary or not stock.has("percent"): return []
-	var rate=int(stock.percent) if officer==0 else int(stock.get("order_percent",stock.percent))
-	if g.catalog.stock_pending(g,stock): return [t("creditSync")]
-	var history=stock.get("credit_history",{})
-	var total=int(history.get("wins" if officer==0 else "orders",0))
-	var reduced=int(history.get("reduced" if officer==0 else "slowed",0))
-	var frequent=reduced>=int(stock.get("credit_minimum",3)) and reduced*100>=total*int(stock.get("credit_share",50))
-	if rate>=100 and not frequent: return []
-	var subject=t("creditWar" if officer==0 else "creditOrders")
-	var lines=[t("creditLaunch" if stock.get("credit_locked",false) else "creditForecast")%[subject,rate]]
-	var guidance=g.catalog.stock_guidance(g,stock,rate) if rate<100 else []
-	if not guidance.is_empty(): lines.append(guidance[0])
-	if frequent:
-		lines.append(t("creditRecentWar" if officer==0 else "creditRecentOrders")%[reduced,total])
-	if guidance.size()>1: lines.append(guidance[1])
-	return lines
 
 # The map's lower strip becomes the dialogue area while an officer is open.
 func full_credit_lines():
@@ -1191,7 +1276,8 @@ func full_credit_lines():
 	if rate!=100: return []
 	var subject=t("creditWar" if officer==0 else "creditOrders")
 	if stock.get("credit_locked",false): return [t("creditLaunch")%[subject,rate]]
-	return [t("creditForecast")%[subject,rate],t("creditReserved")]
+	var status={"sync":"stockSync","guns":"stockGuns","aircraft":"stockAircraft"}.get(stock.get("wing_issue"),"stockReady")
+	return [t("creditForecast")%[subject,rate],t(status)]
 
 func draw_dialogue(reply,warning):
 	var accent=BRIGHT[1] if officer==0 else BRIGHT[2]
@@ -1203,8 +1289,6 @@ func draw_dialogue(reply,warning):
 	panel.draw_colored_polygon(PackedVector2Array([Vector2(468,835),Vector2(481,847),Vector2(468,859)]),accent)
 	var speaker=t("reiName" if officer==0 else "ninaName")
 	label(42,888,speaker,31,IVORY,400,1)
-	var positive=warning.is_empty()
-	if positive: warning=full_credit_lines()
 	if warning.is_empty():
 		var beat=minf(briefing_time,3.2)*6.0
 		for i in 19:
@@ -1212,7 +1296,7 @@ func draw_dialogue(reply,warning):
 			box(150+i*10,815-amplitude,5,2*amplitude,accent)
 	else:
 		for i in warning.size():
-			label(34,779+i*25,warning[i],19 if i==0 else 17,(GREEN if positive else BRIGHT[3]) if i==0 else IVORY,416,1)
+			label(34,779+i*25,warning[i],19 if i==0 else 17,GREEN if i==0 else IVORY,416,1)
 	# Keep both unlock instructions visible without shrinking Rei's spoken intel.
 	if officer==0 and reply.size()==4:
 		box(484,686,1099,60,INK)
@@ -1243,8 +1327,7 @@ func draw_desk():
 	box(16,80,1568,670,SEA)
 	var reply=response_line()
 	if tired_nina() and nina_window=="vote": reply=[false,t("voteJoke")]
-	var warning=credit_warning()
-	if not warning.is_empty(): reply[0]=true
+	var warning=full_credit_lines()
 	var alert=reaver_alert()
 	if not alert.is_empty() and alert[0]: reply[0]=true
 	var message=str([reply,warning,alert])
@@ -1273,8 +1356,6 @@ const REPORT_BUTTON=Rect2(1210,648,162,42)
 const NINA_BACK=Rect2(1350,111,180,44)
 const NINA_PREV=Rect2(514,644,65,44)
 const NINA_NEXT=Rect2(997,644,65,44)
-const NINA_CONFIRM=Rect2(1104,535,400,54)
-const NINA_CANCEL=Rect2(1104,603,400,50)
 const TSF_ROWS=9
 const REPORT_ROWS=13
 var nina_window=""
@@ -1303,7 +1384,7 @@ func nina_lines(stock):
 	return report_rows
 
 func nina_ready():
-	return g.supply_enabled and not g.confirming and not g.in_battle and g.online and g.supply_adapter()!=null
+	return g.supply_enabled and not g.in_battle and g.online and g.supply_adapter()!=null
 
 func draw_nina_window():
 	var stock=g.world.get("supply")
@@ -1341,7 +1422,6 @@ func draw_nina_window():
 			var y=201+(i-nina_offset)*35
 			label(514,y,rows[i],24,BRIGHT[2] if i==0 or i>0 and rows[i-1]=="" else IVORY,998)
 	else:
-		var ready=nina_ready()
 		label(514,207,t("ninaChoose"),23,BRIGHT[2])
 		label(941,207,t("ninaFreeUnits"),22,IVORY,103,2)
 		rule(1081,190,1081,686)
@@ -1356,14 +1436,11 @@ func draw_nina_window():
 		if rows.is_empty(): label(514,268,t("ninaNoFit"),21,SUB,548)
 		label(1104,207,t("ninaStockButton").to_upper(),23,BRIGHT[2])
 		label(1104,254,g.supply_name(g.draft_model) if g.draft_model!="" else "—",26,IVORY,400)
-		var hint=t("ninaHeldHelp" if g.hold_id!="" else "ninaLoanFit" if loan else "ninaFitHelp")
+		var hint=t("ninaLoanFit" if loan else "ninaFitHelp")
 		if not g.supply_enabled: hint=t("ninaEnable")
 		elif g.supply_adapter()==null: hint=t("ninaUnavailable")
-		panel.draw_multiline_string(font,Vector2(1104,298),g.hold_text(),0,400,23,3,GREEN if g.hold_id!="" else BRIGHT[2])
+		panel.draw_multiline_string(font,Vector2(1104,298),g.stock_status(),0,400,23,3,BRIGHT[2])
 		panel.draw_multiline_string(font,Vector2(1104,382),hint,0,400,22,6,IVORY)
-		if g.hold_id=="":
-			nina_button(NINA_CONFIRM,t("ninaConfirm"),BRIGHT[2],ready and g.draft_model!="")
-		nina_button(NINA_CANCEL,t("ninaRelease" if g.hold_id!="" else "ninaCancel"),INK,g.draft_model!="" and not g.in_battle and not g.cancel_pending)
 	if rows.size()>limit:
 		nina_button(NINA_PREV,"◀",INK,nina_offset>0)
 		label(590,674,t("deskScroll")%[nina_offset+1,end,rows.size()],22,IVORY,396,1)
@@ -1397,10 +1474,8 @@ func nina_input(e):
 			var index=nina_offset+floori((cursor.y-224)/45)
 			if index<rows.size(): g.research_vote("" if rows[index].mine else rows[index].id)
 	elif left and not report:
-		if NINA_CANCEL.has_point(cursor) and g.draft_model!="": g.cancel_loadout()
-		elif nina_ready():
-			if NINA_CONFIRM.has_point(cursor) and g.draft_model!="" and g.hold_id=="": g.submit_supply()
-			elif Rect2(514,224,548,45*TSF_ROWS).has_point(cursor):
+		if nina_ready():
+			if Rect2(514,224,548,45*TSF_ROWS).has_point(cursor):
 				var index=nina_offset+floori((cursor.y-224)/45)
 				if index<rows.size(): g.preview_supply(rows[index])
 	nina_offset=clampi(nina_offset+step,0,maxi(0,rows.size()-limit))
@@ -1488,7 +1563,12 @@ func draw_logistics():
 		return
 	var items=stock.get("global_stock",stock).get(["available","guns"][logistics_tab],{})
 	label(488,309,t("ninaAvailable")%stock_count(items),20,BRIGHT[2])
-	label(966,309,t("ninaFree"),18,IVORY,175,2)
+	var global=stock.get("global_stock",{})
+	var uses=int(global.get("metal_cloud",0))
+	var capacity=int(global.get("metal_capacity",0))
+	var amount=str(uses) if capacity<=0 else "%d/%d"%[uses,capacity]
+	var progress=t("metalFull") if capacity>0 and uses>=capacity else "%.2f%%"%float(global.get("metal_progress",0))
+	label(766,309,t("metalInventory")%[amount,progress],17,GREEN,370,2)
 	var ids=items.keys()
 	ids.sort()
 	first_line=clampi(first_line,0,maxi(0,ids.size()-8))
@@ -1516,6 +1596,7 @@ func handle(e):
 				first_line=0
 				g.dispatch_note=""
 				dispatch_node=""
+				metal_request=""
 				briefing_time=0.0
 				dragging=false
 				panel.queue_redraw()
@@ -1558,10 +1639,17 @@ func handle(e):
 				if Rect2(484,207,672,PAGE_ROWS*32).has_point(cursor):
 					var idx=first_line+floori((cursor.y-207)/32)
 					if idx<keys.size():
+						metal_request=""
 						dispatch_node=keys[idx]
 						g.dispatch_note=""
 				elif ACCEPT_BOX.has_point(cursor) and keys.has(dispatch_node) and not g.plans.has(dispatch_node):
-					g.accept_operation(dispatch_node)
+					var order=g.briefings[dispatch_node]
+					if METAL_BOX.has_point(cursor) and metal_option(order):
+						metal_request="" if metal_request==order.mission_id else order.mission_id
+						g.dispatch_note=""
+					else:
+						g.accept_operation(dispatch_node,metal_option(order) and metal_request==order.mission_id)
+						metal_request=""
 			if e.button_index==MOUSE_BUTTON_LEFT and Rect2(1350,104,190,55).has_point(cursor): officer=-1
 			if e.button_index==MOUSE_BUTTON_WHEEL_DOWN: first_line+=1
 			if e.button_index==MOUSE_BUTTON_WHEEL_UP: first_line-=1
@@ -1667,7 +1755,7 @@ func intel_rows(k,n):
 		row("intelBy",t(intel.source))
 		if n.beta>0: row("formationSize",t("size_"+intel.formation))
 		if intel.until>=g.world.day: row("intelDays",str(int(intel.until-g.world.day+1)))
-	row("suppliedBy",t("supplyHub") if k==g.director.spec.base and intel.connected else name_of(intel.upstream) if intel.connected else t("cut"),logistics if intel.connected else BRIGHT[3])
+	row("suppliedBy",t("supplyHub") if k==g.director.spec.base and intel.connected else (name_of(intel.upstream) if intel.upstream!="" else t("ufHub")) if intel.connected else t("cut"),logistics if intel.connected else BRIGHT[3])
 	for child in g.rules.LINKS[k]:
 		if g.world.nodes[child].recon.upstream==k: row("feeds",name_of(child),logistics)
 
@@ -1706,6 +1794,9 @@ func build_rows():
 			var home=w.nodes[cmd.hq]
 			section(t("cmd_masterName")+home.name.to_upper())
 			row(t("cmd_hold"),"%d%%"%home.control,GREEN if home.control>=65 else BRIGHT[4])
+			if cmd.has("convoy_days"):
+				row("convoyCover",convoy_status(cmd),GREEN if cmd.convoy_days>3 else BRIGHT[3])
+				row("convoyCount",int(cmd.convoys))
 			row(t("cmd_hqStock"),"%d / %d"%[cmd.fuel,cmd.parts])
 			row(t("cmd_focus")%cmd.horizon,name_of(cmd.objective),BRIGHT[2])
 			row(t("cmd_nina"),t("cmd_priority_"+cmd.priority),BRIGHT[2])
@@ -1776,6 +1867,7 @@ func build_rows():
 							culling=true
 							row("huntFallback" if hunt else "routeKills",str(ev["when"]["kills"]))
 					var role="culling" if culling else p.kind
+					if p.op.get("_uf",{}).get("task","") in ["reconRun","strikeRaid"]: role=p.op._uf.task
 					if hunt:
 						role="laserUltra" if p.title.contains(" Laserjagd Ultra ") else "laserjagd"
 					elif p.title.contains(" Laser Raid ") and p.op.changes.place.add.has("battery"):
@@ -1845,6 +1937,12 @@ func build_rows():
 					if sight(n)==2: row("incoming" if p.kind=="Defense" else "Bearing",t(bearing(selected)))
 					row("npc",p.npc)
 					row("cost","≤ %d"%p.cost if w.mode=="multiplayer" else p.cost)
+					var issue=p.get("issue")
+					if issue is Dictionary:
+						row("rankDepot",name_of(issue.source))
+						row("rankIssue","%d / %d"%[issue.ammo,issue.fuel])
+						if issue.reserveFuel>0: row("rankHqFuel",int(issue.reserveFuel))
+						if p.op._uf.get("rank")=="S": row("rankBonus","",GREEN)
 					row("impact",t("weighted") if w.mode=="multiplayer" else "±%d"%spec.priorities[p.priority])
 					if p.kind=="Escort" or p.get("wall_delivery",false): row("delivery","≤ %d"%spec.delivery if w.mode=="multiplayer" else "+%d"%spec.delivery)
 					row("ID",p.mission_id.left(12))
@@ -2009,6 +2107,11 @@ func markers(report):
 			if k<dest: panel.draw_dashed_line(city[k],city[dest],Color(route,0.43),2,4)
 	draw_network()
 	var ops=hq_data()
+	# Highlight the actual last delivery, including detours around busy relays.
+	for path in ops.get("sectors",{}).get(selected,{}).get("routes",[]):
+		for i in range(1,path.size()):
+			if city.has(path[i]) and city.has(path[i-1]):
+				panel.draw_dashed_line(city[path[i]],city[path[i-1]],GREEN,3,7)
 	for line in forecasts:
 		if line.beta or ops.is_empty(): vector(city[line.from],city[line.to],BRIGHT[4] if line.beta else BRIGHT[1],true)
 	if not ops.is_empty() and g.world.outcome=="":
@@ -2026,6 +2129,10 @@ func markers(report):
 		vector(city[m.from]+shift,city[m.to]+shift,BRIGHT[4] if m.beta>0 else BRIGHT[1],false)
 
 	var used=[]
+	var marks={}
+	# Keep labels and unit counters above the fixed legend when panning.
+	if not ops.is_empty():
+		used.append(Rect2(MAP.position+(Vector2(0,626)-pan)/zoom,Vector2(MAP.size.x,44)/zoom))
 	var order=[]
 	for k in city:
 		var p=city[k]
@@ -2035,6 +2142,10 @@ func markers(report):
 			panel.draw_circle(p,34,Color(c,.56),false,1,true)
 		var inset=(23 if g.world.nodes[k].has("recon") else 18)/sqrt(zoom)
 		used.append(Rect2(p-Vector2.ONE*inset,Vector2.ONE*inset*2))
+		var roles=supply_roles(k)
+		if not roles.is_empty():
+			marks[k]=roles
+			used.append(role_rect(k,roles).grow(2/zoom))
 		if g.world.player_node==k: used.append(Rect2(p-Vector2(18,52),Vector2(36,36)))
 		if k==selected: continue
 		if g.plans.has(k): order.push_front(k)
@@ -2069,6 +2180,9 @@ func markers(report):
 		panel.draw_rect(Rect2(p-Vector2(38,10)/zoom,Vector2(76,20)/zoom),GREEN)
 		label(p.x-37/zoom,p.y+5/zoom,mark,maxi(6,roundi(14/zoom)),SEA,74/zoom,1)
 
+
+	panel.draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
+	for k in marks: draw_roles(k,marks[k])
 
 func insets(r):
 	box(16,750,1568,194,SEA)
@@ -2145,6 +2259,13 @@ func draw_sheet():
 		markers(g.world)
 	else: label(60,200,t("err"),26)
 	panel.draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
+	if not hq_data().is_empty():
+		box(310,628,848,34,Color(SEA,0.94))
+		var x=310
+		for code in ROLE_KEYS:
+			label(x,652,t(ROLE_KEYS[code]),19,ROLE_COLORS[code],211,1)
+			x+=211
+		label(x,652,t("ufSlashKey"),18,BRIGHT[3],210,1)
 	box(10,628,300,34,Color(SEA,0.92))
 	label(22,652,"%d%%    − / +      0   %s"%[roundi(zoom*100),t("reset")],19,IVORY,275)
 	panel=root

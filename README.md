@@ -1,14 +1,16 @@
 # UnitedFront
 
-**0.200.0 preview · War Director 2.0 · Requires Never Die in Vain 0.8.x**
+**0.201.0 preview · War Director 2.0 · Requires Never Die in Vain 0.8.x**
 
-**Update the War Director and all player mods together to 0.200.0.** Finish active flights and back up the campaign before upgrading. F7 checks the exact version for local and hosted connections. [Changes](CHANGELOG.md)
+**Update the War Director and all player mods together to 0.201.0.** Finish active flights and back up the campaign before upgrading. F7 checks the exact version for local and hosted connections. [Changes](CHANGELOG.md)
 
 Every player needs NDIV 0.8.x. Update both player folders and the War Director.
 
 UnitedFront gives individual sorties a place in a persistent war. A separate C# director advances the front, assigns reinforcements and generates operations for the game's existing mission board. The Godot client displays the war on an F9 map and reports completed sorties back to the director.
 
-For shared equipment, enable **F7 → Use War Director stock** before connecting. Open **Hangar → Loadout**, choose your TSF, fit each slot and press **Confirm** once. **F9 → Nina** shows the same reservation and a separate supply report. Personal equipment stays outside the pool. Each destroyed personal TSF costs one free aircraft of the highest available supply grade. [Reservations and losses](docs/TSF-SUPPLY.md#personal-equipment-and-campaign-losses)
+The server sets the [equipment rule](docs/CONFIGURATION.md#war-director-stock). On stock servers, choose a TSF and weapons in **Hangar → Loadout**. Equipment syncs automatically. **F9 → Nina** shows stock, wing readiness and research. Each lobby can use the full inventory. Only human losses reduce stock. Disconnect to use personal Xinba equipment.
+
+For [Metal Cloud artillery](docs/TSF-SUPPLY.md#metal-cloud-artillery), earn shared stock through Escort or Seawall deliveries. Check inventory with Nina, then request support from **F9 → Rei** before sharing the mission. One use covers the whole wing.
 
 Enter an optional nickname in **F7** before connecting in any mode. New pilots start in **Squadronless**. You can change your name between flights. Open **F9 → TSF Squadrons** and press **+** to join a unit. [Follow your squadron’s results and last deployment](docs/ATLAS.md#tsf-squadrons).
 
@@ -18,15 +20,15 @@ The Northern Supply Front opens with 100,000 deployed personnel facing one milli
 
 ## NDIV Mod Manager
 
-**0.5.x** requires [two packages](docs/INSTALLATION.md#ndiv-mod-manager-05x). Extract [MM05_Scripts](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.200.0/UnitedFront_MM05_Scripts_v0.200.0.zip) manually and import only [MM05_Companion](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.200.0/UnitedFront_MM05_Companion_v0.200.0.zip). Both manager versions require NDIV 0.8.x.
+**0.5.x** requires [two packages](docs/INSTALLATION.md#ndiv-mod-manager-05x). Extract [MM05_Scripts](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.201.0/UnitedFront_MM05_Scripts_v0.201.0.zip) manually and import only [MM05_Companion](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.201.0/UnitedFront_MM05_Companion_v0.201.0.zip). Both manager versions require NDIV 0.8.x.
 
-[Download the v0.200.0 manager ZIP](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.200.0/UnitedFront_Manager_v0.200.0.zip) for NDIV Mod Manager 0.6.0 or later. [Follow the manager setup instructions](docs/INSTALLATION.md#ndiv-mod-manager-060-and-later) and use only one installation method.
+[Download the v0.201.0 manager ZIP](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.201.0/UnitedFront_Manager_v0.201.0.zip) for NDIV Mod Manager 0.6.0 or later. [Follow the manager setup instructions](docs/INSTALLATION.md#ndiv-mod-manager-060-and-later) and use only one installation method.
 
 Thanks to **Luna Ariadust** for flagging the `override.cfg` issue and providing the basis for the compatibility patch.
 
 ## Windows player installer
 
-[Download UnitedFront-Setup.exe](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.200.0/UnitedFront-Setup.exe) · [Installer instructions and checksum](Tools/Installer/README.md)
+[Download UnitedFront-Setup.exe](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.201.0/UnitedFront-Setup.exe) · [Installer instructions and checksum](Tools/Installer/README.md)
 
 Close NDIV, select **NDIV.exe** and choose **Install / update from GitHub**. The unsigned installer fetches the latest numbered player release, including previews. Use **Repair override.cfg** offline if you already have the mod files. For a specific version, download its Mod ZIP. Solo players also need the Windows server.
 
@@ -50,7 +52,7 @@ Combat targets are now **10, 12 and 15 minutes**. F7 shows guest nicknames and o
 
 ## Private LAN or VPN
 
-With **0.200.0** on both ends, friends can join a privately hosted campaign without a certificate. Select **multiplayer** and **Private LAN / VPN** in Setup. Pick the host adapter address and enter your friends’ IPv4 addresses. Friends use **F7 → Private LAN / VPN** and TCP port **5089**. [Private hosting instructions](docs/HOSTING.md#private-lan-or-vpn).
+With **0.201.0** on both ends, friends can join a privately hosted campaign without a certificate. Select **multiplayer** and **Private LAN / VPN** in Setup. Pick the host adapter address and enter your friends’ IPv4 addresses. Friends use **F7 → Private LAN / VPN** and TCP port **5089**. [Private hosting instructions](docs/HOSTING.md#private-lan-or-vpn).
 
 Use a trusted LAN or encrypted VPN. Private mode uses unencrypted HTTP. Keep internet hosting on HTTPS.
 
@@ -58,7 +60,7 @@ Use a trusted LAN or encrypted VPN. Private mode uses unencrypted HTTP. Keep int
 
 Run **Start-Front93.bat** to play the expanded solo campaign alongside an older save. Choose Local in F7. Select a sector in F9 to see unit designations, flags and strength. [Customize the order of battle](docs/ATLAS.md#formation-names-and-flags).
 
-Fresh installs select **Japan1998Front**. Hosts can use **Setup → Campaign → Load 25-sector front** for multiplayer. Use a new campaign ID. The original Japan1998 scenario remains selectable. Back up the prior director and state before upgrading. When migrating from older map rules, start a separate war with a fresh campaign ID. Keep the existing ID when upgrading from 0.100.0 with unchanged rules. Use 0.200.0 on both ends for squadron scoring and the Kyoto atlas.
+Fresh installs select **Japan1998Front**. Hosts can use **Setup → Campaign → Load 25-sector front** for multiplayer. Use a new campaign ID. The original Japan1998 scenario remains selectable. Back up the prior director and state before upgrading. When migrating from older map rules, start a separate war with a fresh campaign ID. Keep the existing ID when upgrading from 0.100.0 with unchanged rules. Use 0.201.0 on both ends for squadron scoring and the Kyoto atlas.
 
 F9 shows supply direction, cut routes, and human reconnaissance. Select a sector to trace its supply chain and read the latest contact report. Confirmed reports expose operation details before launch. Fog conceals distant forces and shortens warning time. [Campaign rules](docs/CONFIGURATION.md#expanded-supply-front) · [Map symbols](docs/ATLAS.md#supply-and-reconnaissance)
 
@@ -116,11 +118,13 @@ At the main menu or eligible headquarters, press **F7** or **F9** for [connectio
 
 ## Fly the same operation
 
-Connect to the same director and join the same NDIV multiplayer lobby. The host selects an available sector on **F9**, then uses **F7 → Team → Share F9 selection**. Other pilots automatically follow the host. Disable **Automatically follow lobby host** in **F7 → Team** to enter a code manually. Both modes require the live lobby handshake. The director discards unfinished claims after 90 minutes by default. Reopen the mission list and let the host launch. The director reserves one operation and records one result. [Guest access and team rules](docs/HOSTING.md#team-flights)
+Connect all pilots to the same Director and NDIV lobby. The host accepts a mission through **F9 → Rei**. Host sharing and guest auto-follow are on by default. Wait for **Tracked pilots** to match the lobby size before launching. For example, a host and three guests should see **4/4**.
+
+If someone is missing, check **F7 → Team** for sharing and follow settings. The host submits one result for the flight. Check each pilot’s record in **F9 → TSF Squadrons**. [Team flights and manual joining](docs/HOSTING.md#team-flights)
 
 ### Finish a finite operation
 
-The default combat timers are 10 minutes for C, 12 for B and 15 for A or S. On eligible missions, clearing all BETA after the last wave wins immediately. Once the wing reaches WP3 and the final wave has deployed, watch for an optional extraction marker on friendly ground. One surviving pilot can extract the whole wing by staying within 350 m for three seconds. Coordinate before entering the circle.
+The default combat timers are 10 minutes for C, 12 for B and 15 for A or S. On eligible missions, clearing all BETA except Tunnelers after the last wave wins immediately. Their deployed groups still count. Once the wing reaches WP3 and the final wave has deployed, watch for an optional extraction marker on friendly ground. One surviving pilot can extract the whole wing by staying within 350 m for three seconds. Coordinate before entering the circle.
 
 If no safe point is available, continue the original objectives. The director's [mission settings](docs/CONFIGURATION.md) control early victory and extraction separately.
 
@@ -173,7 +177,7 @@ The clock starts with the service and continues while NDIV is closed. Stop the s
 | [Scenarios](Engine/scenarios/) and [maps](Engine/maps/) | Configurable theaters, eras, starting forces and NDIV terrain bindings |
 | [Client](Client/) | Installable Godot scripts, activation entry, translations and map data |
 | [Reaver culling](docs/INSTALLATION.md#reaver-culling) | Interception objectives, campaign spawn odds and multiplayer credit |
-| [War Director stock](docs/TSF-SUPPLY.md) | F7 equipment choice, hangar reservations, flight credit and Nina’s orders |
+| [War Director stock](docs/TSF-SUPPLY.md) | Server equipment rule, wing stock checks, flight credit and Nina’s orders |
 | [Rei and Nina artwork](docs/OFFICER-ART.md) | Portrait sizes, face animation patches and room backgrounds |
 | [Installation](docs/INSTALLATION.md) | Setup, upgrades, verification and troubleshooting |
 | [Hosting](docs/HOSTING.md) | Setup console, certificates, invitations and connection profiles |

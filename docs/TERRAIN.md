@@ -51,19 +51,44 @@ The generator rotates between the game's opening, a screened ground start and an
 
 After deployment, follow WP 1/3, WP 2/3 and WP 3/3 through the surveyed screen, ridge and gate. The flight must enter each 400 m ring in sequence. Any flight member can trigger the next point. The wave clock advances independently. The current marker stays up until reached. Hive Beach keeps its native beach, trench and gate progression.
 
-The normal routes for attack extraction, Laserjagd, rear recovery, defense relief and both delivery outcomes require the last checkpoint as well as their existing combat conditions. Attack and defense allow 90 seconds after the target time. Escort recovery keeps its 75-second cutoff. On The Line and Seawall the director uses the native unlimited hold mode and supplies its own timed end events. Wide-area points do not certify vehicle paths. Armor movement stays restricted to measured local lanes.
+The normal routes for attack extraction, Laserjagd, rear recovery, defense relief and both delivery outcomes require the last checkpoint as well as their existing combat conditions. WP3 confirms navigation only. Continue following HQ orders until the mission ends. Attack and defense normally allow 90 seconds after the target time. An active [rear-post recovery](CONFIGURATION.md) can extend that window. Escort recovery keeps its 75-second cutoff. On The Line and Seawall the director uses the native unlimited hold mode and supplies its own timed end events. Wide-area points do not certify vehicle paths. Armor movement stays restricted to measured local lanes.
 
 ## Early victory
 
-Finite deploy templates allow a second route to victory when `early_clear` is enabled. When either early finish option is enabled, the final sector stops scheduling new waves 75 seconds before the target time. Population limits can delay their arrival. After all remaining wave sets have deployed, the host checks for living BETA, including sleeping groups and special units. Unused wave slots and the two conditional herds that never deployed are excluded. A clean sweep ends the mission without requiring the final waypoint, quota or timer. An active fallback still needs its recovery objectives. The Line, Seawall and Hive Beach keep their existing endings.
+Finite deploy templates allow a second route to victory when `early_clear` is enabled. When either early finish option is enabled, the final sector stops scheduling new waves 75 seconds before the target time. Population limits can delay their arrival. After all remaining wave sets have deployed, the host checks for living BETA, including sleeping groups and special units. Tunnelers, their unreleased reserves, unused wave slots and the two conditional herds that never deployed are excluded. Released Tunneler batches still count. A clean sweep ends the mission without requiring the final waypoint, quota or timer. An active fallback still needs its recovery objectives. The Line, Seawall and Hive Beach keep their existing endings.
 
 The native game awards the result to the wing. The Director still requires the host's completed debrief and applies normal contribution and supply rules.
+
+### Escort deadlines
+
+For a normal delivery, complete WP 1–3 and meet the flight kill quota before the delivery countdown expires. Protecting the relay prevents a counterattack. It does not complete the route. If cargo is lost, finish any remaining waypoints and reach half the original quota before the 75-second extraction countdown expires. Earlier kills count. Even with the full quota, finishing the route during recovery earns salvage. When both endings qualify, the generator lists salvage first so the debrief records the recovery.
 
 ### Optional exfiltration
 
 The survey keeps flat friendly-side sites at least 1.5 km behind the front reference and 180 m from mapped structures. The Director sends these candidates with eligible operations. At WP3 or later, once the remaining waves have deployed, the host chooses a pad 10–15 km away horizontally, favoring 12.5 km. A pad is excluded within 1 km of another pilot or 2.5 km of a known enemy placement or deployed herd center. If no pad qualifies, the host retries as the battle moves. The ring stays fixed after selection. Safety is assessed when it opens.
 
-The same EXFIL waypoint appears on each pilot’s HUD and map. A single living human pilot must stay within 350 m for three seconds. The host tracks each pilot separately and sends one native victory for the wing. NPCs cannot extract. If the last BETA dies first, automatic victory still takes precedence when enabled.
+The same EXFIL waypoint appears on each pilot’s HUD and map. A single living human pilot must stay within 350 m for three seconds. The host tracks each pilot separately and sends one native victory for the wing. NPCs cannot extract. If the wing clears all required enemies first, automatic victory still takes precedence when enabled.
+
+## Mission completion checks
+
+If a wing reports a withdrawal after clearing the area, check whether the host registered the last wave and a clean sweep before fallback. Otherwise, check the route, combat target and timer separately. The extracted pilot count alone cannot identify which condition was missing.
+
+On timed Attack and Defense routes, the hold timer completes `rotation`. Losing the forward post activates `rear_hold`. Both victory and withdrawal wait for the three one-minute checks to finish. If the withdrawal timer has already run out, the game checks for victory first when the last hold completes. The flight still needs WP3 at that point. An overrun ends the operation immediately.
+
+### Regression record
+
+NDIV 0.8.1-alpha, build `cd698a6+`, English, Japan1998Front. The Director self-test and strategic tests passed. The Mission Kit accepted six generated operations covering Kunihara, The Line, Seawall, Asagiri, Sado and Ashfall.
+
+The following checks used shortened, headless Mission Kit flights with disposable copies of the generated operations. To reproduce, replace waypoint entry triggers with short sequential timers, shorten the hold and withdrawal timers, and vary WP3 relative to the deadlines. For recovery tests, trigger fallback on a timer and shorten each rear check equally. For overlapping Escort outcomes, make both kill checks immediately eligible after their prerequisites. These checks isolate event order. They do not replay the reported multiplayer sorties or verify live campaign payouts.
+
+| Test | Expected and observed result |
+| --- | --- |
+| Kunihara Defense, WP3 before relief | The wing wins when the hold ends. |
+| Kunihara Defense, fallback during the extension | The third rear check fires before relief, even after the withdrawal timer expires. |
+| The Line Defense, WP3 delayed past withdrawal | Withdrawal fires while WP3 is still pending. |
+| Asagiri Attack, quota condition removed for the timing check | Clearance fires after WP3 and the timed hold. |
+| Sado Escort, WP3 during recovery with both outcomes eligible | `salvaged` wins before `arrived` can fire. |
+| Ashfall Escort, WP3 delayed past recovery | `cutoff` ends the mission in defeat. |
 
 ## Friendly units and reinforcement capacity
 
@@ -102,6 +127,12 @@ Once per mission the generator rolls for a special group (approximately 10% C, 2
 Each phase stops its predecessor from sending delayed waves. BETA already deployed keep fighting. Map-wide and local population limits throttle new formations when players are struggling. Individual simulation caps are unchanged. The mission rotation check verifies the 4,000-unit formation budget, escort timing, phase coverage and optional guards across all variants.
 
 ### Guarded Laser positions
+
+The Director measures horizontal distance from the selected flight start. Native launches use the Mission Kit's `flight_start` coordinates from NDIV 0.8.1. Ground and orbital insertions use the assigned pad. The friendly formation center can be several kilometres away. Dispatch rechecks alternate pads against the opening Laser groups.
+
+For the first 60 seconds after the combat beat, generated regular Laser groups must start at least 3 km from the launch point. Closer artillery screens and hunt batteries activate later. If an early ambush would bring a Laser escort before the first minute, the escort waits while the vanguard continues on schedule. Generated Heavy Lasers wait at least 90 seconds on standard maps. Hive Beach retains its native Heavy Laser sequence and later reinforcements.
+
+The 3 km buffer is a placement rule. It does not measure firing range, terrain cover or the distance to a moving pilot. The game controls warnings and native formations.
 
 Outside Laserjagd, B adds a late flank battery and A/S add early and late batteries where space permits. Each new pod has two regular Lasers and a holding herd that deploys 12 seconds first. The site selector uses surveyed screen, ridge and gate positions. It favors open ground, lateral coverage about 1,350 m from the flight leg and clear sight between a surveyed ridge and its screen. These are estimates. Terrain and buildings can still mask a shot. New sites keep 950 m from reserved batteries and 1,650 m from the initial launch. Dispatch checks alternate starts separately.
 

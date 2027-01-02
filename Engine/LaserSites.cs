@@ -34,7 +34,7 @@ sealed class LaserSites {
         }
     }
     public void Reserve(int[] at)=>occupied.Add(at);
-    public int[]? Flank(int[] target){
+    public int[]? Flank(int[] target,int minimumLaunchRange=0){
         double Score((int[] at,int terrain) p){
             double range=Range(p.at,target);
             // Reward a lateral shot across the route and a clear approach.
@@ -42,7 +42,7 @@ sealed class LaserSites {
                 (double)(target[1]-launch[1])*(p.at[0]-target[0]))/Math.Max(1,Range(target,launch));
             return p.terrain+Math.Min(1000,cross)*.6-Math.Abs(range-1350);
         }
-        var best=candidates.Where(p=>occupied.All(other=>Range(other,p.at)>=950))
+        var best=candidates.Where(p=>Range(p.at,launch)>=minimumLaunchRange&&occupied.All(other=>Range(other,p.at)>=950))
             .OrderByDescending(Score).FirstOrDefault().at;
         if(best!=null)Reserve(best);
         return best;

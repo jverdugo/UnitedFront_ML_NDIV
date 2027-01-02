@@ -17,6 +17,7 @@ sealed partial class Generator {
             string trigger=type switch{
                 "heavy" when unit.TryGetProperty("reserve",out var flag)&&flag.GetBoolean()=>name+"_in",
                 "laser" when name=="lookout"=>"hunt_in",
+                "laser" when unit.TryGetProperty("asleep",out var sleeping)&&sleeping.GetBoolean()=>name+"_in",
                 "laser" when name.StartsWith("pod")||name.StartsWith("battery")=>name+"_in",
                 _=>"contact"
             };
@@ -26,7 +27,7 @@ sealed partial class Generator {
             string label=type switch{"laser"=>es?"LÁSER":"LASER","heavy"=>es?"PESADO":"HEAVY",_=>"FORT-L"};
             string show=$"{label} {xy[0].GetInt32()},{xy[1].GetInt32()}";
             events.Add(new{id,after=new[]{trigger},when=new{loss=new{of=target+":op_"+name,pct=100}},
-                show,@do=new object[][]{["say","cp_op_success"]}});
+                show,@do=new object[][]{["say","cp_op_obj_done"]}});
             cleared.Add(id);
         }
         if(cleared.Count==0)throw new InvalidDataException("No Laser objectives for air support");

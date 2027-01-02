@@ -11,7 +11,7 @@ func _initialize():
 	var catalog=load("res://UnitedFront/Catalog.gd").new()
 	for code in ["en","es"]:
 		catalog.languages[code]=JSON.parse_string(FileAccess.get_file_as_string("res://UnitedFront/lang/"+code+".json"))
-	var plan={"confidence":2,"enemy":5100,"priority":1,"pattern":"elastic","weather":"rain","light":"day","approach":{"bearing":9,"ground":"ridge","eta":123,"visible":false,"bottleneck":200}}
+	var plan={"rank":"A","kind":"Attack","confidence":2,"enemy":5100,"priority":1,"pattern":"elastic","weather":"rain","light":"day","approach":{"bearing":9,"ground":"ridge","eta":123,"visible":false,"bottleneck":200}}
 	atlas.g={"catalog":catalog,"briefings":{"test":plan},"plans":{"test":{}},"world":{"nodes":{"test":{"name":"Test"}}}}
 	atlas.officer=0
 	for code in ["en","es"]:
@@ -76,70 +76,25 @@ func _initialize():
 		assert(atlas.reaver_alert()[2].contains("650 m"))
 		plan.erase("cull_radius")
 		plan.erase("cull")
-		assert(atlas.credit_warning().is_empty())
-		var history={"wins":10,"reduced":5,"orders":4,"slowed":1}
-		var stock={"percent":5,"order_percent":5,"credit_history":history}
+		assert(atlas.full_credit_lines().is_empty())
+		var stock={"wing_issue":"sync","percent":100,"order_percent":100}
 		atlas.g.world.supply=stock
 		for who in [0,1]:
 			atlas.officer=who
-			var warning=atlas.credit_warning()
-			assert(warning.size()==4-who and warning[0].contains("5%"))
-			assert(warning[0].contains("Projected" if code=="en" else "Previsión"))
-			assert(warning[1].contains("5%") and warning.back().contains("F7"))
-		stock.order_percent=1
+			assert(atlas.full_credit_lines()[0].contains("100%"))
+			assert(atlas.full_credit_lines()[1]==catalog.text("stockSync"))
+		stock.wing_issue="guns"
+		assert(atlas.full_credit_lines()[1]==catalog.text("stockGuns"))
+		stock.wing_issue="aircraft"
+		assert(atlas.full_credit_lines()[1]==catalog.text("stockAircraft"))
+		stock.wing_issue=null
+		assert(atlas.full_credit_lines()[1]==catalog.text("stockReady"))
 		stock.credit_locked=true
-		assert(atlas.credit_warning()[0].contains("1%"))
-		assert(atlas.credit_warning()[0].contains("At launch" if code=="en" else "Al salir"))
-		stock.order_percent=100
-		stock.percent=100
-		assert(atlas.credit_warning().is_empty())
-		history.slowed=3
-		assert(atlas.credit_warning()[1].contains("3") and atlas.credit_warning()[1].contains("4"))
-		atlas.officer=0
-		assert(atlas.credit_warning()[0].contains("100%") and atlas.credit_warning()[1].contains("10"))
-		history.reduced=4
-		assert(atlas.credit_warning().is_empty())
-		stock.credit_share=40
-		assert(not atlas.credit_warning().is_empty())
-		stock.credit_minimum=5
-		assert(atlas.credit_warning().is_empty())
-		stock.erase("credit_share")
-		stock.erase("credit_minimum")
-		history.wins=2
-		history.reduced=2
-		assert(atlas.credit_warning().is_empty())
-		history.slowed=0
-		atlas.g.supply_enabled=true
-		atlas.g.hold_id=""
-		stock.credit_locked=false
-		stock.percent=1
-		stock.order_percent=1
-		for who in [0,1]:
-			atlas.officer=who
-			var lines=atlas.credit_warning()
-			assert(lines[1]==catalog.text("creditMissing") and lines[2]==catalog.text("creditFit"))
-			assert(not lines.has(catalog.text("creditConfirm")))
-		atlas.g.confirming=true
-		assert(atlas.credit_warning()==[catalog.text("creditSync")])
-		atlas.g.confirming=false
-		stock.hold="abc"
-		atlas.g.hold_id="abc"
-		stock.order_percent=5
-		assert(atlas.credit_warning()[2]==catalog.text("creditOthers"))
-		stock.order_percent=100
-		assert(atlas.credit_warning().is_empty())
-		assert(atlas.full_credit_lines()[1]==catalog.text("creditReserved"))
-		stock.credit_locked=true
-		stock.hold=null
-		atlas.g.hold_id=""
 		assert(atlas.full_credit_lines()==[catalog.text("creditLaunch")%[catalog.text("creditOrders"),100]])
-		stock.order_percent=1
-		assert(atlas.credit_warning().back()==catalog.text("creditFixed"))
 		atlas.officer=0
-		atlas.g.supply_enabled=false
 		atlas.g.world.erase("supply")
 	print("PASS localized Reaver thresholds, worried alerts, fog and culling orders")
-	print("PASS Rei and Nina localized flight and campaign credit warnings")
+	print("PASS Rei and Nina localized full credit and wing stock status")
 	print("PASS Rei wing support, timing, artillery objectives and unavailable states")
 	print("PASS localized terrain report and fog of war")
 	quit()

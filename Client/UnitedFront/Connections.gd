@@ -1,10 +1,7 @@
 extends Node
 var game
 
-func stock_header():
-	return "X-UF-Stock: "+("1" if game.supply_enabled else "0")
-
-const RELEASE="0.200.0"
+const RELEASE="0.201.0"
 const MIN_DIRECTOR=RELEASE
 const VERSION_HEADER="X-UF-Client: "+RELEASE
 var disconnect_button=Button.new()
@@ -79,7 +76,7 @@ var address=LineEdit.new()
 var port=LineEdit.new()
 var invite=LineEdit.new()
 var auto_connect_option=CheckBox.new()
-var stock_option=CheckBox.new()
+var stock_option=Label.new()
 var stock_help=Label.new()
 var hp_toggle=CheckBox.new()
 var hp_help=Label.new()
@@ -278,9 +275,6 @@ func setup(g):
 	server.add_child(auto_connect_option)
 	campaign.add_child(stock_option)
 	campaign.add_child(stock_help)
-	stock_option.toggled.connect(func(on):
-		game.set_supply_enabled(on)
-		update_stock_option())
 	campaign.add_child(HSeparator.new())
 	campaign.add_child(hp_toggle)
 	hp_toggle.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
@@ -323,32 +317,11 @@ func update_health_help():
 		hp_help.text+=" "+words.specialMissing
 
 func update_stock_option():
-	stock_option.set_pressed_no_signal(game.supply_enabled)
-	stock_option.disabled=not game.can_change_supply()
 	auto_connect_option.text=words.autoConnectDirector
-	stock_option.tooltip_text=words.stockLocked if game.online else ""
 	stock_option.text=words.directorStock
+	stock_help.text=words.stockLocked
 	if game.online:
-		var stock=game.world.get("supply")
-		stock_help.text=words.stockLocked
-		if stock is Dictionary and stock.has("percent"):
-			if game.catalog.stock_pending(game,stock):
-				stock_help.text=words.creditSync+"\n"+words.stockLocked
-				return
-			var rate=int(stock.get("order_percent",stock.percent))
-			var rates=words.stockSplit%[int(stock.percent),rate]
-			var phase=words.creditFixed if stock.get("credit_locked",false) else words.creditPreview
-			var details=game.catalog.stock_guidance(game,stock,rate)
-			if stock.get("credit_locked",false): details.clear()
-			stock_help.text="\n".join([phase+" · "+rates]+details+[words.stockLocked])
-		elif not game.world.is_empty():
-			stock_help.text=words.creditNoStock+"\n"+words.stockLocked
-		return
-	stock_help.text=words.stockCredit
-	if game.supply_enabled:
-		stock_help.text+=" "+words.stockFit
-	else:
-		stock_help.text+=" "+words.stockPersonal
+		stock_help.text=(words.stockCredit+" "+words.stockFit) if game.supply_enabled else words.stockPersonal
 
 func refresh_language():
 	words=game.catalog.languages.en.duplicate()
@@ -395,7 +368,6 @@ func refresh_language():
 
 func _process(_dt):
 	if not dialog.visible or words.is_empty(): return
-	stock_option.disabled=not game.can_change_supply()
 	refresh_pilot()
 	directors.disabled=not candidate.is_empty() or joining_name
 	mode.disabled=directors.selected>0 or not candidate.is_empty() or joining_name
@@ -580,7 +552,7 @@ func test():
 	if credential=="" or credential.contains("\n") or credential.contains("\r"):
 		show_status("inviteDenied" if remote else "localMissing")
 		return
-	var headers=[VERSION_HEADER,stock_header(),"Authorization: Bearer "+credential]
+	var headers=[VERSION_HEADER,"Authorization: Bearer "+credential]
 	if profile.get("guest",false): headers.append("X-UF-Register: 2")
 	if request.request(url+"/v1/board",headers)!=OK:
 		show_status("addressError")
@@ -605,7 +577,7 @@ func done(result,code,_headers,body):
 	if code==401 and profile.get("guest",false) and credential!="guest.register":
 		credential="guest.register"
 		profile.invite=credential
-		if request.request(profile.url+"/v1/board",[VERSION_HEADER,stock_header(),"X-UF-Register: 2","Authorization: Bearer "+credential])==OK:
+		if request.request(profile.url+"/v1/board",[VERSION_HEADER,"X-UF-Register: 2","Authorization: Bearer "+credential])==OK:
 			candidate=profile
 			dialog.get_ok_button().disabled=true
 			return

@@ -6,6 +6,10 @@ import { readdirSync, readFileSync } from 'node:fs'
 
 const privateFile=/^(?:\.env(?:\..*)?|players\.json|pair-local-[^/]*\.json|last-war\.json|known_hosts|.*\.(?:local|user)\.json|world\.json(?:\..*)?|settings\.json|uf_[^/]*\.json|credentials\.json|override\.cfg|director\.lock|host\.lock|(?:connection|settings)\.local\..*|\.netrc|\.npmrc|\.envrc|\.git-credentials|\.pypirc|_netrc|authorized_keys|id_dsa|id_ecdsa|id_rsa|id_ed25519|.*\.(?:log|jsonl|token|key|pem|pfx|p12|ppk|jks|keystore|kdbx|age|backup|jwk|p8|env|secrets\.json|bak|dmp|pdb))$/i
 const rules=[
+  // Include paths with spaces and private profiles on Windows network shares.
+  /(?:^|[^a-z0-9_])[a-z]:[\\/]+[^\\/\r\n"<>|]+[\\/]|\\\\[\w.-]+\\(?:Users|home|profiles)\\/i,
+  /["'](?:guest_token|pilot_token|setup_key|invite_code|apiKey|clientSecret|accessToken|refreshToken)["']\s*:\s*["'][^"']+["']/i,
+  /\b(?:glpat-|npm_|pypi-)[A-Za-z0-9_-]{20,}/,
   /[?&](?:access_token|api_key|token|signature|sig)=[\w.%+-]{12,}/i,
   /\bpilot2?\.[a-f0-9]{32}\.[a-f0-9]{64}\b/i,
   /\b(?:lan|guest)\.[a-f0-9]{48,}\b/i,

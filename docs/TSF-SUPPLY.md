@@ -1,10 +1,31 @@
 # War Director stock
 
-On shared-supply campaigns, pilots choose between personal equipment and the campaign inventory. Director equipment uses shared research and upgrades. Personal research is preserved.
+The server sets one equipment rule for every pilot. **F7 → Campaign options** shows the rule after connection. Disconnect to use your personal Xinba Research Tree. Campaign equipment and research stay on the server.
+
+## Metal Cloud artillery
+
+Metal Cloud starts at zero. The shared inventory holds **999 uses** by default. Each successful Escort or Seawall delivery counts once for the entire wing. Defeats and Pyrrhic victories earn nothing.
+
+In **Server Setup → Mission generation**, set the following whole numbers under `director` in server settings. Save and restart the Director.
+
+- `metal_earn_percent` sets the percentage of one use earned per full-credit victory (1–100, default 10).
+- `metal_capacity` sets the shared stock limit (1–9,999, default 999).
+
+Every qualifying victory earns the configured amount once. At the default 10%, ten deliveries earn one use.
+
+Nina shows stock and fractional progress on the aircraft and weapons pages. Fractions carry forward until storage reaches the configured limit. Excess progress is discarded at capacity and earning resumes after spending. Existing saves retain earned uses and progress, including any surplus above the cap.
+
+1. Open **F9 → Rei** before sharing a mission. Pick an operation with allied artillery and a placed Laser threat.
+2. Check **Metal Cloud −1** and accept the mission. The toggle is off by default. Acceptance spends one use from the global inventory for the whole wing. Leaving or replacing the mission does not refund it.
+3. Share the accepted mission. Guests receive the same schedule without paying. Update the Director and all clients together before using this feature.
+
+Rei warns the wing at **01:20 elapsed**. Three salvoes of 16 anti-laser rounds are scheduled at **01:30, 01:40 and 01:50 elapsed**. The host calls fire over the flight leader's position about one second before each burst, using a surviving wing pilot if the leader is down. Stay low and use the clouds to screen the approach. The clouds stay where they form. They do not disable every Laser on the map or satisfy the airstrike clearance objective.
+
+The Director requires shared player supply and artillery support. This ammunition is separate from the ordinary high-explosive barrage. The generated file includes the paid order and Rei's warning. NDIV's native sortie system distributes the chaff bursts from the host.
 
 ## Personal SL and GE
 
-With **Use War Director stock** enabled, Xinba settles eligible sorties against your personal Research Tree account at debrief. Silver Lions and Golden Eagles stay with your pilot. Borrowed aircraft, guns and upgrades stay with the campaign. Xinba still decides eligibility, including spectator and training exclusions.
+When the server requires Director stock, Xinba settles eligible sorties against your personal Research Tree account at debrief. Silver Lions and Golden Eagles stay with your pilot. Borrowed aircraft, guns and upgrades stay with the campaign. Xinba still decides eligibility, including spectator and training exclusions.
 
 With War Director stock, each special BETA pays the pilot who lands the final hit. The bonus is included once at debrief, at the fixed rates below. The F7 special HP option does not affect rewards. Personal loadouts keep Xinba's own rules.
 
@@ -23,81 +44,43 @@ Update the host and all pilots together. On NDIV 0.8.1 with Xinba 4.1.7, UnitedF
 
 ## Reaver culling credit
 
-The director remembers each pilot’s F7 choice for the campaign. Confirm a director loadout before launch to qualify. Emergency loans qualify. Changing the setting later applies to future sorties. Personal-only flights earn no reduction. [Culling objectives and loss penalties](INSTALLATION.md#reaver-culling)
+Stock flights and emergency loans qualify for [Reaver culling](INSTALLATION.md#reaver-culling). Personal equipment campaigns earn no pressure reduction.
 
-## Choose and reserve equipment
+## Choose equipment
 
-**F8** opens the companion mod’s original Research Tree. UnitedFront handles stock through Nina in F9.
+1. Connect with **F7** and check the server equipment rule.
+2. Choose a TSF in **F9 → Nina → TSF Supply** or **Hangar → Loadout**. Fit your weapons in the hangar. Changes sync automatically.
+3. Check the wing status in the hangar or with Nina. If the Director is waiting for loadouts, check that all pilots have joined the same flight. For a shortage, switch a TSF or remove extra copies of a gun.
 
-1. In the main menu or at headquarters, press **F7** and enable **Use War Director stock**. The setting saves immediately. Select **Test & connect**. If already connected, disconnect first to edit this option.
-2. Open **Hangar → Loadout**. Choose an available TSF and fit each hand and pylon. Check the model when opening the hangar because it selects the first compatible TSF if your current model is unavailable.
-3. Close the weapon picker. In the lower-right **UnitedFront / TSF Stock** panel, press **Confirm** once. When you see **Reserved**, you can launch.
+**F8** opens the companion Research Tree. Disconnect to return to your personal equipment.
 
-**F9 → Nina** shows global stock, research and the supply report. You can also select a TSF or confirm a finished loadout there. Both screens share the same reservation.
+## Stock at launch
 
-Closing either window keeps your draft or reservation. Reopening the hangar restores the current TSF’s slots during this stock session and checks them against inventory. Moving the same guns between slots keeps the reservation. Changing the TSF, gun types or quantities releases the previous stock and requires one new confirmation.
+The Director checks each lobby independently. Only human pilots count. Every requested TSF model and mounted weapon must have enough copies for that wing. NPCs use no inventory. Selecting a loadout or launching a mission leaves all equipment available to other lobbies.
 
-Use **Release reservation** to return the aircraft and guns. **Cancel** in the hangar or **Cancel loadout** with Nina discards a draft. If confirmation is pending, cancellation waits for that request’s reservation ID before releasing it.
+For example, two J-8s and four Type 87s support two simultaneous lobbies of two pilots each, with two guns per pilot. A third human in either wing would need another aircraft and enough weapons. NPC wingmates do not change either check.
 
-NPC wingmates can share a TSF model while at least one copy remains free. They never reduce the available count, reserve guns, or change pilot credit. A human can always take the last free copy. An unavailable NPC model never blocks a pilot’s reservation.
+Nina and the hangar show the same current counts. A loss in another lobby can change them before launch. The Director checks again when the host submits the sortie claim. A shortage rejects the claim for the whole wing. Already launched flights can finish.
 
-For personal gear, leave **Use War Director stock** unchecked. [Connection settings](INSTALLATION.md#connect-to-a-war-director)
+A confirmed human loss removes the aircraft and mounted guns once. Overlapping losses stop at zero. Survivors, NPCs, emergency loans and duplicate reports do not consume stock.
 
-### Personal equipment and campaign losses
-
-With **Use War Director stock** off, personal TSFs and guns stay outside the shared pool. A surviving pilot returns no equipment. A destroyed personal TSF costs the campaign one free aircraft of the highest available supply grade (S, A, B, C). Within that grade, the Director chooses the model with the most free copies and breaks ties by model ID. Personal guns never enter or leave the pool.
-
-The Director checks each identified human pilot’s confirmed loadout at launch. An unconfirmed pilot also flies personal gear. Changing F7 after launch cannot change that sortie. The penalty skips hangar reservations and deployed aircraft. If no aircraft is free, there is no inventory deduction or future debt. Each personal loss still raises Reaver pressure at twice the normal rate.
-
-A destroyed stock pilot costs the issued TSF and mounted guns. NPC losses and emergency loans cost nothing. These rules apply only to campaigns using player supply.
-
-## Hangar reservations
+### Weapon slots
 
 Check both hands and every main and auxiliary pylon after applying a preset. The client assigns available guns to hands first, then main pylons, then auxiliary pylons, left before right in each pair. One two-handed gun costs one copy. Each mirrored auxiliary gun costs another copy. The built-in 87-P uses Type 87 stock and the legacy 57 mm uses Mk 57 stock. Shoulder racks follow campaign upgrades.
 
-If you see a weapon missing from Nina’s inventory or more copies than she has available, take screenshots of both the hangar and Nina’s Supply report before changing anything. Report the TSF, weapon, side and slot, available quantity, and whether you applied a preset or received a loan. Include whether the mismatch appeared before confirmation, after **Reserved**, or at launch.
-
-| Message | What to do |
-| --- | --- |
-| Reserved | Your aircraft and guns are held. Confirm again only if the TSF, gun types or quantities change. |
-| Reservation closed | The hangar hold ended. Launch transfers the flight’s reservations to the sortie. Confirm again for the next sortie. |
-| No free TSF of this type | Check Nina’s global count. Another pilot may have taken the last copy. Choose another TSF or wait for a release. |
-| Not enough guns for this fit | Check both hands and all pylons. A TSF can be available even when its weapons are scarce. |
-| Cancelling reservation… | The request was already sent. Wait for the Director to reply so the client can release the matching hold. |
-
-Canceling before launch releases your equipment. After a disconnect, a hold expires within 45 seconds of its last renewal. Once the flight launches, canceling a hangar hold cannot release deployed equipment. Survivors return their equipment and confirmed losses are deducted once.
+If the wing status reports a shortage, compare each human loadout with Nina’s supply report. Count repeated copies across all human pilots in your lobby.
 
 ### Emergency equipment and node control
 
-When no TSF is free, Nina offers a Tier 1 Japanese F-4J with one base Type 87 in the left hand. The right hand, pylons and shoulder rack are empty. This loan works with empty gun stock and counts as Director equipment. A loss costs neither item. Cancel the loan after restocking to choose a different TSF.
+When no TSF remains, Nina offers a Tier 1 Japanese F-4J with one base Type 87 in the left hand and no upgrades. A loss costs neither item. The Director checks eligibility again at launch. When stock returns, use a stocked TSF.
 
 In shared-supply campaigns, allied control gains from missions and daily advances are 35% of normal. BETA daily advances are 1.5× normal. Fractional gains carry forward per node.
 
 ## Flight credit
 
-The F7 illustration in the Word guide shows an earlier build. Its 15% example is obsolete. Use the current Director rates below.
+War effort and eligible Nina orders receive **100% loadout credit** for solo and wing flights. The Director applies one result per sortie. A 50-point research step adds 50 points on a qualifying win or 50 to the failure bar on a loss. Normal war participation weighting still applies.
 
-Enable **F7 → Use War Director stock** and confirm the loadout before launch. F7 alone does not reserve equipment. A solo pilot on personal gear earns **1%** war credit. For two to eight humans, any unconfirmed or personal seat gives the **whole wing 5%** war credit. All humans must confirm stock for full credit. Emergency loans count as confirmed stock.
-
-The Director counts human pilots in the shared flight. NPCs and their equipment never change the rate. The Director locks both rates at launch, even if a pilot switches F7 during the sortie. A victory still counts as a win for every participating pilot.
-
-| Human pilots with confirmed Director gear | War effort | Nina research and supply |
-| --- | ---: | ---: |
-| Solo, personal gear | 1% | 1% |
-| Wing of 2–8 with any personal loadout | 5% | 5% |
-| All pilots on confirmed stock | 100% | 100% |
-
-For eight humans with seven confirmed stock seats, the Director credits 5% of the combined result once. For example, 800 kills give 40 credited kills before other participation adjustments. Individual squadron kills are unchanged.
-
-For a 50-point Nina order, the wing earns **2.5 points** if even one human uses personal equipment, or **50 points** if all confirm stock. A solo pilot on personal gear earns **0.5 points**. The same multiplier applies to Nina’s failure bar on a loss. A human guest missing from the Director roster can reduce a full award to 5% when identified at launch or debrief. Previously launched missions retain their saved rates.
-
-Check the projected rates in **F7 → Campaign options**. A checked stock box with 1% solo credit means equipment is available to reserve but no loadout is confirmed. Choose a TSF, fit weapons and press **Confirm** in **Hangar → Loadout**. Wait for the reservation update. Releasing the reservation before launch returns a solo pilot to 1%. After settlement, the next projection can return to 1% even when the completed sortie earned 100%.
-
-Use **F9 → Nina** to check research and supply credit. Nina uses the order rate for gun and TSF research, resupply and upgrades. War effort has its own participation weighting.
-
-In **F9**, Rei shows war credit and Nina shows research and supply credit. They flag any reduced flight rate and distinguish the projection from the rate recorded at launch. To earn full loadout credit, every human pilot must enable War Director stock in F7 and confirm a stock loadout before launch.
-
-With [default warning settings](CONFIGURATION.md#mission-generation-and-officer-warnings), both officers flag a campaign slowdown when personal loadouts reduced credit on at least three victories and at least half of the relevant wins. Rei checks up to ten recent victories with recorded loadout rates. Nina counts only victories in that window that advanced an order. Older reports without rates are skipped. A warning alongside 100% describes other recent results and does not reduce your flight’s rate.
+Check **F9 → Nina → Research** for the active sector, minimum grade and progress. A mission in another sector, below the required grade or tied to a finished order cannot advance the current project.
 
 ## Shared order slots
 

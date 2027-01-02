@@ -11,13 +11,13 @@ const root=mkdtempSync(join(tmpdir(),'uf-recovery-'))
 const token=randomUUID().replaceAll('-','')
 writeFileSync(join(root,'players.json'),JSON.stringify({solo:token}))
 const listen='http://127.0.0.1:19591'
-writeFileSync(join(root,'settings.json'),JSON.stringify({director:{scenario:'Japan1998',campaign:'test',minutes_per_day:10,listen}}))
+writeFileSync(join(root,'settings.json'),JSON.stringify({director:{scenario:'Japan1998',campaign:'test',minutes_per_day:10,player_supply:false,listen}}))
 let child,log
 async function api(path='board',payload,status=200){
 
   const response=await fetch(listen+'/v1/'+path,{
     method:payload?'POST':'GET',
-    headers:{'X-UF-Client':'0.200.0',Authorization:'Bearer '+token,'Content-Type':'application/json'},
+    headers:{'X-UF-Client':'0.201.0',Authorization:'Bearer '+token,'Content-Type':'application/json'},
     body:JSON.stringify(payload)
   })
   assert.equal(response.status,status)

@@ -31,15 +31,23 @@ sealed partial class Command {
         bool exit=r.win&&flags.Contains("uf_extracted")&&stamp.TryGetProperty("exfil",out var ex)&&ex.ValueKind==JsonValueKind.Array;
         string finish=!r.win?"Defeat":r.pyrrhic?"Salvage":clear?"Area clear":exit?"Extraction":Fired("arrived")?"Convoy":"Victory";
         int beforeFuel=d.fuel,beforeAmmo=n.ammo,beforeParts=d.parts;
-        d.fuel=Math.Max(0,d.fuel-(air?3:0)-(p.mbt>0?1:0));
-        n.ammo=Math.Max(0,n.ammo-(arty?2:0));
+        if(p.issue is {} issue&&issue.source==p.node){
+            beforeFuel+=report.depotFuel;
+            beforeAmmo+=report.depotAmmo;
+        }
+        d.fuel=Math.Max(0,d.fuel-(air?3:0)-(p.issue==null&&p.mbt>0?1:0));
+        n.ammo=Math.Max(0,n.ammo-(p.issue==null&&arty?2:0));
         if(r.setback&&allowed.Contains("setback")){
             d.damage=Math.Min(100,d.damage+20);
             if(n.facility!=null)n.integrity=Math.Max(0,n.integrity-10);
         }
         if(r.win&&!r.pyrrhic&&(p.kind=="Escort"||p.wall_delivery)&&report.ammo>0){
-            d.fuel+=Math.Min(report.ammo,2*d.Fuel(n));d.parts+=Math.Min(report.ammo,2*d.Parts(n));
-            int crates=Math.Min(Math.Max(0,report.ammo),d.Ammo(n));
+            // Use the credited delivery, including participation scaling. A
+            // successful convoy can build reserves above automatic replenishment.
+            int Unload(int local,int daily)=>Space(local,4*daily,Math.Min(report.ammo,3*daily));
+            d.fuel+=Unload(d.fuel,d.Fuel(n));
+            d.parts+=Unload(d.parts,d.Parts(n));
+            int crates=Unload(n.ammo,d.Ammo(n));
             n.ammo+=crates;w.stock.ammo-=crates;
         }
         // Named triggers give lower bounds. Remaining specialist losses are

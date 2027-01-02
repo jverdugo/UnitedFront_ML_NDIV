@@ -12,6 +12,11 @@ var challenge=""
 var manual=""
 var next_request=0
 var waiting_until=0
+var stopped_mission=""
+var next_share=0
+var next_display=0
+var badge:Label
+var layer:CanvasLayer
 
 func setup(host):
 	game=host
@@ -26,7 +31,59 @@ func set_auto(value):
 	skipped=""
 	next_request=0
 
+func hide_tracking():
+	if is_instance_valid(badge): badge.hide()
+
+func show_tracking(now):
+	if now<next_display: return
+	next_display=now+250
+	if not leader or not game.online or game.world.get("mode")!="multiplayer" or game.accepted_title()=="":
+		hide_tracking()
+		return
+	if not is_instance_valid(badge):
+		layer=CanvasLayer.new()
+		layer.layer=25
+		add_child(layer)
+		badge=Label.new()
+		layer.add_child(badge)
+		badge.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		badge.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+		badge.grow_horizontal=Control.GROW_DIRECTION_BOTH
+		badge.position.y=12
+		badge.add_theme_font_size_override("font_size",16)
+		var bg=StyleBoxFlat.new()
+		bg.bg_color=Color("101d2df2")
+		bg.set_corner_radius_all(5)
+		bg.content_margin_left=14
+		bg.content_margin_right=14
+		bg.content_margin_top=6
+		bg.content_margin_bottom=6
+		badge.add_theme_stylebox_override("normal",bg)
+	var live=multiplayer.get_peers()
+	var total=live.size()+1
+	var count=1
+	var shared=game.team.get("leader",false) and game.team.get("code")==accepted
+	if shared:
+		# Older Directors return a registration count without live peer IDs.
+		count=int(game.team.members)
+		if game.team.get("tracked_peers") is Array:
+			count=1
+			for id in game.team.tracked_peers:
+				if live.has(int(id)): count+=1
+	var ready=shared and count==total and total<=8
+	var status="Tracked pilots  %d/%d" % [count,total]
+	if not shared: status+="   ·   F7 Team" if stopped_mission!="" else "   ·   Waiting for share"
+	elif not ready: status+="   ·   Check F7 Team"
+	badge.text=status
+	badge.reset_size()
+	badge.add_theme_color_override("font_color",Color("88f3c3") if ready else Color("ffcd78"))
+	badge.show()
+	if shared and not ready and game.queue.is_empty(): game.timer=minf(game.timer,3.0)
+
 func reset_session():
+	hide_tracking()
+	stopped_mission=""
+	next_share=0
 	peer=null
 	leader=false
 	proof=""
@@ -51,9 +108,11 @@ func connected():
 	return true
 
 func ready_at_base():
-	return connected() and game.online and game.connections.multiplayer_base() and game.connections.allowed()
+	return connected() and game.online and game.connections.multiplayer_base() and (game.connections.allowed() or
+		(leader and game.primed_at_base() and game.queue.is_empty()))
 
 func clear_team():
+	if leader: stopped_mission=game.team.get("mission_id","")
 	skipped=game.team.get("code","")
 	challenge=""
 	manual=""
@@ -63,25 +122,20 @@ func clear_team():
 
 func share(mission):
 	if not ready_at_base() or not leader: return false
+	stopped_mission=""
+	next_share=Time.get_ticks_msec()+10000
 	proof=Crypto.new().generate_random_bytes(32).hex_encode()
 	game.enqueue("team","/v1/team",HTTPClient.METHOD_POST,{"action":"share","mission_id":mission,"proof":proof})
 	return true
 
-# Opt-in only. NDIV delivers the playable mission. The director still binds
-# campaign credit to a verified plan and same-lobby proof before takeoff.
-func native_selected(title):
-	if not ready_at_base() or not leader or not game.team.is_empty(): return
-	if game.world.get("mode")!="multiplayer" or Time.get_ticks_msec()>=game.board_limit: return
-	var board=get_tree().current_scene.get("board")
-	if board==null or not board.has_method("custom_doc"): return
-	var doc=board.custom_doc()
-	if not doc is Dictionary or doc.get("title")!=title: return
-	for plan in game.plans.values():
-		if plan.title!=title: continue
-		if doc.get("_uf")!=plan.op.get("_uf") or doc.get("changes")!=plan.op.changes: return
-		if doc.get("base")!=plan.op.base or doc.get("zone")!=plan.op.zone or doc.get("seed")!=plan.seed or doc.get("grade")!=plan.op.grade: return
-		if game.director.verify(plan): share(plan.mission_id)
-		return
+# Share only the Director-issued, accepted file in this multiplayer lobby.
+# The native board can select the file programmatically without a button press.
+func auto_share(now):
+	if now<next_share or game.action!="" or game.accepted_title()=="" or game.world.get("mode")!="multiplayer": return
+	next_share=now+2000
+	var plan=game.plans.values().front()
+	if plan.mission_id==stopped_mission or not game.native_option("host_share",true): return
+	if game.director.verify(plan): share(plan.mission_id)
 
 func request_offer(code=""):
 	if not ready_at_base() or leader or not multiplayer.get_peers().has(1): return false
@@ -124,20 +178,24 @@ func observe_board():
 		accepted=game.team.code
 
 func update():
-	if game.in_battle or not game.trace.report.is_empty(): return
+	if game.in_battle or (not game.trace.report.is_empty() and not game.primed_at_base()):
+		hide_tracking()
+		return
 	var scene=get_tree().current_scene
 	if not is_instance_valid(scene): return
-	var had_peer=peer!=null
 	if scene.scene_file_path=="res://menu.tscn" or not connected():
-		if had_peer and game.draft_model!="": game.cancel_loadout()
 		reset_session()
+	var now=Time.get_ticks_msec()
+	show_tracking(now)
 	if not game.online or not game.queue.is_empty(): return
 	if not game.team.is_empty():
 		if peer==null or accepted!=game.team.code or leader!=game.team.leader:
 			clear_team()
 		return
-	if peer==null or leader: return
-	var now=Time.get_ticks_msec()
+	if peer==null: return
+	if leader:
+		auto_share(now)
+		return
 	if manual!="" and now>waiting_until:
 		manual=""
 		challenge=""

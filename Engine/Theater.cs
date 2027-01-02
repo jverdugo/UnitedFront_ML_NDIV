@@ -9,30 +9,59 @@ sealed class Theater(Scenario rules,World world){
     public Contact this[string id]=>contacts[id];
     public bool Supplied(string id)=>contacts.Count==0||contacts[id].connected;
 
+    // Node.level is retained for legacy scenarios and their saved rule fingerprints.
+    // A standing security screen keeps the denominator meaningful without tanks.
+    public int Threat(string id){
+        var n=world.nodes[id];
+        if(world.command is not {} c)return n.level;
+        if(n.beta<10)return n.control>=75?0:n.control>=50?1:2;
+        var d=c.sectors[id];
+        bool linked=Supplied(id);
+        double units=n.control==0?0:n.mbt+4.0*n.tsf+2.5*n.mlrs+n.infantry/45.0+
+            Math.Min(12,n.logistics/8.0)+Math.Min(8,n.aircraft*1.5);
+        double local=(Math.Min(1,n.ammo/(double)d.Ammo(n))+Math.Min(1,d.fuel/(double)d.Fuel(n))+
+            Math.Min(1,d.parts/(double)d.Parts(n)))/3;
+        double reserve=linked?(Math.Min(1,world.stock.ammo/20.0)+Math.Min(1,c.fuel/10.0)+Math.Min(1,c.parts/5.0))/3:0;
+        double effective=units*(0.25+0.35*d.Ready(n)/100+0.25*local+0.15*reserve);
+        double pressure=n.beta/(1500+effective*85);
+        if(pressure>=2.6||n.control<=20&&n.beta>=4000)return 4;
+        if(pressure>=1.3||n.control<=20||n.beta>=15000)return 3;
+        return pressure>=0.65||n.control<60||!linked||d.Low(n)?2:1;
+    }
+
     public static bool Operational(Node n)=>n.control>=40&&n.integrity>=50&&n.logistics>0;
     static bool Flight(Node n)=>n.facility=="airfield"&&Operational(n)&&n.aircraft>=3;
     public bool AirCover(string id)=>Supplied(id)&&(world.command is {} c?c.sectors[id].seen.GetValueOrDefault("laser")<15:world.nodes[id].beta<10000)&&
         world.nodes[id].links.Append(id).Any(k=>Supplied(k)&&Flight(world.nodes[k]));
 
-    static Dictionary<string,Contact> Survey(Scenario s,World w){
-        Dictionary<string,Contact> result=[];
-        if(s.intelligence==null&&w.command==null)return result;
-        var cfg=s.intelligence??new Intelligence();
-        // Breadth first, with stable tie breaking. Contested terminals receive supplies
-        // but cannot relay them. A captured node cannot pass traffic or receive reserves.
+    // Multi-source BFS. Recompute with exhausted or damaged corridors excluded.
+    internal static Dictionary<string,string> Routes(Scenario s,World w,Dictionary<string,int>? room=null){
         var parent=new Dictionary<string,string>();
         var queue=new Queue<string>();
-        if(w.nodes[s.@base].control>=40&&(w.nodes[s.@base].facility==null||w.nodes[s.@base].integrity>=50)){
-            parent[s.@base]="";
-            queue.Enqueue(s.@base);
+        var h=w.nodes[s.@base];
+        if(h.control<40||h.facility!=null&&h.integrity<50)return parent;
+        bool Open(string k)=>room==null||room[k]>0;
+        foreach(var k in (w.command?.hubs??[]).Prepend(s.@base)){
+            if(!Open(k)||k!=s.@base&&!Command.CanDispatch(w.nodes[k]))continue;
+            parent[k]="";
+            queue.Enqueue(k);
         }
         while(queue.TryDequeue(out var from)){
             foreach(var to in w.nodes[from].links.Order(StringComparer.Ordinal)){
                 var n=w.nodes[to];
-                if(n.control<=0||!parent.TryAdd(to,from))continue;
-                if(n.defending==null&&(n.facility==null||Operational(n))&&n.control>=cfg.relay_control)queue.Enqueue(to);
+                if(!Open(to)||n.control<=0||!parent.TryAdd(to,from))continue;
+                if(n.defending==null&&(n.facility==null||Operational(n))&&
+                   n.control>=(s.intelligence?.relay_control??50))queue.Enqueue(to);
             }
         }
+        return parent;
+    }
+
+    static Dictionary<string,Contact> Survey(Scenario s,World w){
+        Dictionary<string,Contact> result=[];
+        if(s.intelligence==null&&w.command==null)return result;
+        var cfg=s.intelligence??new Intelligence();
+        var parent=Routes(s,w);
         foreach(var (id,n) in w.nodes){
             bool connected=parent.TryGetValue(id,out var upstream);
             bool post=connected&&n.control>=cfg.relay_control&&n.mbt>0;
@@ -64,13 +93,13 @@ sealed class Theater(Scenario rules,World world){
         if(rules.intelligence==null)return world.nodes.ToDictionary(x=>x.Key,x=>{
             var n=x.Value;
             return new{n.name,n.map_id,n.icon,n.control,n.weight,n.objective,n.opened_day,n.pos,n.links,
-                n.mbt,n.mlrs,n.tsf,n.ammo,n.support,personnel=n.Personnel,n.beta,n.level,formations=Formations.At(rules,x.Key,n)};
+                n.mbt,n.mlrs,n.tsf,n.ammo,n.support,personnel=n.Personnel,n.beta,level=Threat(x.Key),formations=Formations.At(rules,x.Key,n)};
         });
         return world.nodes.ToDictionary(x=>x.Key,x=>{
             var n=x.Value;
             var recon=contacts[x.Key];
             return new{n.name,n.map_id,n.icon,n.control,n.weight,n.objective,n.opened_day,n.pos,n.links,
-                n.mbt,n.mlrs,n.tsf,n.ammo,n.support,personnel=n.Personnel,n.infantry,n.aircraft,n.logistics,n.facility,n.integrity,n.defending,formations=Formations.At(rules,x.Key,n),air_cover=AirCover(x.Key),beta=recon.estimate,level=recon.confidence>0?n.level:2,recon};
+                n.mbt,n.mlrs,n.tsf,n.ammo,n.support,personnel=n.Personnel,n.infantry,n.aircraft,n.logistics,n.facility,n.integrity,n.defending,formations=Formations.At(rules,x.Key,n),air_cover=AirCover(x.Key),beta=recon.estimate,level=recon.confidence>0?Threat(x.Key):2,recon};
         });
     }
     public Scenario PublicRules(){
@@ -256,7 +285,10 @@ sealed class Theater(Scenario rules,World world){
             rules.TryGetProperty("early_clear",out var clear)&&clear.ValueKind==System.Text.Json.JsonValueKind.True;
         bool exfiltration=rules.ValueKind==System.Text.Json.JsonValueKind.Object&&rules.TryGetProperty("exfil",out var pads)&&
             pads.ValueKind==System.Text.Json.JsonValueKind.Array&&pads.GetArrayLength()>0;
-        return new{p.cull,cull_radius,early_clear,exfiltration,support=SupportOrders(changes,guns),approach,pattern,weather,light,regular,reserves=confidence==2?(int?)reserves:null,types,signatures,waves,rank,p.node,p.mission_id,p.kind,p.priority,npc,mbt,guns,reserve_tanks,confidence,enemy,active_cap=confidence==2?p.engaged:(int?)null};
+        var task=rules.ValueKind==System.Text.Json.JsonValueKind.Object&&rules.TryGetProperty("task",out var objective)?objective.GetString():"";
+        bool metal_available=Generator.MetalEligible(p,changes);
+        bool metal_cloud=rules.ValueKind==System.Text.Json.JsonValueKind.Object&&rules.TryGetProperty("metal_cloud",out var metal)&&metal.ValueKind==System.Text.Json.JsonValueKind.True;
+        return new{metal_available,metal_cloud,task,p.seconds,p.wall_delivery,support_reason=p.issue?.reason,support_from=p.issue?.source,p.cull,cull_radius,early_clear,exfiltration,support=SupportOrders(changes,guns),approach,pattern,weather,light,regular,reserves=confidence==2?(int?)reserves:null,types,signatures,waves,rank,p.node,p.mission_id,p.kind,p.priority,npc,mbt,guns,reserve_tanks,confidence,enemy,active_cap=confidence==2?p.engaged:(int?)null};
     }
     public Plan Brief(Plan p){
         if(rules.intelligence==null||contacts[p.node].confidence==2)return p;

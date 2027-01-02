@@ -42,13 +42,19 @@ try{
   await setup(async({expanded:current,squadronNames,specialHp},save)=>{
     assert.equal(current.rotateScenarios,true)
     assert.equal(current.director.mode,"multiplayer")
+    assert.equal(current.director.player_supply,true)
     assert.equal(new Set(squadronNames).size,8)
     assert.deepEqual(specialHp,{aberrant_alpha:130,reaver:400,fort_laser:1600,aberrant_brute:280,artillery:300,spitter:250,tunneler:3600})
     assert.equal(await save({...current,specialHp:{tunneler:0}}),400)
     assert.equal(current.director.reaver_win_percent,0.5)
     assert.equal(current.director.reaver_pyrrhic_percent,0.2)
     assert.equal(await save({...current,director:{...current.director,reaver_high_percent:45}}),400)
-    Object.assign(current.director,{reaver_high_percent:22.75,reaver_radius:725,reaver_cull_percent:40,
+    assert.equal(current.director.metal_earn_percent,10)
+    assert.equal(current.director.metal_capacity,999)
+    for(const invalid of [{metal_capacity:0},{metal_capacity:10000},{metal_earn_percent:0},{metal_earn_percent:101}]){
+      assert.equal(await save({...current,director:{...current.director,...invalid}}),400)
+    }
+    Object.assign(current.director,{metal_capacity:1200,metal_earn_percent:25,reaver_high_percent:22.75,reaver_radius:725,reaver_cull_percent:40,
       reaver_win_percent:0.45,reaver_pyrrhic_percent:0.15,airstrikes:false,s_tunneler:0,surface_operations:true,early_clear:false,exfiltration:false})
     current.specialHp={...specialHp,reaver:525}
     current.squadrons=[...squadronNames]
@@ -61,6 +67,8 @@ try{
     assert.equal(current.rotateScenarios,true)
     assert.equal(current.specialHp.reaver,525)
     assert.equal(current.director.reaver_high_percent,22.75)
+    assert.equal(current.director.metal_capacity,1200)
+    assert.equal(current.director.metal_earn_percent,25)
     assert.equal(current.director.reaver_radius,725)
     assert.equal(current.director.reaver_cull_percent,40)
     assert.equal(current.director.reaver_win_percent,0.45)

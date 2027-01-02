@@ -1,7 +1,7 @@
 {
   "id": "united_front",
   "name": "UnitedFront",
-  "version": "0.200.0",
+  "version": "0.201.0",
   "author": "UnitedFront contributors",
   "game_version": "0.8",
   "settings": [
@@ -13,9 +13,9 @@
     },
     {
       "id": "host_share",
-      "name": "SHARE SELECTED ORDER AS HOST",
-      "hint": "Register selected UnitedFront missions with the director for this lobby. Guests can still opt out in F7.",
-      "default": false
+      "name": "AUTO-SHARE ACCEPTED ORDER AS HOST",
+      "hint": "Track lobby pilots when the host accepts a UnitedFront mission. Guests can opt out in F7.",
+      "default": true
     }
   ],
   "description": "Early prototype. Requires the UnitedFront service. Director and war atlas. F7 to connect. F9 at Sorties or multiplayer headquarters. L changes language. Restart after toggling."

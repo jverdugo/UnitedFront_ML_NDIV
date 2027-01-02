@@ -21,10 +21,11 @@ class Events:
 	var _ended=false
 	var dead=false
 	var calls=0
+	var expected="uf_clear"
 	var ss
 	func _holds(loss,_since): return dead and loss.loss.of=="heavy:op_guard"
 	func _go(event,_now):
-		assert(event.id=="uf_clear" and event["do"].back()==["win"])
+		assert(event.id==expected and event["do"].back()==["win"])
 		calls+=1
 		ss.op_result=1
 class Story:
@@ -39,7 +40,38 @@ class Battle:
 	var mission_t=430
 	var swarm=Swarm.new()
 	var story=Story.new()
+class Target:
+	extends Node3D
+	var dead=true
+	var puppet=false
+
+func observed_kills():
+	var game=load("res://UnitedFront/UnitedFront.gd").new()
+	game.trace={"confirmed":false}
+	var scene=Node.new()
+	root.add_child(scene)
+	current_scene=scene
+	var report={"watch":false}
+	for i in 6:
+		var target=Target.new()
+		scene.add_child(target)
+		target.dead=i!=4
+		target.puppet=i==5
+		game.specialist_watch[target.get_instance_id()]=[weakref(target),"reaver"]
+		target.tree_exiting.connect(game.reaver_exiting.bind(target),CONNECT_ONE_SHOT)
+		if i!=0: target.free()
+	game.observe_specialists(scene,report)
+	game.observe_specialists(scene,report)
+	assert(report.special.reaver==4,"ignore despawns, puppets and duplicate observations")
+	current_scene=null
+	scene.free()
+	game.free()
+	return report.special.reaver
+
 func _initialize():
+	run_checks.call_deferred()
+
+func run_checks():
 	var b=Battle.new()
 	var ev=b.story.events
 	ev.ss=b.story.ss
@@ -75,8 +107,42 @@ func _initialize():
 	ev.fired.fallback=1
 	assert(not check.check(b,op,4000),"failed objective")
 	ev.fired.erase("fallback")
-	assert(check.check(b,op,4500))
+	var tunnel=load("res://tunneler/big_tunneler.gd").new()
+	b.add_child(tunnel)
+	var group=Node3D.new()
+	b.add_child(group)
+	var batch={"node":group,"creatures":[true]}
+	b.swarm.blobs.append(batch)
+	tunnel._res=[batch]
+	assert(check.field_empty(b,b.story,ev.ss.director,add,ev.fired),"optional Tunneler with parked batch")
+	tunnel._res.clear()
+	assert(not check.field_empty(b,b.story,ev.ss.director,add,ev.fired),"released batch still fights")
+	batch.creatures=[false]
+	assert(check.check(b,op,4500),"live Tunneler cannot block field clearance")
 	assert(not check.check(b,op,5100) and ev.calls==1)
+	# Same four Reavers on a normal attack must never grant a cull win.
+	b.story=Story.new()
+	ev=b.story.events
+	ev.ss=b.story.ss
+	ev.expected="uf_cull"
+	op._uf.early_clear=false
+	for i in 4: add["elite"+str(i)]={"kind":"big","beta":"reaver"}
+	var hunt=load("res://UnitedFront/FieldClear.gd").new()
+	assert(not hunt.check(b,op,0,4))
+	op.changes.events=[{"id":"intercepted"}]
+	ev.fired.intercepted=1
+	assert(not hunt.check(b,op,500,3),"visiting the sites alone is not a kill")
+	ev.fired.clear()
+	b.story.slave=true
+	assert(not hunt.check(b,op,1000,4))
+	b.story.slave=false
+	ev.fired.fallback=1
+	assert(not hunt.check(b,op,1500,4))
+	ev.fired.clear()
+	assert(hunt.check(b,op,2000,observed_kills()),"all four killed before sites or waves")
+	assert(hunt.finish_event=="intercepted" and ev.ss.op_result==1)
+	assert(not hunt.check(b,op,2600,4) and ev.calls==1)
+	print("PASS host-only Reaver cull victory before final wave")
 	var pads=[[9999,0],[15001,0],[10000,0],[0,12500]]
 	assert(check.choose_pad(pads,Vector2.ZERO,[],[Vector2(0,11000)])==Vector2(10000,0))
 	assert(check.choose_pad([[15000,0]],Vector2.ZERO,[],[])==Vector2(15000,0))

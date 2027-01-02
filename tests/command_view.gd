@@ -40,7 +40,30 @@ func _initialize():
 	a.setup(g)
 	for key in g.catalog.languages.en:
 		if key.begins_with("cmd_"): assert(g.catalog.languages.es.has(key),key)
-	g.catalog.lang="es"
+	var info=g.world.command
+	var h=info.hq
+	assert(a.supply_roles(h).has("HQ"))
+	for lang in ["en","es"]:
+		g.catalog.lang=lang
+		a.view=5
+		a.build_rows()
+		for key in ["ufSupplyKey","ufPlant","ufHub","ufHeadquarters","ufSlashed","ufWarehouses"]:
+			assert(g.catalog.languages[lang].has(key))
+			assert(a.rows.any(func(r):return r[0]==g.catalog.text(key)),key)
+		for k in info.sectors:
+			var roles=a.supply_roles(k)
+			assert(roles.has("W")==info.sectors[k].get("hub",false))
+			assert(roles.has("P")==info.sectors[k].get("production",false))
+			if roles.has("W"): assert(a.rows.any(func(r):return r[0]==g.world.nodes[k].name))
+	var saved=info.sectors[h].duplicate(true)
+	var link=g.world.nodes[h].recon.connected
+	info.sectors[h].merge({"production":true,"hub":true,"online":true},true)
+	g.world.nodes[h].recon.connected=false
+	assert(a.supply_roles(h)=={"HQ":false,"W":false,"P":true})
+	info.sectors[h].online=false
+	assert(not a.supply_roles(h).P)
+	info.sectors[h]=saved
+	g.world.nodes[h].recon.connected=link
 	for tab in [0,1,3,4,5]:
 		a.view=tab
 		for k in g.director.KEYS:

@@ -8,26 +8,26 @@ import {join,resolve} from 'node:path'
 import {once} from 'node:events'
 import {createServer} from 'node:net'
 import {setTimeout as wait} from 'node:timers/promises'
-const dll=resolve(process.argv[2]),godot='godot'
+const dll=resolve(process.argv[2]),godot=process.env.GODOT||'godot'
 const dir=mkdtempSync(join(tmpdir(),'uf-wing-'))
 const file=n=>join(dir,n)
 const random=n=>randomBytes(n).toString('hex')
 const players=Array.from({length:16},()=>random(32))
-const release='0.200.0'
+const release='0.201.0'
 assert.equal(readFileSync(new URL('../VERSION',import.meta.url),'utf8').trim(),release)
 const listener=createServer().listen(0,'127.0.0.1')
 await once(listener,'listening')
 const base='http://127.0.0.1:'+listener.address().port
 await new Promise(done=>listener.close(done))
 const env={...process.env,UF_STATE:dir,APPDATA:dir,LOCALAPPDATA:dir}
-writeFileSync(file('settings.json'),JSON.stringify({director:{scenario:'Japan1998Front',mode:'multiplayer',campaign:'wing',minutes_per_day:60,listen:base,player_supply:true}}))
+writeFileSync(file('settings.json'),JSON.stringify({director:{scenario:'Japan1998Front',mode:'multiplayer',campaign:'wing',minutes_per_day:60,listen:base}}))
 writeFileSync(file('players.json'),JSON.stringify(Object.fromEntries(players.map((key,i)=>['pilot'+i,key]))))
 writeFileSync(file('project.godot'),'config_version=5\n[application]\nconfig/name="UFDispatchValidation"\n')
 cpSync(new URL('../Client/UnitedFront',import.meta.url),file('UnitedFront'),{recursive:true})
 cpSync(new URL('wing_result.gd',import.meta.url),file('wing_result.gd'))
 let proc
 async function request(i,action='board',body,expected=200){
- const response=await fetch(base+'/v1/'+action,{redirect:'error',method:body?'POST':'GET',headers:{Authorization:'Bearer '+players[i],'X-UF-Client':release,'X-UF-Stock':'1','Content-Type':'application/json'},body:body&&JSON.stringify(body)})
+ const response=await fetch(base+'/v1/'+action,{redirect:'error',method:body?'POST':'GET',headers:{Authorization:'Bearer '+players[i],'X-UF-Client':release,'X-UF-Stock':'0','Content-Type':'application/json'},body:body&&JSON.stringify(body)})
  const text=await response.text()
  assert.equal(response.status,expected,action+' '+text.slice(0,140))
  return JSON.parse(text)
@@ -57,13 +57,15 @@ async function launch(lead,node,board){
    cpSync(new URL('primed_host.gd',import.meta.url),file('primed_host.gd'))
 
    const before=await request(lead)
+   assert.equal(before.world.player_supply,true)
+   await request(lead,'claim',{mission_id:p.mission_id,file_hash:p.file_hash,sortie_id:random(16)},409)
    const run=execFileSync(godot,['--headless','--path',dir,'--quit-after','750','--script','primed_host.gd'],
     {input:JSON.stringify(before)+'\n',env:{...env,UF_TEST_URL:base,UF_TEST_PILOT:players[lead]},windowsHide:true,timeout:20000,encoding:'utf8'})
    assert(run.includes('PASS primed host'),run)
    const after=await request(lead)
    assert.deepEqual(after.world.supply.global_stock,before.world.supply.global_stock)
    assert.equal(after.team.code,team.code)
-   console.log('PASS primed host confirmation, renewal and cancellation')
+   console.log('PASS primed host automatic loadout sync without reservations')
   }
   const boards=[accepted]
   for(let n=0;n<8;n++){

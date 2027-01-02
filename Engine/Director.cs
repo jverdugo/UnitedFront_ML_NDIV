@@ -23,7 +23,8 @@ sealed class Director(Scenario s,bool multiplayer=false,Config? cfg=null){
     bool Limit(World w)=>s.days>0&&w.day>=s.days;
     public void Decide(World w){
         bool baseHeld=w.nodes[s.@base].control>0;
-        bool secured=w.held>=s.hold&&baseHeld;
+        bool positions=w.held>=s.hold&&baseHeld;
+        bool secured=positions&&(w.command?.SuppliedForVictory(w)??true);
         bool cleared=w.nodes.Values.All(n=>n.beta<10)&&
             (! (cfg?.repeat_waves==true&&s.enemy_waves.Any(v=>v>0)))&&!s.enemy_waves.Skip(w.day).Any(v=>v>0);
         bool exhausted=w.stock.mbt+w.stock.mlrs+w.stock.tsf==0&&
@@ -31,8 +32,9 @@ sealed class Director(Scenario s,bool multiplayer=false,Config? cfg=null){
         (w.outcome,w.reason)=w.command!=null&&!baseHeld?("loss","base_lost"):w.held==0?("loss","objectives_lost"):
             cfg?.defeat_on_base_loss==true&&!baseHeld?("loss","base_lost"):
             cfg?.defeat_on_exhaustion==true&&exhausted?("loss","forces_exhausted"):
-            (cfg?.victory_on_clear==true||s.days==0)&&cleared&&secured?("win","front_cleared"):
-            Limit(w)?secured?("win","objectives_held"):("loss",baseHeld?"insufficient_objectives":"base_lost"):
+            (cfg?.victory_on_clear==true||s.days==0)&&cleared&&positions?
+                secured?("win","front_cleared"):("loss","convoy_shortage"):
+            Limit(w)?secured?("win","objectives_held"):("loss",positions?"convoy_shortage":baseHeld?"insufficient_objectives":"base_lost"):
             ("","");
     }
     // Legacy boards have no personnel pools. Require maneuver and artillery there too.
@@ -57,7 +59,7 @@ sealed class Director(Scenario s,bool multiplayer=false,Config? cfg=null){
         if(w.phase!="active")return moves;
         var picture=new Theater(s,w);
         foreach(var (id,n) in w.nodes){
-            if(n.level==4&&n.beta>=4000){
+            if(n.beta>=4000&&picture.Threat(id)==4){
                 var destinations=n.links.OrderByDescending(k=>w.nodes[k].control).Take((id==s.beach||s.intelligence!=null)&&n.beta>=10000?2:1).ToArray();
                 int push=Math.Min(s.transfer,n.beta/(destinations.Length+1));
                 foreach(var b in destinations)if(push>=10)moves.Add(new(id,b,0,push));
@@ -133,8 +135,9 @@ sealed class Director(Scenario s,bool multiplayer=false,Config? cfg=null){
         }
         if(w.day>s.storm_days&&w.nodes[s.@base].control>=40){
             f.supply=Json.Clone(s.income);
+            if(w.command!=null)f.supply.ammo=Math.Clamp(Command.AmmoLimit(s)-stock.ammo,0,s.income.ammo);
             stock.support+=s.income.support;stock.infantry+=s.income.infantry;stock.logistics+=s.income.logistics;stock.aircraft+=s.income.aircraft;
-            stock.mbt+=s.income.mbt;stock.mlrs+=s.income.mlrs;stock.ammo+=s.income.ammo;stock.tsf+=s.income.tsf;
+            stock.mbt+=s.income.mbt;stock.mlrs+=s.income.mlrs;stock.ammo+=f.supply.ammo;stock.tsf+=s.income.tsf;
         }
         // Headquarters engineers can restore dispatch even while the relay is down.
         var hq=w.nodes[s.@base];
@@ -144,6 +147,20 @@ sealed class Director(Scenario s,bool multiplayer=false,Config? cfg=null){
         }
         var theater=new Theater(s,w);
         w.command?.Deliver(w,s,theater);
+        // Pause the convoy clock if the front has no eligible surface operations.
+        int overdue=0;
+        if(w.command is {} logistics){
+            if(!Command.ActiveFront(w))logistics.convoyUntil++;
+            else overdue=Math.Max(0,w.day-logistics.convoyUntil);
+        }
+        int Control(string k,Node n,int delta){
+            if(overdue==0||n.opened_day>0)return DailyControl(w,k,delta);
+            // Supply failure halts automatic gains. Exposed sectors retreat faster.
+            int erosion=1+(overdue>4&&(n.beta>=10||!theater.Supplied(k))?1:0)+(overdue>10?1:0);
+            int after=Math.Min(DailyControl(w,k,Math.Min(0,delta)),Math.Max(0,n.control-erosion));
+            ClearOverflow(w,k,after);
+            return after;
+        }
         var ordered=w.nodes.Keys.OrderByDescending(k=>w.nodes[k].weight*30+Contact(w.nodes[k].beta)/100-4*w.nodes[k].mbt/10).ToArray();
         var focus=ordered.OrderByDescending(k=>w.command?.orders.Any(o=>o.column.to==k&&o.role=="Defense")==true).FirstOrDefault(k=>theater.Supplied(k)&&w.nodes[k].control>0&&w.nodes[k].beta>=10);
         if(s.intelligence!=null&&s.nodes.Values.Any(n=>n.facility!=null)){
@@ -184,15 +201,15 @@ sealed class Director(Scenario s,bool multiplayer=false,Config? cfg=null){
                 if(w.command is {} rearArea){var rest=rearArea.sectors[k];rest.fatigue=Math.Max(0,rest.fatigue-8);}
                 if(n.mbt>0||n.infantry>=100&&n.logistics>0){
                     int support=cfg?.reclaim==true&&stock.ammo>0?n.links.Count(k=>w.nodes[k].mbt>=10&&w.nodes[k].control>=50):0;
-                    n.control=DailyControl(w,k,4+2*support);
-                }
+                    n.control=Control(k,n,4+2*support);
+                }else if(overdue>0)n.control=Control(k,n,0);
                 continue;
             }
             int cost=2+n.mlrs/6;
             var depot=w.command?.sectors[k];
             bool supplied=(depot!=null?n.ammo>=cost:theater.Supplied(k)&&stock.ammo>=cost)&&(n.mbt>0||n.infantry>=100&&n.logistics>0);
             if(supplied&&depot==null)stock.ammo-=cost;
-            bool air=theater.Supplied(k)&&s.npc_flights&&n.tsf>=2&&(depot!=null?depot.fuel>=depot.Fuel(n)&&n.ammo>=depot.Ammo(n):stock.ammo>=4);
+            bool air=(depot!=null?n.control>0:theater.Supplied(k))&&s.npc_flights&&n.tsf>=2&&(depot!=null?depot.fuel>=depot.Fuel(n)&&n.ammo>=depot.Ammo(n):stock.ammo>=4);
             if(air&&depot==null)stock.ammo-=4;
             int power=(int)((n.mbt*.2+n.mlrs*5.0/6)*(supplied?1:.35))+(air?Math.Min(n.tsf,s.flight)*3:0);
             int pressure=(Contact(n.beta)+999)/1000;
@@ -223,7 +240,7 @@ sealed class Director(Scenario s,bool multiplayer=false,Config? cfg=null){
             int delta=Math.Clamp((int)Math.Round(power*.45-pressure*1.8),-32,6);
             if(w.played.Contains(k))delta/=2;
             int before=n.control;
-            n.control=DailyControl(w,k,delta);
+            n.control=Control(k,n,delta);
             w.command?.Attrition(k,dead,n.beta);
             n.beta-=dead;n.mbt-=lost;n.mlrs-=guns;n.tsf-=tsf;
             f.battles.Add(new(k,lost,guns,tsf,dead,n.control-before,air,supplied));
@@ -232,6 +249,8 @@ sealed class Director(Scenario s,bool multiplayer=false,Config? cfg=null){
             }
         }
         if(!Limit(w)&&w.held>0&&(w.command==null||hq.control>0))Reconcile(w,f,deployed);
+        // A returning detachment can change control. Use final ownership for the shift.
+        w.command?.Produce(w,s);
         foreach(var key in w.recon_until.Where(x=>x.Value<=w.day).Select(x=>x.Key).ToArray())w.recon_until.Remove(key);
         w.front=f;w.history.Add(f);if(w.history.Count>(w.command==null?7:90))w.history.RemoveAt(0);
         w.contributions.Clear();w.discarded.Clear();w.played.Clear();w.turn++;
@@ -240,26 +259,33 @@ sealed class Director(Scenario s,bool multiplayer=false,Config? cfg=null){
     }
     public Report Settle(World w,Plan p,Result r,Impact? impact=null){
         var n=w.nodes[p.node];
+        var origin=p.issue?.source??p.node;
+        var formation=w.nodes[origin];
         if(w.outcome!=""||(!multiplayer&&w.played.Contains(p.node))||r.mission_id!=p.mission_id||r.file_hash!=p.file_hash||
            r.mbt<0||r.mbt>p.mbt||r.mlrs<0||r.mlrs>p.guns||r.beta<0||r.beta>p.beta||
            r.flight_kills<0||r.flight_kills>p.beta||r.beta<r.flight_kills||multiplayer&&r.beta!=r.flight_kills||
-           (!multiplayer&&(w.stock.ammo<p.cost||p.npc>n.tsf))||r.pyrrhic&&!r.win)throw new InvalidOperationException("Invalid or stale result");
+           (!multiplayer&&(w.stock.ammo<p.cost||p.npc>formation.tsf))||r.pyrrhic&&!r.win)throw new InvalidOperationException("Invalid or stale result");
         var before=Json.Clone(n);
         int effect=s.priorities[p.priority];
         if(r.pyrrhic)effect=Math.Max(1,effect/4);
         int delta=(r.win?effect:-effect)+(int)Math.Round(8.0*Math.Min(r.beta,1000)/Math.Min(p.beta,1000))-3*r.mbt;
-        int ammo=((p.kind=="Escort"||p.wall_delivery)&&r.win&&!r.pyrrhic?s.delivery:0)-p.cost;
+        bool convoy=(p.kind=="Escort"||p.wall_delivery)&&r.win&&!r.pyrrhic;
+        // Salvaged ammunition follows the same participation rate as a delivery.
+        // Only a real convoy can extend the campaign deadline.
+        int salvage=w.command!=null&&p.level==4&&r.win&&!r.pyrrhic?4:0;
+        int ammo=(convoy?s.delivery:0)+salvage-p.cost;
         // The kit reports no reliable per-NPC pilot losses. Model attrition of this AI flight only.
         int aiLoss=r.pyrrhic?Math.Min(p.npc,1):r.win?0:Math.Min(p.npc,1+p.priority);
         int kills=r.beta,tanks=r.mbt,guns=r.mlrs;
         int operation=1;
         double weight=1;
+        int localAmmo=p.issue?.ammo??0,localFuel=p.issue?.fuel??0,reserveFuel=p.issue?.reserveFuel??0;
         if(multiplayer||impact!=null){
             // Apply the sortie to the current front, never restore its launch snapshot.
             kills=Math.Min(kills,n.beta);
-            tanks=Math.Min(tanks,n.mbt);
-            guns=Math.Min(guns,n.mlrs);
-            aiLoss=Math.Min(aiLoss,n.tsf);
+            tanks=Math.Min(tanks,formation.mbt);
+            guns=Math.Min(guns,formation.mlrs);
+            aiLoss=Math.Min(aiLoss,formation.tsf);
             delta=(r.win?effect:-effect)+(int)Math.Round(8.0*Math.Min(kills,1000)/Math.Min(p.beta,1000))-3*tanks;
             operation=w.contributions.GetValueOrDefault(p.node)+1;
             w.contributions[p.node]=operation;
@@ -273,21 +299,33 @@ sealed class Director(Scenario s,bool multiplayer=false,Config? cfg=null){
             if(cfg?.player_supply!=true)delta=Scale(w.control_fraction,p.node,delta);
             var carry=w.resource_fraction;
             kills=Scale(carry,p.node+"/beta",kills,n.beta);
-            tanks=Scale(carry,p.node+"/mbt",tanks,n.mbt);
-            guns=Scale(carry,p.node+"/mlrs",guns,n.mlrs);
-            aiLoss=Scale(carry,p.node+"/tsf",aiLoss,n.tsf);
+            tanks=Scale(carry,origin+"/mbt",tanks,formation.mbt);
+            guns=Scale(carry,origin+"/mlrs",guns,formation.mlrs);
+            aiLoss=Scale(carry,origin+"/tsf",aiLoss,formation.tsf);
+            if(p.issue!=null&&w.command is {} supply){
+                localAmmo=Scale(carry,origin+"/ammo",localAmmo,formation.ammo);
+                localFuel=Scale(carry,origin+"/fuel",localFuel,supply.sectors[origin].fuel);
+                reserveFuel=Scale(carry,"hq/fuel",reserveFuel,supply.fuel);
+            }
             int cost=Scale(carry,"cost",p.cost,w.stock.ammo);
-            int delivery=(p.kind=="Escort"||p.wall_delivery)&&r.win&&!r.pyrrhic?Scale(carry,"delivery",s.delivery):0;
-            ammo=delivery-cost;
+            int delivery=convoy?Scale(carry,"delivery",s.delivery):0;
+            ammo=delivery+(salvage>0?Scale(carry,"rankAmmo",salvage):0)-cost;
         }
-        n.mbt-=tanks;n.mlrs-=guns;n.beta-=kills;n.tsf-=aiLoss;
+        formation.mbt-=tanks;formation.mlrs-=guns;formation.tsf-=aiLoss;n.beta-=kills;
+        if(p.issue!=null&&w.command is {} command){
+            var depot=command.sectors[origin];
+            formation.ammo=Math.Max(0,formation.ammo-localAmmo);
+            depot.fuel=Math.Max(0,depot.fuel-localFuel);
+            command.fuel=Math.Max(0,command.fuel-reserveFuel);
+        }
         if(cfg?.player_supply==true)delta=ControlStep(w.control_fraction,p.node,delta,weight,false);
         n.control=Math.Clamp(before.control+delta,0,100);
         if(multiplayer||cfg?.player_supply==true)ClearOverflow(w,p.node,n.control);
+        if(convoy)w.command?.Escort(w.day);
         w.stock.ammo+=ammo;
         w.totals.mbt+=tanks;w.totals.mlrs+=guns;w.totals.beta+=kills;w.totals.tsf+=aiLoss;
         var applied=new WarDelta(p.day==0?w.day:p.day,operation,weight,n.control-before.control,kills,tanks,guns,aiLoss,ammo,impact?.active??0,impact?.sector??0,impact?.flight??0,impact?.loadout);
-        var report=new Report(w.day,p.node,p.kind,p.priority,r.win,r.beta,r.mbt,r.mlrs,aiLoss,ammo,before,Json.Clone(n),p.mission_id,r.sortie_id,null,r.pyrrhic,r.bonus,r.setback,applied,p.file_hash);
+        var report=new Report(w.day,p.node,p.kind,p.priority,r.win,r.beta,r.mbt,r.mlrs,aiLoss,ammo,before,Json.Clone(n),p.mission_id,r.sortie_id,null,r.pyrrhic,r.bonus,r.setback,applied,p.file_hash,depotAmmo:localAmmo,depotFuel:localFuel);
         if(s.intelligence is {} intel && r.win){
             int duration=r.pyrrhic?1:intel.sortie_days+(r.bonus?1:0);
             w.recon_until[p.node]=Math.Max(w.recon_until.GetValueOrDefault(p.node),w.day+duration-1);

@@ -10,9 +10,9 @@ A bold cyan name and a divider start each pilot’s record. Read across for wins
 
 **BETA confirmed kills** shows your personal total under **My contribution** and the selected unit’s total under its squadron name. The Spanish interface calls this **Bajas confirmadas de BETA**.
 
-The win rate divides wins by recorded engagements. A shared flight counts once per matched human pilot and once per represented squadron. Each unit receives only its own pilots’ kills. Squadronless pilots retain personal results. Personal kills come from the host’s end-of-mission rows. They never add extra kills to the war.
+The win rate divides wins by recorded engagements. An accepted flight counts once for the host, once for each guest verified at launch or matched at debrief, and once per represented squadron. Each unit receives only its own pilots’ kills. Squadronless pilots retain personal results. Personal kills come from the host’s end-of-mission rows. They never add extra kills to the war.
 
-Each member shows **Last flight kills** and **Kills / scored flights**. For example, 120 / 3 means 120 personal kills across three matched results. A dash means the host could not match a result, while 0 means a confirmed zero. NPC kills remain in the campaign flight total. The player board skips unmapped seats and seats observed to change occupants, so a disconnect can cost the pilot credit for that flight. Use matching builds and join the shared operation before launch. Discarded operations give no credit. Changing squadrons preserves personal results and leaves previous unit credit in place.
+Each member shows **Last flight kills** and **Kills / scored flights**. For example, 120 / 3 means 120 personal kills across three matched results. A dash means the host could not match a result, while 0 means a confirmed zero. NPC kills remain in the campaign flight total. The host sees **Tracked pilots** before launch. A guest registered with the Director and observed in a human seat at launch keeps the engagement and outcome if the result row goes missing. Unmapped or reassigned seats earn no personal kills. Older Directors show the registration count and require a matching result row for guest credit. Use matching builds and join the shared operation before launch. Discarded operations give no credit. Changing squadrons preserves personal results and leaves previous unit credit in place.
 
 To verify a change, check your highlighted row in **F9 → TSF Squadrons**. Reconnect to the same director as the same pilot during this war. F7 and the roster should show the saved name. Between flights, use **Save nickname** in F7 to rename your pilot or save a blank field to restore an anonymous alias. A new campaign resets the board. [Hosted guest migration](HOSTING.md#guest-access)
 
@@ -87,9 +87,20 @@ The director chooses among authored sites. It does not guess land positions or p
 
 ## Supply and reconnaissance
 
+Open **F9 → Guide** for the map key, the current HQ location and a list of distribution warehouses. Scroll down to check which warehouses are active.
+
+| Map badge | Role | What to check |
+|---|---|---|
+| Green **P** | Supply production | Active sites make ammunition, fuel and spare parts daily, even in isolation. |
+| Cyan **W** | Distribution warehouse | Up to three sites chosen at campaign start distribute existing HQ stock. They can supply a region when its main route is cut. |
+| Gold **HQ** and white ring | Headquarters | Protect the central reserve. Losing HQ at 0% control ends the campaign. |
+| Orange slash through a badge | Inactive role | Select **Sector** to check control, infrastructure, transport and supply links. |
+
+Adjacent badges show separate roles. A warehouse can also produce supplies. Production and distribution require at least 50% allied control. Facilities also need at least 50% integrity and available transport. The **P** badge marks production. **P1**, **P2** and **P3** indicate mission priority.
+
 The Japan1998Front scenario starts with 25 permanent sectors. Eight temporary locations can open and close under sector pressure. A temporary location splits existing forces, rejoins its source when it closes, and stays open during an active reservation. Sites beyond Z use AA, AB and subsequent two-letter IDs.
 
-- The cyan outlined square marks the source depot. Arrows run from the supplier to the receiving sector. Select a sector to highlight its route back to the base and read its upstream and downstream links.
+- A cyan square marks a supply source. Arrows show the current network. Select a sector to see the last delivery paths in green dashes. Shipments may use multiple routes when a relay reaches capacity.
 - An orange cross indicates isolation. A connected route means supplies can travel, not that ammunition is in stock.
 - A cyan eye marks confirmed reports. An empty gold eye marks an estimate. A crossed eye and gray contact mean no reliable observation. A question mark never means zero enemies.
 - The overall BETA figure is an estimate of observed forces. It excludes unknown sectors. Losses refer to recorded combat, not hidden reserves.
@@ -159,6 +170,8 @@ Open **F9 → Rei** and select a mission. Rei reports on the highlighted sector.
 
 #### Allied support
 
+Rei identifies the supporting sector and explains shortages. Local forces use their own ammunition and fuel first. Connected sectors may draw on HQ for the balance. If local forces cannot deploy, a neighboring formation may provide emergency relief at its own expense.
+
 Rei shows the forces assigned to the selected mission even when enemy intelligence is blind. **TSFs** counts AI pilots. **Tanks** and **MLRS** show vehicles deployed at launch. **Reserve tanks** appear in a separate row when a bonus objective can bring them into battle.
 
 The **Wing support** strip shows both support options before acceptance and after the wing joins. Rei reads the assigned mission's events. An available airfield or a stockpile alone does not guarantee support.
@@ -166,6 +179,8 @@ The **Wing support** strip shows both support options before acceptance and afte
 - **Bombers** need all designated Laser groups, Heavy Lasers and Fort-Lasers destroyed, including later reinforcements. The displayed time is the final push on the combat clock. The call waits for both clearance and the push.
 - **Artillery** requires the wing to complete the sector bonus. Destroy the designated cluster on attack, reach the shared kill quota on escort, scout the specified post on defense or destroy the designated Laser battery on Seawall. Rei gives the required count or radius and the barrage duration. The guns must survive.
 - The shared mission has one set of triggers. Any wing member can reach the scout post on new missions. Kills count for the flight and destroying a target counts once. Neither task is required to win. These objectives do not pool squadron contributions.
+
+**Metal Cloud** is a separate artillery request. Check stock with Nina and select **Metal Cloud −1** before accepting and sharing an eligible mission. Rei warns the wing at 01:20 elapsed. The three bursts start at 01:30 and follow at ten-second intervals. Laser groups still need to be destroyed to unlock bombers. See [earning and spending stock](TSF-SUPPLY.md#metal-cloud-artillery).
 
 #### Projected BETA
 
@@ -191,9 +206,11 @@ Choose **Research vote** to see project names, minimum mission grades and vote t
 
 Open **Supply report** to review credit, orders, deliveries and inventory without changing your loadout. Open **TSF Supply** to choose an aircraft. Use the wheel or page arrows to browse. **Back** or **Esc** returns to Nina and keeps your selection.
 
-**F9 → Nina → TSF Supply** includes your own reservation for editing, so you may see more equipment there than in Nina’s global count. See [hangar reservations](TSF-SUPPLY.md#hangar-reservations) and [shared order slots](TSF-SUPPLY.md#shared-order-slots).
+**F9 → Nina → TSF Supply** shows current stock and your wing’s readiness. Other lobbies can use the same equipment. See [stock at launch](TSF-SUPPLY.md#stock-at-launch) and [shared order slots](TSF-SUPPLY.md#shared-order-slots).
 
 ### Campaign overview
+
+Check **Campaign** for convoy cover. Win a **SUPPLY** mission before coverage expires to prevent gradual territorial losses. The first qualifying victory also satisfies the supply objective. [Convoy timing and victory rules](WAR-DIRECTOR-2.md#keeping-the-front-supplied)
 
 Open **Campaign** to see the required number of victory sectors, the named supply base and the campaign deadline. Both the base and the required sectors must be held at the decision. Losing every victory sector ends the war. The director also advertises any optional early victory or defeat conditions. Older directors may omit those settings.
 

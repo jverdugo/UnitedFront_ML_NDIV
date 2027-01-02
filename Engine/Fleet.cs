@@ -12,13 +12,21 @@ record SupplyOrder(string node,string reward,int quantity,int success=0,int fail
     }
 }
 record Requisition(string model,string[]? wings=null,string[]? guns=null,bool emergency=false);
-record Allocation(Dictionary<int,string> seats,int percent,long objective,Dictionary<int,string[]>? weapons=null,int[]? loaners=null,int? order_percent=null,Dictionary<int,string[]>? npc_wings=null){
-    public Allocation PersonalWing()=>this with{percent=Fleet.PersonalWingRate,order_percent=Fleet.PersonalWingRate};
-}
+record Allocation(Dictionary<int,string> seats,int percent,long objective,Dictionary<int,string[]>? weapons=null,int[]? loaners=null,int? order_percent=null);
 class Fleet {
     public const string Starter="f4";
     public const string StarterGun="type87v3";
     public static bool Empty(Dictionary<string,int> available)=>!available.Values.Any(count=>count>0);
+    // Shared Metal Cloud fire missions.
+    public int metal_cloud;
+    public decimal metal_progress; // Whole percentages from older saves retain their value.
+    public void EarnMetal(Config rules){
+        if(metal_cloud>=rules.metal_capacity)return;
+        metal_progress+=rules.metal_earn_percent;
+        if(metal_progress<100)return;
+        metal_cloud++;
+        metal_progress=metal_cloud>=rules.metal_capacity?0:metal_progress-100;
+    }
     public Dictionary<string,int> stock=[];
     public Dictionary<string,int> guns=[];
     public List<string> upgrades=[];
@@ -100,12 +108,6 @@ class Fleet {
         order=order?.Balance();
         inventory_version=1;
     }
-    public static int Rate(int supplied,int humans){
-        if(humans<1||supplied<0||supplied>humans)throw new ArgumentOutOfRangeException();
-        if(supplied==humans)return 100;
-        return humans==1?1:PersonalWingRate;
-    }
-    public const int PersonalWingRate=5;
     static string Grade(string id)=>SupplyTech.Catalog.FirstOrDefault(t=>t.id==id)?.grade??"C";
     bool Known(string id)=>stock.ContainsKey(id)||guns.ContainsKey(id);
     static int Batch(int difficulty)=>difficulty switch{1=>6,2=>10,3=>15,4=>20,_=>throw new ArgumentOutOfRangeException(nameof(difficulty))};
@@ -184,9 +186,9 @@ class Fleet {
     }
     // Personal equipment was never issued. Charge only genuinely free hulls,
     // never the personal model or its guns. Re-evaluate ties after each loss.
-    public int PersonalLosses(int count,IEnumerable<Lease> deployed,IEnumerable<Requisition> holds){
+    public int PersonalLosses(int count){
         if(count<=0)return 0;
-        var free=Available(deployed,holds);
+        var free=new Dictionary<string,int>(stock);
         int removed=0;
         while(removed<count){
             var model=free.Where(x=>x.Value>0)
@@ -206,9 +208,10 @@ class Fleet {
         foreach(int peer in lostPeers.Distinct()){
             if(!flight.seats.TryGetValue(peer,out var model))continue;
             if(flight.loaners?.Contains(peer)==true)continue;
-            stock[model]--;
-            removed++;
-            foreach(var gun in flight.weapons?.GetValueOrDefault(peer)??[])guns[gun]--;
+            // Another lobby may already have lost the last copy.
+            if(stock.GetValueOrDefault(model)>0){stock[model]--;removed++;}
+            foreach(var gun in flight.weapons?.GetValueOrDefault(peer)??[])
+                if(guns.GetValueOrDefault(gun)>0)guns[gun]--;
         }
         return removed;
     }
@@ -219,8 +222,8 @@ class Fleet {
         if(difficulty<SupplyTech.Difficulty(current.grade))return false;
         current=current.Balance();
         SupplyOrder updated;
-        // Sorties saved before the split keep their original launch rate.
-        int points=current.step*(flight.order_percent??flight.percent);
+        // Legacy allocations may contain reduced percentages. Always apply a full step.
+        int points=current.step*100;
         if(!win)updated=current with{failure=Math.Min(10000,current.failure+points)};
         else {
             // Cap the final flight at the outstanding share. A high-grade finish cannot multiply earlier credit.
@@ -247,34 +250,12 @@ class Fleet {
         }else orders[slot]=updated;
         return true;
     }
-    public Dictionary<string,int> Available(IEnumerable<Lease> leases,IEnumerable<Requisition>? holds=null){
+    public Allocation Allocate(Dictionary<int,Requisition> requests){
         var available=new Dictionary<string,int>(stock);
-        if(holds!=null)foreach(var loadout in holds)if(!loadout.emergency)available[loadout.model]--;
-        foreach(var lease in leases)
-            if(lease.allocation!=null)
-                foreach(var (peer,model) in lease.allocation.seats)
-                    if(lease.allocation.loaners?.Contains(peer)!=true)available[model]--;
-        return available;
-    }
-    public Dictionary<string,int> AvailableGuns(IEnumerable<Lease> leases,IEnumerable<Requisition>? holds=null){
-        var available=new Dictionary<string,int>(guns);
-        if(holds!=null)foreach(var choice in holds)
-            if(!choice.emergency)foreach(var gun in choice.guns??[])available[gun]--;
-        foreach(var lease in leases)
-            if(lease.allocation?.weapons is {} flight)
-                foreach(var gun in flight.Values.SelectMany(loadout=>loadout))available[gun]--;
-        return available;
-    }
-    // Nonexclusive NPC assignments only use models still free after all human seats.
-    // Never put these in seats, weapons, loaners or the credit numerator.
-    public static string[] NpcWings(Requisition request,Dictionary<string,int> free)=>
-        request.emergency?[]:(request.wings??[]).Where(id=>!string.IsNullOrEmpty(id)&&free.GetValueOrDefault(id)>0).Take(8).ToArray();
-    public Allocation Allocate(Dictionary<int,Requisition> requests,int humans,IEnumerable<Lease> leases,IEnumerable<Requisition>? holds=null){
-        var available=Available(leases,holds);
-        var remaining=AvailableGuns(leases,holds);
+        var remaining=new Dictionary<string,int>(guns);
+        if(requests.Values.Any(x=>x.emergency)&&!Empty(available))
+            throw new InvalidOperationException("Stock restored. Choose a stocked aircraft.");
         bool Missing(string model)=>string.IsNullOrEmpty(model)||available.GetValueOrDefault(model)<=0;
-        // Only the director can approve a loan at confirmation. Keep it through restock.
-        // Only authenticated human seats participate. NPC assignments are resolved afterward.
         if(requests.Values.Any(x=>x.emergency ? x.model!=Starter : Missing(x.model)))
             throw new InvalidOperationException("Aircraft unavailable");
         Dictionary<int,string[]> weapons=[];
@@ -293,12 +274,7 @@ class Fleet {
                     throw new InvalidOperationException("Gun unavailable");
             weapons[peer]=loadout.ToArray();
         }
-        var npcs=new Dictionary<int,string[]>();
-        foreach(var (peer,request) in requests){
-            var wing=NpcWings(request,available);
-            if(wing.Length>0)npcs[peer]=wing;
-        }
-        int rate=Rate(requests.Count,humans);
-        return new(requests.ToDictionary(x=>x.Key,x=>x.Value.model),rate,sequence,weapons,requests.Where(x=>x.Value.emergency).Select(x=>x.Key).ToArray(),rate,npcs.Count>0?npcs:null);
+        const int rate=100;
+        return new(requests.ToDictionary(x=>x.Key,x=>x.Value.model),rate,sequence,weapons,requests.Where(x=>x.Value.emergency).Select(x=>x.Key).ToArray(),rate);
     }
 }

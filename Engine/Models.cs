@@ -33,7 +33,7 @@ static class Json {
     }
 }
 record Config(string scenario,double minutes_per_day,string campaign="solo",string listen="http://127.0.0.1:5088",string language="en",int grace_minutes=90,string timeout_outcome="discard",int restart_minutes=15,string mode="singleplayer",int final_minutes=90,bool reclaim=false,bool victory_on_clear=false,
-    bool defeat_on_exhaustion=false,bool defeat_on_base_loss=false,bool repeat_waves=false,bool player_supply=false,decimal reaver_loss_percent=1,
+    bool defeat_on_exhaustion=false,bool defeat_on_base_loss=false,bool repeat_waves=false,bool player_supply=true,decimal reaver_loss_percent=1,
     decimal reaver_win_percent=Config.CullVictory,decimal reaver_pyrrhic_percent=Config.CullPyrrhic,
     decimal reaver_start_percent=0,decimal reaver_cap_percent=60,decimal reaver_watch_percent=10,
     decimal reaver_high_percent=25,decimal reaver_critical_percent=45,decimal reaver_cull_percent=100,
@@ -41,8 +41,11 @@ record Config(string scenario,double minutes_per_day,string campaign="solo",stri
     int a_tunneler=5,int a_artillery=40,int a_fort_laser=10,int s_tunneler=10,int s_artillery=50,int s_fort_laser=20,
     int a_types=3,int s_types=4,int a_alpha=100,int a_brute=100,int a_spitter=100,
     int s_alpha=100,int s_brute=100,int s_spitter=100,
-    int credit_window=10,int credit_minimum=3,int credit_share=50,bool surface_operations=false,bool early_clear=true,bool exfiltration=true,bool strategic=false){
+    bool surface_operations=false,bool early_clear=true,bool exfiltration=true,bool strategic=false,
+    int metal_earn_percent=10,int metal_capacity=999){
     public void ValidateMissions(){
+        if(metal_earn_percent is <1 or >100 || metal_capacity is <1 or >9999)
+            throw new InvalidDataException("Metal Cloud requires 1–100% per victory and capacity of 1–9999 uses.");
         foreach(decimal rate in new[]{reaver_loss_percent,reaver_win_percent,reaver_pyrrhic_percent,reaver_start_percent,
             reaver_cap_percent,reaver_watch_percent,reaver_high_percent,reaver_critical_percent,reaver_cull_percent,reaver_pincer_percent})
             if(rate is <0 or >100 || decimal.Round(rate,2)!=rate)
@@ -53,8 +56,6 @@ record Config(string scenario,double minutes_per_day,string campaign="solo",stri
             throw new InvalidDataException("Reaver thresholds must increase from watch to high to critical.");
         if(reaver_radius is <100 or >2000)
             throw new InvalidDataException("Reaver contact radius must be 100–2000 metres.");
-        if(credit_window is <1 or >100||credit_minimum<1||credit_minimum>credit_window||credit_share is <1 or >100)
-            throw new InvalidDataException("Use 1–100 recent wins, a minimum within that window and a warning share of 1–100%.");
         foreach(bool top in new[]{false,true}){
             var weights=SpecialWeights(top);
             int count=top?s_types:a_types;
@@ -186,25 +187,9 @@ class Front {
 record PilotRow(int peer,int slot,int kills);
 record Result(string mission_id,string file_hash,string sortie_id,bool win,int beta,int mbt,int mlrs=0,int flight_kills=0,bool pyrrhic=false,bool bonus=false,bool setback=false,PilotRow?[]? pilot_rows=null,int[]? lost_peers=null,bool intercepted=false,string[]? events=null,Dictionary<string,int>? special=null);
 record LoadoutCredit(int war,int order);
-record CreditHistory(int wins,int reduced,int orders,int slowed){
-    // Older saves don't distinguish loadout penalties from participation weighting.
-    public static CreditHistory Recent(List<Report> reports,int window=10){
-        int wins=0,reduced=0,orders=0,slowed=0;
-        for(int i=reports.Count-1;i>=0&&wins<window;i--){
-            var r=reports[i];
-            if(!r.win||r.delta?.loadout is not {} credit)continue;
-            wins++;
-            if(credit.war<100)reduced++;
-            if(credit.order<=0)continue;
-            orders++;
-            if(credit.order<100)slowed++;
-        }
-        return new(wins,reduced,orders,slowed);
-    }
-}
 record WarDelta(int launch_day,int operation,double weight,int control,int kills,int tanks,int guns,int aircraft,int ammo,int active_pilots=0,int sector_pilots=0,int flight_pilots=0,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] LoadoutCredit? loadout=null);
-record Report(int day,string node,string kind,int priority,bool win,int beta,int mbt,int mlrs,int tsf,int ammo,Node before,Node after,string mission_id,string sortie_id,string? reason=null,bool pyrrhic=false,bool bonus=false,bool setback=false,WarDelta? delta=null,string? file_hash=null,bool cull_complete=false,ActionLog? action=null);
+record Report(int day,string node,string kind,int priority,bool win,int beta,int mbt,int mlrs,int tsf,int ammo,Node before,Node after,string mission_id,string sortie_id,string? reason=null,bool pyrrhic=false,bool bonus=false,bool setback=false,WarDelta? delta=null,string? file_hash=null,bool cull_complete=false,ActionLog? action=null,int depotAmmo=0,int depotFuel=0);
 class World {
     public Command? command;
     public int inventory_losses;
@@ -229,7 +214,7 @@ class World {
     public Front? front;
     public int held=>nodes.Values.Count(x=>x.objective&&x.control>=50);
 }
-record Plan(string node,string kind,int level,int priority,int cost,int guns,int npc,int mbt,int beta,int groups,int seconds,int seed,int turn,string title,string mission_id,string file_hash,string body,string map_id,int day=0,long deadline=0,int engaged=0,bool wall_delivery=false,bool cull=false);
-record Lease(string owner,Plan plan,DateTimeOffset expires,string sortie,string[]? pilots=null,Dictionary<string,int>? peers=null,Allocation? allocation=null){
+record Plan(string node,string kind,int level,int priority,int cost,int guns,int npc,int mbt,int beta,int groups,int seconds,int seed,int turn,string title,string mission_id,string file_hash,string body,string map_id,int day=0,long deadline=0,int engaged=0,bool wall_delivery=false,bool cull=false,SupportIssue? issue=null);
+record Lease(string owner,Plan plan,DateTimeOffset expires,string sortie,string[]? pilots=null,Dictionary<string,int>? peers=null,Allocation? allocation=null,int[]? launchPeers=null){
     public string[] Roster()=>pilots??[owner];
 }

@@ -43,8 +43,9 @@ function field(parent,obj,name,options,changed) {
     reaver_high_percent:'Rei high threshold (%)',
     reaver_critical_percent:'Rei critical threshold (%)'
   }
-  const mission={exfiltration:'Offer 10–15 km exfiltration after the last wave',early_clear:'Win when all BETA are eliminated after the final wave',surface_operations:'City Lab and surface Hive (requires uf_surface)',credit_window:'Recent wins to check',credit_minimum:'Minimum reduced wins',credit_share:'Reduced wins threshold (%)',
-    a_types:'A rank special types',s_types:'S rank special types',reaver_radius:'Contact radius (metres)',airstrikes:'Allow allied airstrikes',artillery_support:'Allow allied artillery'}
+  const mission={player_supply:'Require War Director stock for all pilots',exfiltration:'Offer 10–15 km exfiltration after the last wave',early_clear:'Win after the final wave when only optional Tunnelers remain or the field is clear',surface_operations:'City Lab and surface Hive (requires uf_surface)',
+    a_types:'A rank special types',s_types:'S rank special types',reaver_radius:'Contact radius (metres)',airstrikes:'Allow allied airstrikes',artillery_support:'Allow allied artillery',
+    metal_earn_percent:'Metal Cloud per delivery (%)',metal_capacity:'Metal Cloud storage limit (uses)'}
   const weight=/^[as]_(alpha|brute|spitter|tunneler|artillery|fort_laser)$/.test(name)
   const title=rates[name]||mission[name]||(weight?name[0].toUpperCase()+' rank '+name.slice(2).replace('_','-')+' weight':'')||(name==='final_minutes'?'Final operations (minutes, 0 = immediate)':name==='restart_minutes'?'New war delay (minutes, 0 = manual)':name==='grace_minutes'?'Mission timeout (minutes)':name.replaceAll('_',' '))
   const label=add(parent,'label',title[0].toUpperCase()+title.slice(1))
@@ -54,7 +55,8 @@ function field(parent,obj,name,options,changed) {
   else {
     if(typeof val==='number') { input.type='number'; input.step='any' }
     if(rates[name]||weight){input.min=0;input.max=100;input.step=weight?1:0.01}
-    if(name.startsWith('credit_')||name==='a_types'||name==='s_types'){input.min=1;input.max=name.endsWith('_types')?4:100;input.step=1}
+    if(name==='a_types'||name==='s_types'){input.min=1;input.max=name.endsWith('_types')?4:100;input.step=1}
+    if(name==='metal_capacity'||name==='metal_earn_percent'){input.min=1;input.max=name==='metal_capacity'?9999:100;input.step=1}
     if(name==='reaver_radius'){input.min=100;input.max=2000;input.step=1}
     input.value=Array.isArray(val)?JSON.stringify(val):val
   }
@@ -153,9 +155,8 @@ function campaignFields(){
   const groups={
     reavers:['reaver_start_percent','reaver_cap_percent','reaver_loss_percent','reaver_win_percent','reaver_pyrrhic_percent','reaver_radius','reaver_cull_percent','reaver_pincer_percent'],
     alerts:['reaver_watch_percent','reaver_high_percent','reaver_critical_percent'],
-    generation:['early_clear','exfiltration','surface_operations','airstrikes','artillery_support',...['a','s'].flatMap(rank=>
+    generation:['player_supply','early_clear','exfiltration','surface_operations','airstrikes','artillery_support','metal_earn_percent','metal_capacity',...['a','s'].flatMap(rank=>
       ['types','alpha','brute','spitter','tunneler','artillery','fort_laser'].map(type=>rank+'_'+type))],
-    creditAlerts:['credit_window','credit_minimum','credit_share']
   }
   for(const [group,names] of Object.entries(groups)){
     $(group).replaceChildren()
