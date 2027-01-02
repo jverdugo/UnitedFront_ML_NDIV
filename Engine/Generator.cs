@@ -37,7 +37,7 @@ sealed partial class Generator(Scenario s, Dictionary<string,Terrain> catalog, D
         return str;
     }
     // Finalize the variant before hashing the file shared by the lobby.
-    internal Plan Dispatch(Plan offer,string campaign,string pilotKey,int serial,int step,SurveyUse[]? history=null,bool metalCloud=false){
+    internal Plan Dispatch(Plan offer,string campaign,string pilotKey,int serial,int step,SurveyUse[]? history=null,bool metalCloud=false,bool practice=false){
         const int space=90_000_000;
         if(serial<1||serial>space)throw new InvalidOperationException("Mission seed space exhausted");
         // A permutation of the eight-digit range. The stride is coprime to 90M.
@@ -51,6 +51,8 @@ sealed partial class Generator(Scenario s, Dictionary<string,Terrain> catalog, D
         op["seed"]=seed;
         op["title"]=title;
         op["_uf"]!["mission"]=id;
+        if(practice&&metalCloud)throw new InvalidOperationException("No Metal Cloud in practice");
+        if(practice)op["_uf"]!["practice"]=true;
         if(metalCloud&&maps[offer.map_id].@base=="black_marrow")throw new InvalidOperationException("No surface artillery");
         if(maps[offer.map_id].@base=="black_marrow"){
             op["changes"]!["time_of_day"]=new[]{"dawn","day","dusk","night"}[seed%4];
@@ -107,20 +109,23 @@ sealed partial class Generator(Scenario s, Dictionary<string,Terrain> catalog, D
             cost=Math.Min(w.stock.ammo,cost);
             offers[id]=Build(w,id,n,maps[n.map_id],kind,p,cost,stream,picture,level);
         }
-        // Preserve the ordinary board unless it lacks a way to renew coverage.
-        if(w.command is {} logistics&&(logistics.convoys==0||logistics.Remaining(w.day)<=3)&&
-           !offers.Values.Any(p=>p.kind=="Escort"||p.wall_delivery)){
-            var target=offers.Values.Where(p=>w.nodes[p.node].defending==null)
-                .OrderByDescending(p=>w.nodes[p.node].control>=50||p.level>=3)
-                .ThenByDescending(p=>w.nodes[p.node].control>0).ThenBy(p=>logistics.sectors[p.node].Ready(w.nodes[p.node]))
-                .FirstOrDefault();
-            if(target!=null){
-                var node=w.nodes[target.node];
-                offers[target.node]=Build(w,target.node,node,maps[node.map_id],"Escort",target.priority,
-                    Math.Min(w.stock.ammo,Math.Min(4,s.costs[target.priority])),stream,picture,target.level);
-            }
-        }
+        EnsureSupply(w,offers,stream,picture);
         return offers;
+    }
+    internal void EnsureSupply(World w,Dictionary<string,Plan> offers,string? stream=null,Theater? picture=null,string? pinned=null){
+        if(w.command is not {} logistics||offers.Values.Any(p=>p.kind=="Escort"||p.wall_delivery))return;
+        var target=offers.Values.Where(p=>p.node!=pinned)
+            .OrderBy(p=>w.nodes[p.node].defending!=null)
+            .ThenByDescending(p=>w.nodes[p.node].control>=50||p.level>=3)
+            .ThenByDescending(p=>w.nodes[p.node].control>0)
+            .ThenBy(p=>logistics.sectors[p.node].Ready(w.nodes[p.node]))
+            .FirstOrDefault();
+        if(target==null)return;
+        var node=w.nodes[target.node];
+        // A raid must stay a defense. Use the same delivery credit as Seawall.
+        offers[target.node]=node.defending!=null ? target with{wall_delivery=true} :
+            Build(w,target.node,node,maps[node.map_id],"Escort",target.priority,
+                Math.Min(target.cost,4),stream,picture,target.level);
     }
     internal Plan Build(World w,string id,Node n,Terrain m,string kind,int priority,int cost,string? stream=null,Theater? picture=null,int? tactical=null){
         picture??=new Theater(s,w);
@@ -210,22 +215,21 @@ sealed partial class Generator(Scenario s, Dictionary<string,Terrain> catalog, D
         bool advance=axis!=null&&m.@base!="hive_landing_horde";
         bool rearHold=advance&&!wall&&!escort&&(defense||scripted);
         bool es=locale=="es";
-        string[] Finish(params string[] parents)=>advance?[..parents,"wp3"]:parents;
         if(advance){
             int[][] path=[axis!.screen,axis.ridge,axis.gate];
-            object[] Mark(int i)=>["mark",path[i],$"WP {i+1}/3",400];
+            object[] Mark(int i)=>["mark",path[i],(es?"OPC. ":"OPT. ")+$"WP {i+1}/3",400];
             After("route","contact",new{t=1},Mark(0),["say","cp_op_move_objective"]);
             for(int i=0;i<3;i++){
                 object[] next=i==2?["unmark"]:Mark(i+1);
                 // cp_op_success orders an immediate return to base. WP3 only
                 // completes navigation and may precede the combat objectives.
-                object[] cue=i==2?["packsay","HQ",es?"WP 3/3. Sigue la misión hasta la extracción.":"WP 3/3 reached. Continue until extraction."]:
+                object[] cue=i==2?["packsay","HQ",es?"WP 3/3. Cumple los objetivos pendientes.":"WP 3/3 reached. Complete remaining objectives."]:
                     ["say","cp_op_move_objective"];
                 After("wp"+(i+1),i==0?"route":"wp"+i,new{enter=new{who="flight",at=path[i],r=400}},next,cue);
             }
         }
         void Complete(string label,string parent,int kills,params object[][] actions)=>
-            events.Add(new{id=label,after=Finish(parent),when=new{kills},@do=actions});
+            events.Add(new{id=label,after=new[]{parent},when=new{kills},@do=actions});
         object Radio(string label,int[] pos)=>$"{T(label)}  [{pos[0]}, {pos[1]}]";
         int[] rear=line?.post??Site("rear",0,-1250),front=Site("front",0,180),relay=Site("relay",-620,-100);
         int[] target=attack?Site("cluster",1050,600):Site("scout",760,-100);
@@ -238,24 +242,22 @@ sealed partial class Generator(Scenario s, Dictionary<string,Terrain> catalog, D
         if(!escort)place["front"]=new{kind="fcp",at=front,face};
         // Ground supply paths inform drop coordinates only. No truck movement gates success.
         if(escort){
-            string route=advance?"WP 1-3 / ":"";
-            Event("guide",Time(2),["objective",route+T("corridor",quota,seconds/60)]);
+            Event("guide",Time(2),["objective",T("corridor",quota,seconds/60)]);
             int side=rotation%2==0?1:-1;
             place["raiders"]=new{kind="herd",count=65+30*intensity,at=Offset(side*1250,-850),
                 mix="light",orders="advance",route=new[]{drop},reserve=true};
             After("intercept","guide",new{t=8},["release","op_raiders"],["urgent","cp_op_flank"]);
             // Keep the existing telemetry event for a completed delivery.
             After("delivery_window","guide",new{t=seconds-10},["say","cp_op_supply_inbound"]);
-            // NDIV takes the first ending. Once cargo is lost, a late WP3 can
-            // satisfy both quotas. Resolve recovery first so telemetry sees salvaged.
+            // Resolve simultaneous quotas as recovery once cargo is lost.
             events.Add(new{id="fallback",after=new[]{"guide"},when=new{t=seconds},
                 show=locale=="es"?"ENTREGA":"DELIVERY",
-                @do=new[]{new[]{"objective",route+T("salvageRoute",quota/2)}}});
+                @do=new[]{new[]{"objective",T("salvageRoute",quota/2)}}});
             After("regroup","fallback",new{t=0},["supply_drop"]);
             Complete("salvaged","regroup",quota/2,["win"]);
             Complete("arrived","delivery_window",quota,["supply_drop",drop,3],["say","cp_op_supply_inbound"],["win"]);
             events.Add(new{id="cutoff",after=new[]{"regroup"},when=new{t=75},
-                show=locale=="es"?"RETIRADA":"EXTRACTION",@do=new[]{new[]{"lose"}}});
+                show=locale=="es"?"RETIRADA":"WITHDRAWAL",@do=new[]{new[]{"lose"}}});
         }
         int[]? wallNest=null;
         if(wall){
@@ -514,7 +516,7 @@ sealed partial class Generator(Scenario s, Dictionary<string,Terrain> catalog, D
         // Alternate screened Laser formations with plain heavy pushes. All pilots share the roll.
         place["flank_gate"]=new{kind="spawn",at=flankGate,pace="flank"};
         place["screen_gate"]=new{kind="spawn",at=flankGate,pace="vanguard"};
-        // Anchor the last flank about 90 s before extraction, leaving travel time.
+        // Anchor the last flank about 90 s before the hold ends.
         int span=seconds-flankAt-90;
         int maxGap=(defense?new[]{135,100,80}:new[]{150,110,90})[intensity];
         int groups=1+(span+maxGap-1)/maxGap;
@@ -621,7 +623,7 @@ sealed partial class Generator(Scenario s, Dictionary<string,Terrain> catalog, D
                 if(cull)actions.Add(Order(T("cullOrder").Replace("900",contactRadius.ToString())));
                 else if(laserRaid)actions.Add(Order(leg==2?T("huntExit",intensity+2):T("huntTarget",leg+1,intensity+2)));
                 else if(reconRun)actions.Add(Order(locale=="es"?
-                    "Reconoce los tres puntos y sobrevive 10 min":"Scout all three waypoints and survive 10 min"));
+                    "Sobrevive 10 min. Ruta opcional.":"Survive 10 min. Waypoints optional."));
                 else if(raid)actions.Add(Order(locale=="es"?
                     $"Destruye el grupo marcado por HQ y elimina {quota} BETA en {seconds/60} min":
                     $"Destroy the HQ target group and kill {quota} BETA in {seconds/60} min"));
@@ -631,13 +633,11 @@ sealed partial class Generator(Scenario s, Dictionary<string,Terrain> catalog, D
             Event("phase"+leg,Time(12+leg*seconds/3),actions.ToArray());
             if(leg>0)Event("cache"+leg,Time(20+leg*seconds/3),["supply_drop",point,1]);
         }
-        // A late post loss must suspend both relief and forced withdrawal until
-        // the three checks finish. WP3 stays outside this gate so a missed
-        // waypoint can never prevent withdrawal. Overrun remains immediate.
+        // Wait for active rear defense. Navigation only unlocks optional EXFIL.
         object ready=rearHold?new{objectives="done"}:new{t=0};
         void EndClock(string id){
             object[][] actions=rearHold?[["say","cp_op_hold_line"],["obj_done","rotation"]]:[["say","cp_op_hold_line"]];
-            string label=(advance?"WP 1-3 / ":"")+(es?"RESISTE":"HOLD");
+            string label=(es?"RESISTE":"HOLD");
             events.Add(new{id,when=Time(seconds),show=label,@do=actions});
         }
         if(scripted&&attack){
@@ -646,23 +646,23 @@ sealed partial class Generator(Scenario s, Dictionary<string,Terrain> catalog, D
                 Event("hunt_brief",Time(4),["packsay","HQ",T("huntStart",seconds/60,quota)]);
                 events.Add(new{id="hunt_complete",after=new[]{"battery1_down","battery_down","battery3_down","heavy_down","phase2"},
                     when=new{t=0},@do=new object[][]{["packsay","HQ",T("huntClear")],["say","cp_op_hold_line"]}});
-                events.Add(new{id="hunt_extract",after=Finish("hunt_complete","extract"),when=ready,@do=new[]{new[]{"win"}}});
+                events.Add(new{id="hunt_extract",after=new[]{"hunt_complete","extract"},when=ready,@do=new[]{new[]{"win"}}});
                 After("hunt_fallback","extract",new{t=1},["packsay","HQ",T("huntFallback",quota)]);
             }
-            events.Add(new{id="rear_extract",after=Finish("salvaged","extract"),when=new{t=0},@do=new[]{new[]{"win"}}});
-            if(reconRun)events.Add(new{id="recon_complete",after=Finish("extract"),when=ready,@do=new[]{new[]{"win"}}});
-            else if(rearHold)events.Add(new{id="clearance",after=raid?Finish("bonus","extract"):Finish("extract"),
+            events.Add(new{id="rear_extract",after=new[]{"salvaged","extract"},when=new{t=0},@do=new[]{new[]{"win"}}});
+            if(reconRun)events.Add(new{id="recon_complete",after=new[]{"extract"},when=ready,@do=new[]{new[]{"win"}}});
+            else if(rearHold)events.Add(new{id="clearance",after=raid?new[]{"bonus","extract"}:new[]{"extract"},
                 when=new{kills=quota,objectives="done"},show=es?"BAJAS DEL VUELO":"FLIGHT KILLS",@do=new[]{new[]{"win"}}});
             else Complete("clearance","extract",quota,["win"]);
         }
         if(defense&&advance){
             EndClock("rotation_end");
-            events.Add(new{id="relieved",after=Finish("rotation_end"),when=ready,@do=new[]{new[]{"win"}}});
+            events.Add(new{id="relieved",after=new[]{"rotation_end"},when=ready,@do=new[]{new[]{"win"}}});
         }
-        if(scripted&&attack||defense&&advance){
+        if(scripted&&attack&&!reconRun){
             object timeout=rearHold?new{t=90,objectives="done"}:new{t=90};
-            events.Add(new{id="withdraw",after=new[]{attack?"extract":"rotation_end"},when=timeout,
-                show=(advance?"WP 1-3 / ":"")+(es?"RETIRADA":"WITHDRAWAL"),@do=new[]{new[]{"lose"}}});
+            events.Add(new{id="withdraw",after=new[]{"extract"},when=timeout,
+                show=(es?"RETIRADA":"WITHDRAWAL"),@do=new[]{new[]{"lose"}}});
         }
         if(guns>0)After("arty_call","bonus",new{t=0},["say","cp_op_artillery"]);
         if(strike)AirObjective(place,events,locale=="es");

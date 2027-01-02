@@ -2,7 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 
-record SquadronRequest(string war, string? nickname=null, int? squadron=null);
+record SquadronRequest(string war, string? nickname=null, int? squadron=null, string? create=null, bool confirmed=false, byte[]? patch=null, int? png_bytes=null, int? patch_for=null);
 
 class FlightRecord {
     public int engagements,wins,pyrrhic,day;
@@ -40,10 +40,45 @@ sealed class SquadronBoard {
     public Dictionary<string,PilotRecord> pilots=new();
     public FlightRecord[] units=Defaults.Select(_=>new FlightRecord()).ToArray();
     public Dictionary<int,string[]> lastCrew=new();
+    // Append-only per war. Existing saves have only the eight configured units.
+    public List<string> createdNames=new();
+    // One fixed RGBA thumbnail per created unit. Never accept encoded image files.
+    public const int PatchBytes=96*96*4;
+    public const int DefaultPngKb=64;
+    public Dictionary<int,byte[]> patches=new();
+    // War-scoped pilot keys stay private. Pre-ownership saves have no verified creator.
+    public Dictionary<int,string> creators=new();
+    public Dictionary<int,long> patchRevisions=new();
+    public const int DefaultLimit=50;
     public long revision;
-    public bool Edit(string key,SquadronRequest request){
+    public bool Edit(string key,SquadronRequest request,string[]? configured=null,int limit=DefaultLimit,int pngKb=DefaultPngKb){
         var pilot=pilots.GetValueOrDefault(key);
-        if(request.nickname!=null&&request.squadron==null){
+        if(request.patch==null ? request.png_bytes!=null :
+            (request.create==null&&request.patch_for==null)||request.patch.Length!=PatchBytes||request.png_bytes is null or <33||request.png_bytes>pngKb*1024)
+            throw new InvalidOperationException("patch_invalid");
+        if(request.patch_for is int target){
+            if(request.create!=null||request.nickname!=null||request.squadron!=null||request.patch==null)
+                throw new InvalidOperationException("patch_invalid");
+            if(target<Defaults.Length||target>=units.Length||pilot==null||creators.GetValueOrDefault(target)!=key)
+                throw new InvalidOperationException("patch_owner");
+            if(patches.TryGetValue(target,out var old)&&old.AsSpan().SequenceEqual(request.patch))return false;
+            patches[target]=request.patch;
+            patchRevisions[target]=revision+1;
+        }else if(request.create!=null){
+            if(request.nickname!=null||request.squadron!=null||pilot==null||!request.confirmed)
+                throw new InvalidOperationException("invalid_membership");
+            if(units.Length>=limit)throw new InvalidOperationException("squadron_full");
+            var name=request.create.Trim().Normalize();
+            if(!Valid(name,28))throw new InvalidOperationException("squadron_invalid");
+            if((configured??Defaults).Concat(createdNames).Any(n=>n.Normalize().Equals(name,StringComparison.OrdinalIgnoreCase)))
+                throw new InvalidOperationException("squadron_taken");
+            pilot.squadron=units.Length;
+            createdNames.Add(name);
+            creators[pilot.squadron]=key;
+            if(request.patch!=null)patches[pilot.squadron]=request.patch;
+            Array.Resize(ref units,units.Length+1);
+            units[^1]=new();
+        }else if(request.nickname!=null&&request.squadron==null){
             var name=request.nickname.Normalize();
             if(string.IsNullOrWhiteSpace(name)){
                 if(pilot?.nickname.StartsWith("Anon-",StringComparison.Ordinal)==true)return false;
@@ -59,7 +94,7 @@ sealed class SquadronBoard {
             pilot??=new();
             pilot.nickname=name;
             pilots[key]=pilot;
-        }else if(request.nickname==null&&request.squadron is >=-1 and <8&&pilot!=null){
+        }else if(request.nickname==null&&request.squadron is >=-1 &&request.squadron<units.Length&&pilot!=null){
             if(pilot.squadron==request.squadron)return false;
             pilot.squadron=request.squadron.Value;
         }else throw new InvalidOperationException("invalid_membership");
@@ -90,12 +125,14 @@ sealed class SquadronBoard {
         }
         if(participants.Length>0)revision++;
     }
-    public object View(string key,string[] names){
+    public object View(string key,string[] names,int limit,int pngKb,bool visibilityMetrics){
         var mine=pilots.GetValueOrDefault(key);
         object Members(int id)=>pilots.Values.Where(x=>x.squadron==id).OrderBy(x=>x.nickname,StringComparer.OrdinalIgnoreCase)
             .Select(x=>new{self=ReferenceEquals(x,mine),x.nickname,x.last_kills,x.kills,x.measured,x.engagements,x.wins,x.pyrrhic,x.node,x.day}).ToArray();
-        return new{revision,nickname=mine?.nickname??"",squadron=mine?.squadron??-1,squadronless=Members(-1),
-            units=units.Select((stats,id)=>new{id,name=names[id],stats,
+        return new{revision,visibility_metrics=visibilityMetrics,max_png_kb=pngKb,patch_bytes=PatchBytes,can_create=units.Length<limit,max_squadrons=limit,nickname=mine?.nickname??"",squadron=mine?.squadron??-1,squadronless=Members(-1),
+            units=units.Select((stats,id)=>new{id,has_patch=patches.ContainsKey(id),
+                can_edit_patch=creators.GetValueOrDefault(id)==key,patch_revision=patchRevisions.GetValueOrDefault(id),
+                name=id<names.Length?names[id]:createdNames[id-names.Length],stats,
                 last_crew=lastCrew.GetValueOrDefault(id,[]).Select(k=>pilots[k].nickname).ToArray(),
                 members=Members(id)}).ToArray()};
     }
@@ -146,13 +183,22 @@ sealed partial class Campaign {
     }
     string PilotKey(string owner)=>Json.Hex(HMACSHA256.HashData(secret,
         Encoding.UTF8.GetBytes("UnitedFront/roster/v1/"+World.campaign+"/"+owner)));
+    public Dictionary<int,byte[]> SquadronPatches(string war,int[] ids){
+        if(war!=World.campaign)throw new InvalidOperationException("war_closed");
+        if(ids.Length is <1 or >6)throw new InvalidOperationException("invalid_membership");
+        var patches=state.squadrons.patches;
+        return ids.Distinct().Where(patches.ContainsKey).ToDictionary(id=>id,id=>patches[id]);
+    }
+
+    public object CurrentRoster(string owner)=>state.squadrons.View(PilotKey(owner),squadronNames,maxSquadrons,maxSquadronPngKb,metrics!=null);
+
     public object Squadron(string owner,SquadronRequest request,DateTimeOffset now){
         Tick(now);
         if(request.war!=World.campaign||World.phase!="active")throw new InvalidOperationException("war_closed");
         if(state.leases.Any(l=>l.Roster().Contains(owner)))throw new InvalidOperationException("flight_active");
         var key=PilotKey(owner);
         var board=Json.Clone(state.squadrons);
-        if(board.Edit(key,request))Save(state with{squadrons=board});
-        return board.View(key,squadronNames);
+        if(board.Edit(key,request,squadronNames,maxSquadrons,maxSquadronPngKb))Save(state with{squadrons=board});
+        return board.View(key,squadronNames,maxSquadrons,maxSquadronPngKb,metrics!=null);
     }
 }

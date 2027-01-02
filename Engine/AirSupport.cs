@@ -32,7 +32,12 @@ sealed partial class Generator {
         }
         if(cleared.Count==0)throw new InvalidDataException("No Laser objectives for air support");
         events.Add(new{id="sky_clear",after=cleared.ToArray(),when=new{t=0},@do=new object[][]{["say","cp_op_lasers_dead"]}});
+        const int eta=20;
         events.Add(new{id="air_support",after=new[]{"sky_clear","push_in"},when=new{t=1},
-            @do=new object[][]{["say","cp_op_bombers"],["bombers","op_push",5]}});
+            @do=new object[][]{["say","cp_op_bombers"],["bombers","op_push",eta]}});
+        events.Add(new{id="air_eta",after=new[]{"air_support"},when=new{t=eta},
+            show=Optional("BOMBERS / CLEAR AREA","BOMBAS / DESPEJAD ZONA"),
+            @do=new object[][]{["packsay","HQ",Optional("Bombing run due now. Stay clear of the final push.",
+                "Bombardeo previsto ahora. Alejaos del avance final.")]}});
     }
 }

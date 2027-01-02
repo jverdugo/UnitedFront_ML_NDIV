@@ -69,7 +69,7 @@ setup.Validate(settings,maps,checkSave:false);
 if(args.Contains("--upgrade-save")){
     if(args.Length!=1||!File.Exists(StatePaths.Under(folder,"world.json")))
         throw new InvalidOperationException("Run --upgrade-save alone with an existing campaign.");
-    using var upgrade=new Campaign(folder,cfg,scenario,maps,lang,DateTimeOffset.UtcNow,null,settings.squadrons,setup.Alternate(settings),settings.specialHp);
+    using var upgrade=new Campaign(folder,cfg,scenario,maps,lang,DateTimeOffset.UtcNow,null,settings.squadrons,setup.Alternate(settings),settings.specialHp,settings.maxSquadrons,settings.maxSquadronPngKb);
     upgrade.Checkpoint();
     Console.WriteLine("Verified and checkpointed campaign day "+upgrade.World.day);
     return;
@@ -80,7 +80,7 @@ if(tokens.TryGetValue("solo",out var solo)){
     Json.Store(StatePaths.Under(stateRoot,$"solo-{url.Port}.token"),solo);
 }
 var metrics=settings.telemetryEnabled?new ServerTelemetry(stateRoot,cfg.mode,settings.telemetryMinutes):null;
-using var service=new Campaign(folder,cfg,scenario,maps,lang,DateTimeOffset.UtcNow,metrics,settings.squadrons,setup.Alternate(settings),settings.specialHp);
+using var service=new Campaign(folder,cfg,scenario,maps,lang,DateTimeOffset.UtcNow,metrics,settings.squadrons,setup.Alternate(settings),settings.specialHp,settings.maxSquadrons,settings.maxSquadronPngKb);
 using var tlsMetrics=settings.hosted && metrics!=null?HostedTls.Listen(metrics):null;
 var builder=WebApplication.CreateBuilder(args);
 builder.WebHost.ConfigureKestrel(k=>{
@@ -115,7 +115,7 @@ app.Use(async (ctx,next)=>{
     if(settings.hosted && settings.allowGuests && ctx.Request.IsHttps && ctx.Connection.LocalPort==settings.port){
         if(token.StartsWith("Bearer pilot2.",StringComparison.Ordinal)){
             name=service.PilotOwner(token[7..]);
-        }else if(HttpMethods.IsGet(ctx.Request.Method) && ctx.Request.Path=="/v1/board" &&
+        }else if(HttpMethods.IsGet(ctx.Request.Method) && IsBoard(ctx) &&
                  ctx.Request.Headers["X-UF-Register"]=="2" &&
                  Regex.IsMatch(token,@"\ABearer (guest\.register|guest\.[a-f0-9]{64}|pilot\.[a-f0-9]{32}\.[a-f0-9]{64})\z")){
             string issued;
@@ -135,6 +135,15 @@ app.Use(async (ctx,next)=>{
         name="guest:"+Json.Digest(token);
     }else if(name==null || (ctx.Connection.LocalPort!=url.Port && (!settings.hosted || !ctx.Request.IsHttps || name=="solo"))){ctx.Response.StatusCode=401;return;}
     ctx.Items["pilot"]=name;
+    bool practice=ctx.Request.Headers["X-UF-Mode"]=="practice";
+    if(practice!=(ctx.Request.Path=="/v1/practice/board")||practice&&!HttpMethods.IsGet(ctx.Request.Method)){
+        ctx.Response.StatusCode=403;
+        return;
+    }
+    // Allow one Base64 RGBA thumbnail plus the creation fields on this route only.
+    if(HttpMethods.IsPost(ctx.Request.Method)&&ctx.Request.Path=="/v1/squadron"&&
+        ctx.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>() is {IsReadOnly:false} bodyLimit)
+        bodyLimit.MaxRequestBodySize=52*1024;
     try{await next();}catch(InvalidOperationException e) when(!ctx.Response.HasStarted){
         ctx.Response.StatusCode=409;await ctx.Response.WriteAsJsonAsync(new{error=e.Message});
     }
@@ -150,8 +159,17 @@ app.Use(async (ctx,next)=>{
     }
     await next();
 });
-app.UseWhen(ctx=>(ctx.Request.IsHttps||settings.lan&&ctx.Connection.LocalPort==settings.lanPort) && ctx.Request.Path=="/v1/board",
+app.UseWhen(ctx=>(ctx.Request.IsHttps||settings.lan&&ctx.Connection.LocalPort==settings.lanPort) && IsBoard(ctx),
     branch=>branch.UseResponseCompression());
+static bool IsBoard(HttpContext ctx)=>ctx.Request.Path=="/v1/board"||ctx.Request.Path=="/v1/practice/board";
+// A dedicated GET-only connection also fails closed against older Directors.
+app.MapGet("/v1/practice/board",(HttpContext ctx,string? known,string? mission,string? request)=>{
+    ctx.Response.Headers.CacheControl="no-store";
+    if(ctx.Request.Query.Keys.Any(k=>k is not ("known" or "mission" or "request")))
+        return Results.BadRequest();
+    lock(gate)return Results.Json(service.Board(Pilot(ctx),DateTimeOffset.UtcNow,known,
+        practice:true,mission:mission,request:request),Json.Opt);
+});
 string Pilot(HttpContext ctx)=>(string)ctx.Items["pilot"]!;
 app.MapPost("/v1/accept",(HttpContext ctx,AcceptRequest request)=>{
     lock(gate)return Results.Json(service.Accept(Pilot(ctx),request.mission_id??"",DateTimeOffset.UtcNow,request.request_id,request.metal_cloud),Json.Opt);
@@ -163,8 +181,33 @@ app.MapPost("/v1/team",(HttpContext ctx,TeamRequest request)=>{
         return Results.Json(service.Team(owner,request,DateTimeOffset.UtcNow),Json.Opt);
     }
 });
-app.MapPost("/v1/squadron",(HttpContext ctx,SquadronRequest request)=>{
-    lock(gate)return Results.Json(service.Squadron(Pilot(ctx),request,DateTimeOffset.UtcNow),Json.Opt);
+// Local preferences never enter the shared roster. No target ID is collected.
+app.MapPost("/v1/squadron/visibility",(HttpContext ctx,bool hidden)=>{
+    metrics?.SquadronVisibility(Pilot(ctx),hidden);
+    return Results.NoContent();
+});
+app.MapGet("/v1/squadron/patches",(string war,int[] ids)=>{
+    lock(gate)return Results.Json(service.SquadronPatches(war,ids),Json.Opt);
+});
+// Order complete creation requests at admission, before contending for the campaign lock.
+// Reviewing a name never reserves a slot. A failed request always releases its successor.
+Task lastCreation=Task.CompletedTask;
+app.MapPost("/v1/squadron",async (HttpContext ctx,SquadronRequest request)=>{
+    TaskCompletionSource? turn=null;
+    if(request.create!=null){
+        turn=new(TaskCreationOptions.RunContinuationsAsynchronously);
+        await Interlocked.Exchange(ref lastCreation,turn.Task);
+    }
+    try{
+        var owner=Pilot(ctx);
+        lock(gate){
+            try{
+                return Results.Json(service.Squadron(owner,request,DateTimeOffset.UtcNow),Json.Opt);
+            }catch(InvalidOperationException ex) when(ex.Message=="squadron_full"){
+                return Results.Json(new{error=ex.Message,squadrons=service.CurrentRoster(owner)},Json.Opt,statusCode:409);
+            }
+        }
+    }finally{turn?.SetResult();}
 });
 app.MapGet("/v1/board",(HttpContext ctx,string? known,long? roster)=>{
     lock(gate)return Results.Json(service.Board(Pilot(ctx),DateTimeOffset.UtcNow,known,roster),Json.Opt);

@@ -47,7 +47,11 @@ static class StrategicChecks {
                 string task=stamp.GetProperty("task").GetString()!;
                 tasks.Add(task);
                 var events=op.GetProperty("changes").GetProperty("events").EnumerateArray().ToDictionary(x=>x.GetProperty("id").GetString()!);
-                if(task=="reconRun")Check(events.ContainsKey("recon_complete")&&events.ContainsKey("wp3")&&!events.ContainsKey("clearance"),"scout route");
+                if(task=="reconRun")Check(events.ContainsKey("wp3")&&!events.ContainsKey("withdraw")&&!events.ContainsKey("clearance")&&
+                    events["extract"].GetRawText().Contains("obj_done")&&
+                    events["recon_complete"].GetProperty("after").EnumerateArray().Select(x=>x.GetString()).SequenceEqual(new[]{"extract"})&&
+                    events["recon_complete"].GetProperty("when").GetProperty("objectives").GetString()=="done"&&
+                    events["recon_complete"].GetProperty("do")[0][0].GetString()=="win","Recon wins on survival and active defense alone");
                 if(task=="strikeRaid")Check(events["clearance"].GetProperty("after")[0].GetString()=="bonus","raid objective");
                 var intel=Json.Parse<System.Text.Json.JsonElement>(Json.Encode(Theater.Project(flight,0,0,s.mix)));
                 Check(intel.GetProperty("rank").GetString()==grade&&intel.GetProperty("task").GetString()==task,"briefing under fog");
@@ -63,6 +67,33 @@ static class StrategicChecks {
                 File.WriteAllText(path+"-ranks-"+index+".json",flight.body);
             }
             Check(tasks.Contains("reconRun")&&tasks.Contains("strikeRaid"),"low rank enemy operations");
+            var covered=Json.Clone(zero);
+            covered.command!.Escort(covered.day);
+            covered.command.Escort(covered.day);
+            Check(covered.command.Remaining(covered.day)==Command.MaxCoverage,"full convoy coverage");
+            foreach(var stream in new string?[]{null,"pilot","wing"}){
+                var board=generator.Orders(covered,stream);
+                var deliveryPlan=board.Values.Single(p=>p.kind=="Escort"||p.wall_delivery);
+                Check(board.Count==14&&deliveryPlan.cost<=4,"full coverage retains one affordable supply mission");
+                if(stream==null)covered.played.Add(deliveryPlan.node);
+            }
+            Check(generator.Orders(covered).Values.Any(p=>p.kind=="Escort"||p.wall_delivery),"replace played supply mission");
+            var filtered=generator.Orders(covered,"pilot");
+            filtered.Remove(filtered.Values.Single(p=>p.kind=="Escort"||p.wall_delivery).node);
+            var pinned=filtered.Values.First();
+            generator.EnsureSupply(covered,filtered,"pilot",pinned:pinned.node);
+            Check(filtered[pinned.node]==pinned&&filtered.Values.Any(p=>p.kind=="Escort"||p.wall_delivery),
+                "refresh preserves accepted mission and replaces missing supply");
+            var raidOnly=Json.Clone(covered);raidOnly.played.Clear();
+            var raidNode=raidOnly.nodes.First(x=>x.Key!=s.@base&&x.Value.beta>=1000);
+            foreach(var node in raidOnly.nodes.Values)node.beta=0;
+            raidNode.Value.beta=4407;
+            raidNode.Value.defending=s.@base;
+            var defense=generator.Orders(raidOnly,"wing").Values.Single();
+            Check(defense.kind=="Defense"&&defense.wall_delivery,"raid-only board preserves defense with delivery credit");
+            ai.Settle(raidOnly,defense,new(defense.mission_id,defense.file_hash,Json.Random(),true,0,0));
+            Check(raidOnly.command!.convoys==covered.command.convoys+1,"raid delivery settles once");
+            Console.WriteLine("PASS continuous supply at full coverage, played sectors, pinned missions and raids");
             var assets=Fresh();
             var location=assets.nodes[s.@base];var warehouse=assets.command!.sectors[s.@base];
             location.mbt=0;location.tsf=6;location.mlrs=2;location.beta=1800;location.control=90;
@@ -293,7 +324,13 @@ static class StrategicChecks {
         Check(w.outcome=="loss","unattended campaign loses");
         if(cfg.scenario=="Japan1998Front")Check(marches>0,"operations executed");
         Console.WriteLine($"PASS strategic {cfg.scenario} days {days} moves {marches} result {w.reason} held {w.held}");
+        // Replay the same mission ranks and supply network on every run.
+        // Live campaigns independently shuffle the three distribution hubs.
         var active=Fresh();
+        active.campaign="intervention-1";
+        active.command!.hubs=active.nodes.Keys
+            .Where(k=>k!=s.@base&&Command.CanDispatch(active.nodes[k]))
+            .Order(StringComparer.Ordinal).Take(3).ToArray();
         var stockAi=new Director(s,false,cfg with{player_supply=s.days>7});
         for(int i=0;i<90&&active.outcome=="";i++){
             foreach(var p in generator.Orders(active).Values.OrderByDescending(p=>p.priority)){
@@ -305,8 +342,9 @@ static class StrategicChecks {
             }
             stockAi.Advance(active);
         }
-        Console.WriteLine($"PASS intervention {cfg.scenario} day {active.day} {active.outcome} held {active.held} sorties {active.reports.Count}");
-        Check(active.outcome=="win"&&active.command!.convoys>0,"successful intervention "+cfg.scenario);
+        var summary=$"intervention {cfg.scenario} day {active.day} {active.outcome} ({active.reason}) held {active.held}/{s.hold} sorties {active.reports.Count} convoys {active.command!.convoys}";
+        Check(active.outcome=="win"&&active.command.convoys>0,summary);
+        Console.WriteLine("PASS "+summary);
         Result result;
         using(var game=new Campaign(path,cfg,s,maps,lang,now)){
             var offer=game.OffersFor("solo").Values.First();

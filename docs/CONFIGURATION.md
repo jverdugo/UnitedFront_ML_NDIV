@@ -12,6 +12,14 @@ The setting is `rotateScenarios` in the top level of settings.json. Existing set
 
 ## Squadron names
 
+At capacity the creation controls disappear. The first valid complete request received by the Director gets the remaining slot. An open review form does not hold a place.
+
+With **Server telemetry → Write aggregate logs** enabled, read the daily JSON Lines file in the Director’s `telemetry` directory. Each interval reports `counts.squadron_hides`, `counts.squadron_restores` and `counts.squadron_hiding_players` (distinct pilots who hid at least one squadron in that interval). These are best-effort action counts. No target IDs, names or personal hide lists are recorded. Hiding still works when telemetry is off.
+
+In **05 Squadrons**, set **Maximum total squadrons** (`maxSquadrons`, 8–512), save and restart the Director. The default of 50 allows 42 player-created squadrons alongside the eight starting units. Set 8 to disable creation. Lowering the limit preserves existing units and their records. Empty units still count. Each new campaign deletes all player-created squadrons and their patches.
+
+Set **Maximum squadron PNG size (KB)** (`maxSquadronPngKb`, 1–1024) in the same tab. Save and restart the Director. The default is 64 KB. The roster shows the selected file size and the server limit. Clients check the original PNG locally and send its byte count and a 96 × 96 thumbnail. Each new patch uses 36 KiB of raw pixels (48 KiB as Base64). Changing the file limit leaves existing patches intact. The Director records the founding pilot for each new squadron. Only this pilot can add or replace its patch. Existing saves without creator records keep their patches locked. Only the eight configured starters remain, with empty rosters and zero scores. Players must create their squadrons again and may reuse a previous name. Restarting the Director during the same campaign preserves those squadrons.
+
 Open **05 Squadrons** in Setup. Edit the eight lore-inspired defaults, save and start the director. Choose distinct names of 2–28 characters beginning with a letter or digit. Renaming a numbered slot preserves its membership and results. Names carry into new wars.
 
 Give each pilot a separate account or guest credential. Sharing an account shares a profile. Reconnecting with the same identity restores the pilot’s record for that war. A new war clears nicknames, memberships, last deployments and scores. Protect state backups because they may contain earlier rosters.
@@ -137,10 +145,10 @@ The supplied scenarios use regional inventories. Their numbers are balance estim
 
 - Combat targets are 10 minutes at C, 12 at B, 14 at A and 15 at S. Each third introduces a different direction of attack and a new task. Launch, extraction, native mission endings, defeat and emergency recovery can change the total.
 - **Win after the final wave when only optional Tunnelers remain or the field is clear** (`early_clear`) defaults to on in Mission generation. On finite scripted maps, a complete sweep after the last wave is an alternate victory. [Tunnelers](INSTALLATION.md#tunneler-retreats) and their unreleased reserves are optional. Deployed groups still count. The normal objectives and timers remain available. The host needs the updated client. Turn off both early finish options and restart the Director to restore the original wave schedule for new missions.
-- **Offer 10–15 km exfiltration after the last wave** (`exfiltration`) defaults to on. After WP3 and the final wave, the host selects a surveyed friendly-side waypoint 10–15 km from the host. Any living human pilot can finish the operation for the wing by staying inside the 350 m ring for three seconds. A pilot who leaves must restart the hold. The timed objectives stay available if nobody extracts.
-- Defense rotates through Seawall, The Line and scripted sectors. Complete WP 1–3 in order and hold until relief. The wing normally has another 90 seconds to finish the route. On Seawall, a supply order becomes a timed defense with delivery credit.
-- Escort screens an off-map route. For normal delivery, fly through WP 1–3 in order, score 120 / 180 / 210 / 240 flight kills at C / B / A / S and survive until the final delivery window. After cargo loss, finish the same route and reach half the quota within the 75-second recovery window. A successful recovery earns a pyrrhic result. No truck needs to reach the destination.
-- Hive Beach retains native objectives and can finish independently of the phase schedule. Scripted attacks use culling or [Laserjagd](TERRAIN.md#laserjagd) with timed extraction and a 90-second extension.
+- **Offer 10–15 km exfiltration after the last wave** (`exfiltration`) defaults to on. After WP3 and the final wave, the host selects a surveyed friendly-side waypoint 10–15 km from the host. Any living human pilot can finish the operation for the wing by staying inside the 350 m ring for three seconds. A pilot who leaves must restart the hold. Every generated mission can succeed without WP1–3 or EXFIL, even if no safe pad appears.
+- Defense rotates through Seawall, The Line and scripted sectors. Hold until relief and finish any active rear defense. On Seawall, a supply order becomes a timed defense with delivery credit.
+- Escort screens an off-map route. For normal delivery, score 120 / 180 / 210 / 240 flight kills at C / B / A / S and survive until the final delivery window. After cargo loss, reach half the quota within the 75-second recovery window. A successful recovery earns a pyrrhic result. No truck needs to reach the destination.
+- Hive Beach retains native objectives and can finish independently of the phase schedule. Scripted attacks use culling or [Laserjagd](TERRAIN.md#laserjagd) with a 90-second extension for outstanding combat objectives.
 - Native grades scale from C to S where supported. Scripted maps use the kit's fixed B grade. Use the signed UnitedFront rank on the briefing for tactical difficulty. The rank sets the enemy roster, wave composition, timers and active cap of 440 to 800 BETA. The available allied forces and their stores determine support. See [the rank table](WAR-DIRECTOR-2.md#threat-and-mission-rank).
 - The director credits the flight's observed kills up to the sector total. A win changes control without erasing unobserved enemies. MBT and MLRS losses cover UnitedFront detachments. The game does not expose a complete allied casualty ledger.
 
@@ -169,7 +177,7 @@ F9 lists the opportunity and threat separately with world coordinates. Watch HQ 
 
 A successful scout or hunt calls a supply drop, available reserve tanks and a 30-second barrage if the deployed MLRS can fire. The opportunity and threat can both resolve in one sortie. The escort fallback can use kills already earned.
 
-**Attack and Culling defense fallback.** Keep the rear command post alive through extraction. HQ gives coordinates by radio. Complete three one-minute holds and the marked route. On timed routes, both relief and withdrawal wait for an active rear hold to finish. If the withdrawal countdown has already expired, the flight must have completed WP3 by the last hold check. Losing the rear post ends the mission immediately. Successful recovery grants a quarter of normal base control credit rounded down (minimum one), before kills and losses, with one modeled support TSF loss if deployed and no escort delivery. Native mission endings still take precedence if they happen first.
+**Attack and Culling defense fallback.** Keep the rear command post alive until relief. HQ gives coordinates by radio. Complete three one-minute holds. On timed routes, both relief and withdrawal wait for an active rear hold to finish. No waypoint is required for recovery. Losing the rear post ends the mission immediately. Successful recovery grants a quarter of normal base control credit rounded down (minimum one), before kills and losses, with one modeled support TSF loss if deployed and no escort delivery. Native mission endings still take precedence if they happen first.
 
 Each starting map in `Engine/maps` names a scripted defense, attack alternatives, optional defense alternatives, coordinates and a stage identifier from the installed Mission Kit. Use a nonempty `attacks` list on a node's starting map. Check generated samples with the installed kit before enabling a new base. Asagiri, Dustbowl, Takane, Kunihara and all three Laser Raid profiles use `open_` terrain with scripted objectives. See [terrain and rotation](TERRAIN.md).
 
@@ -342,6 +350,16 @@ In **Server Setup → Mission generation**, set **Require War Director stock for
 - **Off** uses personal Xinba equipment and disables shared stock and orders.
 
 F7 displays the server rule. Disconnecting restores the personal account. Loadout credit is always 100%. Upgrade the Director and clients together.
+
+### Opt out of the war
+
+In **F7 → Campaign options**, check **Opt out of the war** and choose **Test & connect**. Only the War Mission Generator is enabled. The setting is saved with the last successful connection. Each wing member must opt out before connecting for missions only. Resolve outstanding flights first.
+
+If a wing mixes war and missions-only pilots, everyone sees a warning. Nobody in that wing can contribute. UnitedFront clears the selected mission, stops sharing and blocks new requests, including Rei Cloud Artillery. Every pilot must select **Opt out of the war** in F7 and reconnect. Once everyone has opted out, request a fresh mission. A wing that starts with all pilots participating can still fly for war credit.
+
+All wing members need the updated client. While waiting for a pilot to confirm their setting, mission requests stay locked. The lobby exchanges only the opt-out setting and wing status for this check, even with auto-follow disabled.
+
+Choose a mission with Rei and fly it through the native operations board using your personal Xinba Research Tree. The Director supplies a separate mission copy. No name is registered, existing records stay intact, and squadrons, shared stock, Nina orders and Rei Cloud Artillery are unavailable. Flights send no loadouts, presence, claims or results and earn no war credit. Clear the option and reconnect to participate again. Older Directors must be updated to support this mode.
 
 ## Optional surface missions
 

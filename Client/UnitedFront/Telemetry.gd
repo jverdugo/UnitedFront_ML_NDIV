@@ -16,11 +16,14 @@ func _log_message(message:String, _error:bool) -> void:
 		inbox.append(message.strip_edges())
 		lock.unlock()
 
-func drain(plans):
+func drain(plans,practice_guest=false):
 	lock.lock()
 	var lines=inbox
 	inbox=[]
 	lock.unlock()
+	# Practice guests fly the host's copy without a personal Director dispatch.
+	# Xinba handles their debrief independently of the war telemetry logger.
+	if practice_guest: return
 	for batch in lines:
 		for line in batch.split("\n",false): feed(line.strip_edges(),plans)
 

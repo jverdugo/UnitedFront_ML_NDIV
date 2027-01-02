@@ -3,12 +3,22 @@ using System.Diagnostics;
 // Aggregate only. Client identifiers stay in memory for the current interval.
 sealed class ServerTelemetry(string root,string mode,int minutes) {
     sealed class Sample {
-        public int tls_handshakes,tls_failed,rejected_results,rejected_claims,aborted,expired,final_expired,requests,errors,limited,unauthorized,boards,pulses,peak_slots,claims,generated,results,wins,normalized;
+        public int tls_handshakes,tls_failed,rejected_results,rejected_claims,aborted,expired,final_expired,requests,errors,limited,unauthorized,boards,practice_boards,pulses,peak_slots,claims,generated,results,wins,normalized;
+        public int squadron_hides,squadron_restores,squadron_hiding_players;
         public long request_body_bytes,response_body_bytes,raw_kills,credited_kills,control_change;
         public double weight_sum,latency_ms;
     }
     readonly object sync=new();
     readonly HashSet<string> clients=[];
+    readonly HashSet<string> hidingPlayers=[];
+    public void SquadronVisibility(string pilot,bool hidden){
+        lock(sync){
+            if(hidden){
+                sample.squadron_hides++;
+                if(hidingPlayers.Add(pilot))sample.squadron_hiding_players++;
+            }else sample.squadron_restores++;
+        }
+    }
     readonly Stopwatch elapsed=Stopwatch.StartNew();
     TimeSpan cpu=CpuTime();
     Sample sample=new();
@@ -104,6 +114,7 @@ sealed class ServerTelemetry(string root,string mode,int minutes) {
                 sample.request_body_bytes+=ctx.Request.ContentLength??0;
                 sample.response_body_bytes+=counter.bytes;
                 if(ctx.Request.Path=="/v1/board")sample.boards++;
+                if(ctx.Request.Path=="/v1/practice/board")sample.practice_boards++;
                 if(ctx.Request.Path=="/v1/presence")sample.pulses++;
                 int code=ctx.Response.StatusCode;
                 if(code>=400)sample.errors++;
@@ -138,6 +149,7 @@ sealed class ServerTelemetry(string root,string mode,int minutes) {
                 elapsed.Restart();
                 cpu=total;
                 clients.Clear();
+                hidingPlayers.Clear();
                 sample=new(){peak_slots=slots};
             }
             var folder=StatePaths.Under(root,"telemetry");

@@ -6,6 +6,12 @@ record SupplyOrder(string node,string reward,int quantity,int success=0,int fail
     };
     // Keep earned progress when loading a four-unit preview order.
     public SupplyOrder Balance(){
+        // Keep saved gun points in base units. Double only the rounded resupply batch.
+        if(kind is "supply" or "research"){
+            int guns=success>0&&gun_points>0 ? (gun_points+success/2)/success
+                : Fleet.Batch(SupplyTech.Difficulty(grade));
+            return this with{quantity=kind=="supply"?2*guns:guns};
+        }
         if(kind is not ("aircraft" or "resupply"))return this;
         int batch=experimental?1:grade switch{"C"=>12,"B"=>8,"A"=>4,"S"=>2,_=>throw new InvalidDataException("Unknown TSF grade")};
         return this with{quantity=batch};
@@ -64,7 +70,7 @@ class Fleet {
         get=>orders.FirstOrDefault();
         set=>orders=value==null?[]:[value];
     }
-    public static int Capacity(int held)=>Math.Clamp(held-3,0,7);
+    public static int Capacity(int held)=>Math.Clamp(held-1,2,7);
     public long Ticket(string node)=>orders.FirstOrDefault(o=>o.node==node) is {} job?job.ticket??sequence:-1;
     long Issue(){
         next_ticket=Math.Max(next_ticket,sequence);
@@ -110,14 +116,50 @@ class Fleet {
     }
     static string Grade(string id)=>SupplyTech.Catalog.FirstOrDefault(t=>t.id==id)?.grade??"C";
     bool Known(string id)=>stock.ContainsKey(id)||guns.ContainsKey(id);
-    static int Batch(int difficulty)=>difficulty switch{1=>6,2=>10,3=>15,4=>20,_=>throw new ArgumentOutOfRangeException(nameof(difficulty))};
-    public bool Schedule(Dictionary<string,int> offers,int limit=1,string? priority=null){
+    internal static int Batch(int difficulty)=>difficulty switch{1=>6,2=>10,3=>15,4=>20,_=>throw new ArgumentOutOfRangeException(nameof(difficulty))};
+    // Reserve one delivery of each type before votes and the normal rotation.
+    // Keep ongoing flights and reuse paused progress before issuing a new ticket.
+    void Restock(Dictionary<string,int> grades,Dictionary<string,int> free,int limit,HashSet<string> flying){
+        var keep=new HashSet<string>(flying);
+        foreach(var kind in Empty(stock)?new[]{"resupply","supply"}:new[]{"supply","resupply"}){
+            var active=orders.FirstOrDefault(o=>o.kind==kind);
+            if(active!=null){keep.Add(active.node);continue;}
+            // Prefer pausing ordinary work over moving an existing delivery.
+            var replace=orders.Where(o=>!keep.Contains(o.node))
+                .OrderBy(o=>o.kind is "supply" or "resupply").ThenBy(o=>o.success).FirstOrDefault();
+            if(orders.Count>=limit||free.Count==0){
+                if(replace==null)continue;
+                orders.Remove(replace);
+                paused.Insert(0,replace);
+                free.Add(replace.node,grades[replace.node]);
+            }
+            var job=paused.FirstOrDefault(o=>o.kind==kind&&free.Values.Any(g=>g>=SupplyTech.Difficulty(o.grade)));
+            if(job!=null){
+                paused.Remove(job);
+                var node=free.Where(x=>x.Value>=SupplyTech.Difficulty(job.grade))
+                    .OrderBy(x=>x.Key!=job.node).ThenBy(x=>x.Value).First().Key;
+                job=job with{node=node};
+            }else job=CreateOrder(free,Busy(),sequence+orders.Count,kind,deliveryOnly:true);
+            if(job==null)continue;
+            orders.Add(job with{ticket=Issue()});
+            keep.Add(job.node);
+            free.Remove(job.node);
+        }
+    }
+    public bool Schedule(Dictionary<string,int> offers,int limit=1,string? priority=null,HashSet<string>? flying=null){
         var before=orders.ToArray();
         if(order is {ticket:null} legacy){
             orders[0]=legacy with{ticket=sequence};
             next_ticket=Math.Max(next_ticket,sequence+1);
         }
-        Limit(Math.Clamp(limit,0,7));
+        limit=Math.Clamp(limit,0,7);
+        if(flying!=null&&orders.Count>limit){
+            var gun=orders.FirstOrDefault(o=>o.kind=="supply");
+            var aircraft=orders.FirstOrDefault(o=>o.kind=="resupply");
+            orders=orders.OrderByDescending(o=>flying.Contains(o.node))
+                .ThenByDescending(o=>o==gun||o==aircraft).ToList();
+        }
+        Limit(limit);
         var free=new Dictionary<string,int>(offers);
         // Reserve existing eligible locations before moving any displaced work.
         var displaced=new List<SupplyOrder>();
@@ -130,6 +172,7 @@ class Fleet {
             displaced.Add(job);
         }
         paused.InsertRange(0,displaced);
+        if(flying!=null&&offers.Count>0&&limit>0)Restock(offers,free,limit,flying);
         foreach(var job in paused.ToArray()){
             if(orders.Count>=limit)break;
             var node=free.Where(x=>x.Value>=SupplyTech.Difficulty(job.grade))
@@ -141,8 +184,9 @@ class Fleet {
             free.Remove(node);
         }
         var busy=Busy();
-        while(orders.Count<Math.Min(limit,7)&&free.Count>0){
-            var job=CreateOrder(free,busy,sequence+orders.Count,orders.Any(o=>o.kind==priority)?null:priority);
+        int reserved=flying==null?0:orders.Where(o=>o.kind is "supply" or "resupply").Select(o=>o.kind).Distinct().Count();
+        while(orders.Count<limit&&free.Count>0){
+            var job=CreateOrder(free,busy,sequence+orders.Count-reserved,orders.Any(o=>o.kind==priority)?null:priority);
             if(job==null)break;
             orders.Add(job with{ticket=Issue()});
             foreach(var pilot in votes.Where(v=>v.Value==job.reward).Select(v=>v.Key).ToArray())votes.Remove(pilot);
@@ -151,7 +195,7 @@ class Fleet {
         }
         return !before.SequenceEqual(orders);
     }
-    SupplyOrder? CreateOrder(Dictionary<string,int> offers,HashSet<string> busy,long index,string? priority){
+    SupplyOrder? CreateOrder(Dictionary<string,int> offers,HashSet<string> busy,long index,string? priority,bool deliveryOnly=false){
         var nodes=offers.Keys.Order(StringComparer.Ordinal).ToArray();
         var highest=offers.Values.Max();
         // Count distinct unlocks and pending projects, never deliveries or losses.
@@ -167,6 +211,7 @@ class Fleet {
         var sequenceKinds=cycle.Skip((int)(index%cycle.Length)).Concat(cycle);
         if(priority!=null)sequenceKinds=sequenceKinds.Prepend(priority);
         if(winner!=null)sequenceKinds=sequenceKinds.Prepend(winner.kind);
+        if(deliveryOnly)sequenceKinds=[priority!];
         foreach(var kind in sequenceKinds.Distinct()){
             string? reward=kind switch{
                 "supply"=>guns.Where(x=>!busy.Contains(x.Key)&&SupplyTech.Difficulty(Grade(x.Key))<=highest).OrderBy(x=>x.Value).ThenBy(x=>x.Key,StringComparer.Ordinal).FirstOrDefault().Key,
@@ -176,11 +221,10 @@ class Fleet {
             if(reward==null)continue;
             string grade=Grade(reward);
             var eligible=nodes.Where(n=>offers[n]>=SupplyTech.Difficulty(grade)).ToArray();
-            int quantity=kind switch{"supply" or "research"=>Batch(SupplyTech.Difficulty(grade)),_=>0};
             // Leave high-grade locations open for research with stricter requirements.
             int easiest=eligible.Min(n=>offers[n]);
             var options=eligible.Where(n=>offers[n]==easiest).ToArray();
-            return new SupplyOrder(options[index%options.Length],reward,quantity,kind:kind,grade:grade).Balance();
+            return new SupplyOrder(options[index%options.Length],reward,0,kind:kind,grade:grade).Balance();
         }
         return null;
     }
@@ -233,7 +277,7 @@ class Fleet {
                 // Preview saves lack point history. Value their existing progress at the job minimum.
                 int accumulated=current.gun_points==0?current.success*Batch(SupplyTech.Difficulty(current.grade)):current.gun_points;
                 int total=accumulated+credit*Batch(difficulty);
-                updated=updated with{gun_points=total,quantity=(total+updated.success/2)/updated.success};
+                updated=(updated with{gun_points=total}).Balance();
             }
         }
         if(updated.success==10000){

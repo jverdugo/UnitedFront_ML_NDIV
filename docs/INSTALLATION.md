@@ -176,7 +176,7 @@ F7 groups settings into three columns. On smaller screens, scroll through one or
 2. Select **Test & connect**. A failed test keeps the last successful profile.
 3. Check **Campaign options**. If the server requires [War Director stock](TSF-SUPPLY.md), equip your TSF in the hangar. Loadouts sync automatically. Check the wing status before launch.
 
-Enable **Auto-connect to the last War Director on startup** to reuse that profile on future launches. Clear the checkbox to start offline next time. Disconnect to return to your personal Xinba Research Tree.
+Enable **Auto-connect to the last War Director on startup** to reuse that profile on future launches. Clear the checkbox to start offline next time. For personal Xinba research with generated missions, select **F7 → Campaign options → Opt out of the war** and reconnect.
 
 ### Share an operation
 

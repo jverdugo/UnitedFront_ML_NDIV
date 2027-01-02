@@ -36,9 +36,19 @@ An existing guest can exchange an older credential once to retain campaign recor
 
 ## Squadron roster
 
-Full `GET /v1/board` responses include `squadrons` with the caller’s nickname, squadron index, revision, eight units and a separate `squadronless` member list. Each unit has aggregate stats, members and the last crew. Send `roster` with the cached roster revision alongside `known` to receive roster changes without downloading unchanged mission plans.
+The Director queues completed, authenticated creation requests in order. It checks current capacity under the campaign lock before saving. HTTP 409 with `squadron_full` includes the caller’s updated `squadrons` roster.
 
-Authenticated `POST /v1/squadron` accepts the current `war` ID and exactly one of `nickname` or `squadron`. Use indices 0–7 to join or transfer and −1 to leave. The first active board request assigns an `Anon-` alias and index −1. An empty or whitespace-only nickname restores anonymous display without resetting scores. The response is the updated roster. Stale wars, active flight reservations and duplicate nicknames block edits. Up to 512 pilot profiles including anonymous pilots can register per war.
+When the roster advertises `visibility_metrics: true`, clients can send an authenticated empty `POST /v1/squadron/visibility?hidden=true` for a hide or `hidden=false` for a restore. This returns 204 and leaves the roster unchanged. No target ID or name is sent.
+
+The search field uses the displayed card number (unit `id` plus one). Membership and patch requests use the zero-based `id`. When `patch_bytes` is 36864, a confirmed creation may include `patch` as Base64 of exactly 96 × 96 RGBA8 pixels in row order and `png_bytes` as the original file length. The client checks the file against `max_png_kb` (default 64, 1024 bytes per KB) and 1024 × 1024 pixels, then scales it to fit with transparent padding. The Director validates the reported length and the actual thumbnail length. The original PNG stays local. Saved 48 × 48 patches remain readable. Invalid lengths return `patch_invalid`. Units advertise `has_patch`, `patch_revision` and the caller-specific `can_edit_patch` flag. Authenticated `GET /v1/squadron/patches?war=<war>&ids=8&ids=9` returns a JSON object mapping requested IDs to Base64 pixels, omitting units without a patch. Request one to six IDs at a time. War rotation clears patches, and archives omit them.
+
+To add or replace a patch, the creator sends `war`, `patch_for` (unit ID), `patch` and `png_bytes` to `POST /v1/squadron`. This edit leaves membership and the squadron name unchanged. The Director checks the authenticated pilot against the creator recorded at creation, including after a transfer or callsign change. Missing or mismatched ownership returns `patch_owner`. Refresh cached images whenever `patch_revision` changes.
+
+When `squadrons.can_create` is true, send `{"war":"<current war>","create":"Night Owls","confirmed":true}` after the player confirms. The server trims and normalizes the name, checks the configured naming rules and case-insensitive uniqueness, assigns the next permanent ID starting at 8 and transfers the creator in one save. The pair of war ID and unit ID identifies a squadron. Empty units remain joinable. The roster’s `max_squadrons` defaults to 50 total units including the eight starters. Lowering the limit only blocks creation. Errors include `squadron_invalid`, `squadron_taken` and `squadron_full`. Update all clients before creating the first unit because older clients expect exactly eight.
+
+Full `GET /v1/board` responses include `squadrons` with the caller’s nickname, squadron index, revision, eight configured units followed by player-created units and a separate `squadronless` member list. Each unit has aggregate stats, members and the last crew. Send `roster` with the cached roster revision alongside `known` to receive roster changes without downloading unchanged mission plans.
+
+Authenticated `POST /v1/squadron` accepts the current `war` ID and exactly one of `nickname`, `create`, `patch_for` or `squadron`. Use the returned zero-based unit `id` to join or transfer and −1 to leave. The first active board request assigns an `Anon-` alias and index −1. An empty or whitespace-only nickname restores anonymous display without resetting scores. The response is the updated roster. Stale wars, active flight reservations and duplicate nicknames block edits. Up to 512 pilot profiles including anonymous pilots can register per war.
 
 Pilot records persist across restarts. Display names are cosmetic and can change.
 
@@ -199,3 +209,7 @@ During active shared supply, `world.supply.ballot` lists eligible projects with 
 The Director saves votes with the campaign. It removes votes for a project when that project starts. The board includes only totals and the caller’s selection. The transient boolean `world.supply.tired` becomes true after five new or changed votes within 60 seconds. Duplicate votes and withdrawals do not count. This activity window resets on Director restart or campaign change.
 
 Model-specific projects use the existing `upgrade` order kind. Their reward IDs are `j20_blades`, `t50_foil`, `cocoon_su37ub` and `cocoon_su47e`. On completion the ID joins the shared upgrades list. Emergency loans still receive an empty list.
+
+## Missions only
+
+Authenticated clients send `X-UF-Mode: practice` on every request to `GET /v1/practice/board`. The Director rejects flagged traffic on all other routes and requires the flag on this route. Use `known` for polling or `mission` (briefing ID) and `request` (32 hex digits) to request a retryable copy. The response and operation metadata carry `practice: true`. No squadron record, stock allocation or claimable dispatch is created. The anonymous aggregate counter is `practice_boards`.

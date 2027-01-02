@@ -140,10 +140,10 @@ sealed class Theater(Scenario rules,World world){
         double sum=weights.Values.Sum();
         foreach(var (key,weight) in weights)projected[key]+=size*weight/sum;
     }
-    public object Intel(Plan p){
+    public object Intel(Plan p,bool practice=false){
         contacts.TryGetValue(p.node,out var contact);
         var confidence=rules.intelligence==null?2:contact!.confidence;
-        return Project(p,confidence,contact?.estimate??0,rules.mix);
+        return Project(p,confidence,contact?.estimate??0,rules.mix,practice);
     }
     // Read the actual dispatch, including a pinned mission from before a restart.
     // Friendly tasks remain visible under fog. Never send the event graph or enemy positions.
@@ -179,7 +179,7 @@ sealed class Theater(Scenario rules,World world){
         }
         return new{air,artillery,requirement,duration,push};
     }
-    internal static object Project(Plan p,int confidence,int estimate,Dictionary<string,double> mix){
+    internal static object Project(Plan p,int confidence,int estimate,Dictionary<string,double> mix,bool practice=false){
         int? enemy=confidence switch{0=>null,1=>estimate,_=>p.beta};
         using var operation=System.Text.Json.JsonDocument.Parse(p.body);
         var rank=Generator.Rank(operation.RootElement);
@@ -286,7 +286,7 @@ sealed class Theater(Scenario rules,World world){
         bool exfiltration=rules.ValueKind==System.Text.Json.JsonValueKind.Object&&rules.TryGetProperty("exfil",out var pads)&&
             pads.ValueKind==System.Text.Json.JsonValueKind.Array&&pads.GetArrayLength()>0;
         var task=rules.ValueKind==System.Text.Json.JsonValueKind.Object&&rules.TryGetProperty("task",out var objective)?objective.GetString():"";
-        bool metal_available=Generator.MetalEligible(p,changes);
+        bool metal_available=!practice&&Generator.MetalEligible(p,changes);
         bool metal_cloud=rules.ValueKind==System.Text.Json.JsonValueKind.Object&&rules.TryGetProperty("metal_cloud",out var metal)&&metal.ValueKind==System.Text.Json.JsonValueKind.True;
         return new{metal_available,metal_cloud,task,p.seconds,p.wall_delivery,support_reason=p.issue?.reason,support_from=p.issue?.source,p.cull,cull_radius,early_clear,exfiltration,support=SupportOrders(changes,guns),approach,pattern,weather,light,regular,reserves=confidence==2?(int?)reserves:null,types,signatures,waves,rank,p.node,p.mission_id,p.kind,p.priority,npc,mbt,guns,reserve_tanks,confidence,enemy,active_cap=confidence==2?p.engaged:(int?)null};
     }
