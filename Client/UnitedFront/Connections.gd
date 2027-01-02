@@ -1,7 +1,7 @@
 extends Node
 var game
 
-const RELEASE="0.201.0"
+const RELEASE="0.202.0"
 const MIN_DIRECTOR=RELEASE
 const VERSION_HEADER="X-UF-Client: "+RELEASE
 var disconnect_button=Button.new()

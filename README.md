@@ -1,8 +1,8 @@
 # UnitedFront
 
-**0.201.0 preview · War Director 2.0 · Requires Never Die in Vain 0.8.x**
+**0.202.0 preview · War Director 2.0 · Requires Never Die in Vain 0.8.x**
 
-**Update the War Director and all player mods together to 0.201.0.** Finish active flights and back up the campaign before upgrading. F7 checks the exact version for local and hosted connections. [Changes](CHANGELOG.md)
+**Update the War Director and all player mods together to 0.202.0.** Finish active flights and back up the campaign before upgrading. F7 checks the exact version for local and hosted connections. [Changes](CHANGELOG.md)
 
 Every player needs NDIV 0.8.x. Update both player folders and the War Director.
 
@@ -20,15 +20,15 @@ The Northern Supply Front opens with 100,000 deployed personnel facing one milli
 
 ## NDIV Mod Manager
 
-**0.5.x** requires [two packages](docs/INSTALLATION.md#ndiv-mod-manager-05x). Extract [MM05_Scripts](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.201.0/UnitedFront_MM05_Scripts_v0.201.0.zip) manually and import only [MM05_Companion](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.201.0/UnitedFront_MM05_Companion_v0.201.0.zip). Both manager versions require NDIV 0.8.x.
+**0.5.x** requires [two packages](docs/INSTALLATION.md#ndiv-mod-manager-05x). Extract [MM05_Scripts](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.202.0/UnitedFront_MM05_Scripts_v0.202.0.zip) manually and import only [MM05_Companion](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.202.0/UnitedFront_MM05_Companion_v0.202.0.zip). Both manager versions require NDIV 0.8.x.
 
-[Download the v0.201.0 manager ZIP](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.201.0/UnitedFront_Manager_v0.201.0.zip) for NDIV Mod Manager 0.6.0 or later. [Follow the manager setup instructions](docs/INSTALLATION.md#ndiv-mod-manager-060-and-later) and use only one installation method.
+[Download the v0.202.0 manager ZIP](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.202.0/UnitedFront_Manager_v0.202.0.zip) for NDIV Mod Manager 0.6.0 or later. [Follow the manager setup instructions](docs/INSTALLATION.md#ndiv-mod-manager-060-and-later) and use only one installation method.
 
 Thanks to **Luna Ariadust** for flagging the `override.cfg` issue and providing the basis for the compatibility patch.
 
 ## Windows player installer
 
-[Download UnitedFront-Setup.exe](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.201.0/UnitedFront-Setup.exe) · [Installer instructions and checksum](Tools/Installer/README.md)
+[Download UnitedFront-Setup.exe](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.202.0/UnitedFront-Setup.exe) · [Installer instructions and checksum](Tools/Installer/README.md)
 
 Close NDIV, select **NDIV.exe** and choose **Install / update from GitHub**. The unsigned installer fetches the latest numbered player release, including previews. Use **Repair override.cfg** offline if you already have the mod files. For a specific version, download its Mod ZIP. Solo players also need the Windows server.
 
@@ -52,7 +52,7 @@ Combat targets are now **10, 12 and 15 minutes**. F7 shows guest nicknames and o
 
 ## Private LAN or VPN
 
-With **0.201.0** on both ends, friends can join a privately hosted campaign without a certificate. Select **multiplayer** and **Private LAN / VPN** in Setup. Pick the host adapter address and enter your friends’ IPv4 addresses. Friends use **F7 → Private LAN / VPN** and TCP port **5089**. [Private hosting instructions](docs/HOSTING.md#private-lan-or-vpn).
+With **0.202.0** on both ends, friends can join a privately hosted campaign without a certificate. Select **multiplayer** and **Private LAN / VPN** in Setup. Pick the host adapter address and enter your friends’ IPv4 addresses. Friends use **F7 → Private LAN / VPN** and TCP port **5089**. [Private hosting instructions](docs/HOSTING.md#private-lan-or-vpn).
 
 Use a trusted LAN or encrypted VPN. Private mode uses unencrypted HTTP. Keep internet hosting on HTTPS.
 
@@ -60,7 +60,7 @@ Use a trusted LAN or encrypted VPN. Private mode uses unencrypted HTTP. Keep int
 
 Run **Start-Front93.bat** to play the expanded solo campaign alongside an older save. Choose Local in F7. Select a sector in F9 to see unit designations, flags and strength. [Customize the order of battle](docs/ATLAS.md#formation-names-and-flags).
 
-Fresh installs select **Japan1998Front**. Hosts can use **Setup → Campaign → Load 25-sector front** for multiplayer. Use a new campaign ID. The original Japan1998 scenario remains selectable. Back up the prior director and state before upgrading. When migrating from older map rules, start a separate war with a fresh campaign ID. Keep the existing ID when upgrading from 0.100.0 with unchanged rules. Use 0.201.0 on both ends for squadron scoring and the Kyoto atlas.
+Fresh installs select **Japan1998Front**. Hosts can use **Setup → Campaign → Load 25-sector front** for multiplayer. Use a new campaign ID. The original Japan1998 scenario remains selectable. Back up the prior director and state before upgrading. When migrating from older map rules, start a separate war with a fresh campaign ID. Keep the existing ID when upgrading from 0.100.0 with unchanged rules. Use 0.202.0 on both ends for squadron scoring and the Kyoto atlas.
 
 F9 shows supply direction, cut routes, and human reconnaissance. Select a sector to trace its supply chain and read the latest contact report. Confirmed reports expose operation details before launch. Fog conceals distant forces and shortens warning time. [Campaign rules](docs/CONFIGURATION.md#expanded-supply-front) · [Map symbols](docs/ATLAS.md#supply-and-reconnaissance)
 

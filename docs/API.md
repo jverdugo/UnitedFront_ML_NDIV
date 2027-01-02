@@ -182,13 +182,13 @@ Full boards include world.phase (active, final, reset or ended), reason, final_u
 
 ## Compatibility
 
-Send `X-UF-Client: 0.201.0`. The director returns `X-UF-Director: 0.201.0` and `X-UF-Min-Client: 0.201.0` on authenticated requests within the rate limit. Missing, malformed, older and newer client versions receive HTTP 409 before campaign processing. The client requires both response headers to match on a successful board request. Authentication still requires the player credential.
+Send `X-UF-Client: 0.202.0`. The director returns `X-UF-Director: 0.202.0` and `X-UF-Min-Client: 0.202.0` on authenticated requests within the rate limit. Missing, malformed, older and newer client versions receive HTTP 409 before campaign processing. The client requires both response headers to match on a successful board request. Authentication still requires the player credential.
 
 Director 0.91.3 uses Defense for timed Seawall offers. The optional wall_delivery flag preserves campaign resupply on a full victory. Older plans default to false. Use the current F9 client for the Laser hunt briefing.
 
 ## 0.93.0 board
 
-Every scenario requires matching 0.201.0 builds. Nodes can carry `recon` with upstream, connected, confidence (0 unknown, 1 estimate, 2 confirmed), source, until (last day of sortie coverage), estimate and formation. Missing recon means legacy visibility. Unknown numeric counts use zero as a placeholder. A plan with beta zero has no disclosed sector cap. Report observed flight kills normally. The director limits settlement to the reserved sector strength. Debriefs omit pre- and post-sortie enemy counts for these scenarios.
+Every scenario requires matching 0.202.0 builds. Nodes can carry `recon` with upstream, connected, confidence (0 unknown, 1 estimate, 2 confirmed), source, until (last day of sortie coverage), estimate and formation. Missing recon means legacy visibility. Unknown numeric counts use zero as a placeholder. A plan with beta zero has no disclosed sector cap. Report observed flight kills normally. The director limits settlement to the reserved sector strength. Debriefs omit pre- and post-sortie enemy counts for these scenarios.
 
 Each occupied branch can include a parent formation with flag, name and alias under `world.nodes[id].formations`. The `personnel` field counts deployed crews, infantry and support. Enemy counts in board responses are reconnaissance estimates.
 

@@ -227,7 +227,7 @@ Choose **Interface language** in **F7**, even while disconnected. The **F9** map
 
 ## Expanded supply front
 
-**0.201.0 preview scenario, simulation tested.** For a new campaign, select Japan1998Front and use a new campaign ID. To continue a compatible save, follow the [upgrade steps](WAR-DIRECTOR-2.md#upgrade-from-01020). The multiplayer shortcut loads Front93 with 90 two-hour days. The older online preset still selects Japan1998. Setup does not convert a running war.
+**0.202.0 preview scenario, simulation tested.** For a new campaign, select Japan1998Front and use a new campaign ID. To continue a compatible save, follow the [upgrade steps](WAR-DIRECTOR-2.md#upgrade-from-01020). The multiplayer shortcut loads Front93 with 90 two-hour days. The older online preset still selects Japan1998. Setup does not convert a running war.
 
 Strategic campaigns start with HQ and up to three randomly selected allied distribution hubs. The director saves these locations and assigns them once on the first load of an older campaign. HQ needs 40% control and at least 50% integrity if it has a facility. A hub can draw on the shared reserve even across a break in the road network, provided HQ remains operational. Hubs and production sites require 50% control. Facilities also require 50% integrity and transport. Recapture restores a site in place.
 

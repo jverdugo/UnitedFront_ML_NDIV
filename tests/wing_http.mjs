@@ -16,7 +16,7 @@ const dir=mkdtempSync(join(tmpdir(),'uf-wing-'))
 const file=n=>join(dir,n)
 const random=n=>randomBytes(n).toString('hex')
 const players=Array.from({length:16},()=>random(32))
-const release='0.201.0'
+const release='0.202.0'
 assert.equal(readFileSync(new URL('../VERSION',import.meta.url),'utf8').trim(),release)
 const listener=createServer().listen(port,'127.0.0.1')
 await once(listener,'listening')

@@ -14,8 +14,8 @@ using System.Threading.Tasks;
 using System.Drawing;
 using System.Windows.Forms;
 
-[assembly: System.Reflection.AssemblyInformationalVersion("0.201.0")]
-[assembly: System.Reflection.AssemblyVersion("0.201.0.0")]
+[assembly: System.Reflection.AssemblyInformationalVersion("0.202.0")]
+[assembly: System.Reflection.AssemblyVersion("0.202.0.0")]
 namespace UnitedFrontSetup {
 [DataContract] class Release {
     [DataMember] public string tag_name;
@@ -33,7 +33,7 @@ namespace UnitedFrontSetup {
     [DataMember] public string id;
 }
 static class Install {
-    public const string Target="0.201.0";
+    public const string Target="0.202.0";
     const string Repo="jverdugo/UnitedFront_ML_NDIV";
     public const string Config="override.cfg";
     public const string Mod="mods/united_front/mod.json";

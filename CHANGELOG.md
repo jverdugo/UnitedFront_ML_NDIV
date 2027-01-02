@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.202.0 — Player-created squadrons, campaign opt-out and resupply
+
+Requires NDIV 0.8.x. Finish active flights and back up campaign state before upgrading the War Director and all clients together to 0.202.0.
 
 ### Player-created squadrons
 

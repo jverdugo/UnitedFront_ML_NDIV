@@ -25,7 +25,7 @@ If switching from a manual install, close the game, back up override.cfg and any
 
 [Manager packaging guide](https://github.com/Moistbobo/ndiv-mod-manager/blob/master/docs/packaging-code-mods.md)
 
-**Required game version for every player in UnitedFront 0.201.0 is NDIV 0.8.x, including 0.8.1.** Setup reads the file version of NDIV.exe before installing or repairing and stops if the version is missing or outside 0.8.x. Manual installs use the game's mod manifest check. The standalone War Director does not require the game on its host.
+**Required game version for every player in UnitedFront 0.202.0 is NDIV 0.8.x, including 0.8.1.** Setup reads the file version of NDIV.exe before installing or repairing and stops if the version is missing or outside 0.8.x. Manual installs use the game's mod manifest check. The standalone War Director does not require the game on its host.
 
 [Project overview](../README.md) · [Configuration](CONFIGURATION.md)
 
@@ -37,7 +37,7 @@ When upgrading from 0.100.x, back up your state and keep your existing campaign 
 
 From the updated source root, publish the migration helper with `dotnet publish Engine/UnitedFront.csproj -c Release -o upgrade`. Run `dotnet upgrade/UnitedFront.dll --upgrade-save` as the director account with its existing UF_STATE environment and any certificate password configured as usual. The original tagged ZIP does not include this command.
 
-Finish flights and back up state. Upgrade the director and every client to 0.201.0 together. The director applies the exact release requirement when reading older settings. Check F7 before starting your next mission.
+Finish flights and back up state. Upgrade the director and every client to 0.202.0 together. The director applies the exact release requirement when reading older settings. Check F7 before starting your next mission.
 
 Use NDIV 0.8.x on every participating PC. The mod manifest's `game_version` is `0.8`, which covers 0.8.1. The 0.8.1 changes documented by the game are compatible with this mod: it does not replace the changed pylon targeting, ally speed, pilot rank, or radio line data. Update both player folders and the director. The director generates the new enemies, so connecting an updated client to an older host still gives you that host's missions. Previously issued missions keep their original contents.
 
@@ -104,7 +104,7 @@ The host submits the result once. The director still checks the assigned operati
 
 ## Windows installer
 
-[UnitedFront-Setup.exe](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.201.0/UnitedFront-Setup.exe) is an optional, separate download. It installs the latest numbered player build, including previews. Use the manual ZIP steps below to pin a particular version.
+[UnitedFront-Setup.exe](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases/download/v0.202.0/UnitedFront-Setup.exe) is an optional, separate download. It installs the latest numbered player build, including previews. Use the manual ZIP steps below to pin a particular version.
 
 1. Close NDIV. Select **Browse**, then choose **NDIV.exe**. Check the folder report for missing files and extra nested copies.
 2. Choose **Install / update from GitHub** or **Repair override.cfg** for an offline autoload repair. Review the destination and confirm. **View backups** shows the files saved before changes.
@@ -114,7 +114,7 @@ The executable is unsigned. [Verify the download and review backup instructions]
 
 ## Windows release
 
-Use 0.201.0 on both ends for the Kyoto atlas, pilot records and squadron scoring. Choose a build that matches the host. The director rejects clients with a different release number. Check F7 after upgrading. You do not need to share a token or your configuration file to report a connection error.
+Use 0.202.0 on both ends for the Kyoto atlas, pilot records and squadron scoring. Choose a build that matches the host. The director rejects clients with a different release number. Check F7 after upgrading. You do not need to share a token or your configuration file to report a connection error.
 
 [Published builds](https://github.com/jverdugo/UnitedFront_ML_NDIV/releases) · Players download Mod. Hosts choose the matching Windows or Linux x64 archive
 
